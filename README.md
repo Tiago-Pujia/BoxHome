@@ -1,9 +1,9 @@
-# BoxHome
+![BoxHome](branding/logo/boxhome-logo-horizontal.png)
 
 > **Tu inventario del hogar organizado por espacios, cajas y objetos — sin cuentas propias, sin servidores externos y compartido en tu Google Drive.**
 
 [![Licencia: GPL v3](https://img.shields.io/badge/Licencia-GPLv3-blue.svg)](LICENSE)
-[![Estado: Documentación Base](https://img.shields.io/badge/Estado-Etapa%20Inicial%20(Documentaci%C3%B3n)-informational)](docs/status.md)
+[![Estado: Fase 1 Completada](https://img.shields.io/badge/Estado-Fase%201%20(Branding%20y%20Prototipo)-success)](docs/status.md)
 
 ---
 
@@ -57,7 +57,7 @@ BoxHome organiza tus cosas en una jerarquía simple de tres niveles:
 
 ## Capturas de Pantalla e Instalación
 
-> **Estado actual del proyecto:** BoxHome se encuentra en su **etapa inicial** (definición de arquitectura, requerimientos y documentación técnica completa). Las capturas de pantalla de la aplicación y los instaladores finales se incorporarán conforme avancen las etapas del [roadmap](docs/roadmap.md).
+> **Estado actual del proyecto:** BoxHome completó la **Fase 1** ([identidad visual](branding/README.md) y [prototipo interactivo](prototipo/README.md)). Las capturas de pantalla de la aplicación Flutter y los instaladores finales se incorporarán conforme avancen las próximas etapas del [roadmap](docs/roadmap.md).
 
 ### Plataformas Previstas y Distribución Gratuita
 

@@ -4,7 +4,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Fase 0 — Inicialización y Documentación Base *(Actual / Completada)*
+## Fase 0 — Inicialización y Documentación Base *(Completada)*
 
 * Creación del repositorio Git con separación entre `main` (producción) y `develop` (desarrollo).
 * Incorporación de licencia libre **GNU GPL v3.0** (`LICENSE`).
@@ -12,7 +12,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Fase 1 — Identidad Visual y Prototipo de Interfaz
+## Fase 1 — Identidad Visual y Prototipo de Interfaz *(Completada)*
 
 * Creación de identidad visual de **BoxHome** en `branding/` (logotipo, ícono de app y paleta).
 * Desarrollo del prototipo temporal en `prototipo/` para validar pantallas clave:
@@ -22,7 +22,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Fase 2 — Núcleo Flutter, SQLite y Sincronización Google Drive
+## Fase 2 — Núcleo Flutter, SQLite y Sincronización Google Drive *(Siguiente)*
 
 * Inicialización de la aplicación **Flutter** en `app/`.
 * Implementación de base de datos local SQLite (`sqlite3` + `sqlite3_flutter_libs` / `drift`) con:
