@@ -5,7 +5,7 @@
 (function (global) {
   'use strict';
 
-  var STORAGE_KEY = 'boxhome_proto_state_v1';
+  var STORAGE_KEY = 'boxhome_proto_state_v2';
   var APP_SUPPORTED_USER_VERSION = 1;
 
   function nowIso() {
@@ -92,13 +92,58 @@
           caption: 'Estrella luminosa archivada para descarte',
           cached: false,
           scene: 'archived_item'
+        },
+        '1sTuCocinaAlacena': {
+          fileId: '1sTuCocinaAlacena',
+          filename: 'cocina_alacena_alta.jpg',
+          sizeKb: 192,
+          dimensions: '1600×1200 · JPEG 80%',
+          caption: 'Alacena alta sobre la heladera en cocina',
+          cached: false,
+          scene: 'warehouse'
+        },
+        '1vWxCocheraTaller': {
+          fileId: '1vWxCocheraTaller',
+          filename: 'cochera_banco_taller.jpg',
+          sizeKb: 238,
+          dimensions: '1600×1200 · JPEG 80%',
+          caption: 'Estantería metálica lateral de la cochera',
+          cached: false,
+          scene: 'warehouse'
+        },
+        '1yZaPinturaCaja': {
+          fileId: '1yZaPinturaCaja',
+          filename: 'caja_26_pintura.jpg',
+          sizeKb: 179,
+          dimensions: '1600×1200 · JPEG 80%',
+          caption: 'Cajón plástico negro con rodillos y brochas (#26)',
+          cached: false,
+          scene: 'tools'
+        },
+        '1bCdCarpaCamping': {
+          fileId: '1bCdCarpaCamping',
+          filename: 'carpa_iglu_4p.jpg',
+          sizeKb: 205,
+          dimensions: '1600×1200 · JPEG 80%',
+          caption: 'Carpa iglú 4 personas en bolsa verde impermeable',
+          cached: false,
+          scene: 'generic'
+        },
+        '1eFgTornilleria': {
+          fileId: '1eFgTornilleria',
+          filename: 'gavetero_tornillos.jpg',
+          sizeKb: 168,
+          dimensions: '1600×1200 · JPEG 80%',
+          caption: 'Gavetero de 18 divisiones rotuladas (#27)',
+          cached: false,
+          scene: 'tools'
         }
       },
       nextIds: {
-        almacen: 5,
-        caja: 22,
-        producto: 5,
-        producto_x_caja: 13
+        almacen: 9,
+        caja: 32,
+        producto: 9,
+        producto_x_caja: 43
       },
       tbl_almacen: [
         {
@@ -126,6 +171,42 @@
           fotos: [],
           fecha_alta: '2026-11-02T09:15:00Z',
           fecha_modificacion: '2026-11-02T09:15:00Z',
+          fecha_baja: null
+        },
+        {
+          id_almacen: 5,
+          ubicacion: 'Cocina - Alacena Alta',
+          descripcion: 'Mueble sobre la heladera para electrodomésticos y repostería.',
+          fotos: ['1sTuCocinaAlacena'],
+          fecha_alta: '2026-11-05T10:30:00Z',
+          fecha_modificacion: '2026-11-29T12:15:00Z',
+          fecha_baja: null
+        },
+        {
+          id_almacen: 6,
+          ubicacion: 'Cochera / Taller',
+          descripcion: 'Banco de trabajo y estantería lateral de chapa.',
+          fotos: ['1vWxCocheraTaller'],
+          fecha_alta: '2026-10-08T17:45:00Z',
+          fecha_modificacion: '2026-12-01T10:20:00Z',
+          fecha_baja: null
+        },
+        {
+          id_almacen: 7,
+          ubicacion: 'Escritorio / Estudio',
+          descripcion: 'Placard empotrado junto a la ventana.',
+          fotos: [],
+          fecha_alta: '2026-11-11T15:00:00Z',
+          fecha_modificacion: '2026-11-27T19:00:00Z',
+          fecha_baja: null
+        },
+        {
+          id_almacen: 8,
+          ubicacion: 'Lavadero',
+          descripcion: 'Estante superior sobre el lavarropas y mueble bajo pileta.',
+          fotos: [],
+          fecha_alta: '2026-11-14T11:25:00Z',
+          fecha_modificacion: '2026-11-25T09:50:00Z',
           fecha_baja: null
         },
         {
@@ -160,6 +241,16 @@
           id_almacen: 1
         },
         {
+          id_caja: 16,
+          nombre: 'Camping y Playa',
+          descripcion: 'Caja impermeable verde con trabas laterales.',
+          fotos: [],
+          fecha_alta: '2026-10-25T16:15:00Z',
+          fecha_modificacion: '2026-11-22T14:40:00Z',
+          fecha_baja: null,
+          id_almacen: 1
+        },
+        {
           id_caja: 7,
           nombre: 'Cables y Electrónica',
           descripcion: 'Organizador transparente con divisiones internas.',
@@ -180,6 +271,16 @@
           id_almacen: 2
         },
         {
+          id_caja: 10,
+          nombre: 'Juegos de Mesa',
+          descripcion: 'Caja mediana gris rotulada al frente.',
+          fotos: [],
+          fecha_alta: '2026-11-08T19:10:00Z',
+          fecha_modificacion: '2026-11-24T20:00:00Z',
+          fecha_baja: null,
+          id_almacen: 2
+        },
+        {
           id_caja: 21,
           nombre: 'Ropa de Invierno',
           descripcion: 'Caja cartón doble pared + bolsa al vacío.',
@@ -190,6 +291,96 @@
           id_almacen: 3
         },
         {
+          id_caja: 22,
+          nombre: 'Ropa de Cama y Frazadas',
+          descripcion: 'Contenedor hermético transparente de 60L.',
+          fotos: [],
+          fecha_alta: '2026-11-12T10:40:00Z',
+          fecha_modificacion: '2026-11-12T10:40:00Z',
+          fecha_baja: null,
+          id_almacen: 3
+        },
+        {
+          id_caja: 24,
+          nombre: 'Repostería y Moldes',
+          descripcion: 'Caja plástica ancha con tapa blanca.',
+          fotos: [],
+          fecha_alta: '2026-11-06T13:20:00Z',
+          fecha_modificacion: '2026-11-29T12:15:00Z',
+          fecha_baja: null,
+          id_almacen: 5
+        },
+        {
+          id_caja: 25,
+          nombre: 'Pequeños Electrodomésticos',
+          descripcion: 'Caja reforzada con separadores de cartón.',
+          fotos: [],
+          fecha_alta: '2026-11-07T09:50:00Z',
+          fecha_modificacion: '2026-11-20T18:30:00Z',
+          fecha_baja: null,
+          id_almacen: 5
+        },
+        {
+          id_caja: 26,
+          nombre: 'Pintura y Brochas',
+          descripcion: 'Cajón plástico negro con manija.',
+          fotos: ['1yZaPinturaCaja'],
+          fecha_alta: '2026-10-09T14:00:00Z',
+          fecha_modificacion: '2026-11-21T16:15:00Z',
+          fecha_baja: null,
+          id_almacen: 6
+        },
+        {
+          id_caja: 27,
+          nombre: 'Tornillería y Fijaciones',
+          descripcion: 'Gavetero organizador de 18 divisiones.',
+          fotos: ['1eFgTornilleria'],
+          fecha_alta: '2026-10-10T11:30:00Z',
+          fecha_modificacion: '2026-12-01T10:20:00Z',
+          fecha_baja: null,
+          id_almacen: 6
+        },
+        {
+          id_caja: 28,
+          nombre: 'Auto y Bicicleta',
+          descripcion: 'Caja azul resistente al aceite.',
+          fotos: [],
+          fecha_alta: '2026-10-15T18:05:00Z',
+          fecha_modificacion: '2026-11-28T17:40:00Z',
+          fecha_baja: null,
+          id_almacen: 6
+        },
+        {
+          id_caja: 29,
+          nombre: 'Documentación y Garantías',
+          descripcion: 'Caja archivadora tamaño A4 con fuelles.',
+          fotos: [],
+          fecha_alta: '2026-11-11T15:15:00Z',
+          fecha_modificacion: '2026-11-27T19:00:00Z',
+          fecha_baja: null,
+          id_almacen: 7
+        },
+        {
+          id_caja: 30,
+          nombre: 'Papelería e Impresión',
+          descripcion: 'Caja blanca con etiquetas frontales.',
+          fotos: [],
+          fecha_alta: '2026-11-12T09:10:00Z',
+          fecha_modificacion: '2026-11-26T13:45:00Z',
+          fecha_baja: null,
+          id_almacen: 7
+        },
+        {
+          id_caja: 31,
+          nombre: 'Plomería y Riego',
+          descripcion: 'Balde rectangular con tapa a presión.',
+          fotos: [],
+          fecha_alta: '2026-11-14T11:45:00Z',
+          fecha_modificacion: '2026-11-25T09:50:00Z',
+          fecha_baja: null,
+          id_almacen: 8
+        },
+        {
           id_caja: 9,
           nombre: 'Mudanza Cocina 2024',
           descripcion: 'Caja vacía enviada a papelera (ideal para probar restauración vía QR #9).',
@@ -198,6 +389,16 @@
           fecha_modificacion: '2026-11-29T20:10:00Z',
           fecha_baja: '2026-11-29T20:10:00Z',
           id_almacen: 1
+        },
+        {
+          id_caja: 23,
+          nombre: 'Revistas Viejas 2021',
+          descripcion: 'Caja reciclada enviada a papelera.',
+          fotos: [],
+          fecha_alta: '2026-09-12T15:00:00Z',
+          fecha_modificacion: '2026-11-27T11:20:00Z',
+          fecha_baja: '2026-11-27T11:20:00Z',
+          id_almacen: 3
         }
       ],
       tbl_producto: [
@@ -231,6 +432,38 @@
           descripcion: 'Ni-MH 2500 mAh precargadas.',
           fecha_alta: '2026-10-21T09:40:00Z',
           fecha_modificacion: '2026-10-21T09:40:00Z',
+          fecha_baja: null
+        },
+        {
+          id_producto: 5,
+          nombre: 'Cinta aisladora negra',
+          descripcion: 'Rollo PVC de 19 mm × 20 m.',
+          fecha_alta: '2026-10-19T10:15:00Z',
+          fecha_modificacion: '2026-10-19T10:15:00Z',
+          fecha_baja: null
+        },
+        {
+          id_producto: 6,
+          nombre: 'Precintos plásticos 20cm',
+          descripcion: 'Bolsa de amarres de nylon negro.',
+          fecha_alta: '2026-10-22T14:00:00Z',
+          fecha_modificacion: '2026-10-22T14:00:00Z',
+          fecha_baja: null
+        },
+        {
+          id_producto: 7,
+          nombre: 'Candado con combinación',
+          descripcion: 'Candado metálico de 4 dígitos para valijas o cajas.',
+          fecha_alta: '2026-11-04T18:10:00Z',
+          fecha_modificacion: '2026-11-04T18:10:00Z',
+          fecha_baja: null
+        },
+        {
+          id_producto: 8,
+          nombre: 'Pila botón CR2032',
+          descripcion: 'Litio 3V para controles, balanzas y sensores.',
+          fecha_alta: '2026-11-12T09:30:00Z',
+          fecha_modificacion: '2026-11-12T09:30:00Z',
           fecha_baja: null
         }
       ],
@@ -308,6 +541,42 @@
           id_caja: 15
         },
         {
+          id_producto_x_caja: 13,
+          contiene: 1,
+          nombre: 'Carpa iglú 4 personas',
+          descripcion: 'Completa con varillas de fibra y sobretecho.',
+          fotos: ['1bCdCarpaCamping'],
+          fecha_alta: '2026-10-25T16:20:00Z',
+          fecha_modificacion: '2026-10-25T16:20:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 16
+        },
+        {
+          id_producto_x_caja: 14,
+          contiene: 2,
+          nombre: 'Colchonetas aislantes',
+          descripcion: 'Espuma azul enrollable con elásticos.',
+          fotos: [],
+          fecha_alta: '2026-10-25T16:22:00Z',
+          fecha_modificacion: '2026-10-25T16:22:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 16
+        },
+        {
+          id_producto_x_caja: 15,
+          contiene: 1,
+          nombre: 'Conservadora térmica 28L',
+          descripcion: 'Tapa blanca con dos conservantes de frío adentro.',
+          fotos: [],
+          fecha_alta: '2026-11-22T14:40:00Z',
+          fecha_modificacion: '2026-11-22T14:40:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 16
+        },
+        {
           id_producto_x_caja: 7,
           contiene: 4,
           nombre: 'Cable HDMI 2.1 (2m)',
@@ -344,6 +613,18 @@
           id_caja: 7
         },
         {
+          id_producto_x_caja: 16,
+          contiene: 5,
+          nombre: 'Pila botón CR2032',
+          descripcion: 'Blíster cerrado para controles del auto y balanza.',
+          fotos: [],
+          fecha_alta: '2026-11-18T17:10:00Z',
+          fecha_modificacion: '2026-11-18T17:10:00Z',
+          fecha_baja: null,
+          id_producto: 8,
+          id_caja: 7
+        },
+        {
           id_producto_x_caja: 10,
           contiene: 2,
           nombre: 'Adaptador universal de viaje',
@@ -356,6 +637,54 @@
           id_caja: 8
         },
         {
+          id_producto_x_caja: 17,
+          contiene: 3,
+          nombre: 'Candado con combinación',
+          descripcion: 'Combinación actual 0421, para valijas de cabina.',
+          fotos: [],
+          fecha_alta: '2026-11-04T18:28:00Z',
+          fecha_modificacion: '2026-11-04T18:28:00Z',
+          fecha_baja: null,
+          id_producto: 7,
+          id_caja: 8
+        },
+        {
+          id_producto_x_caja: 18,
+          contiene: 1,
+          nombre: 'Balanza digital para equipaje',
+          descripcion: 'Hasta 50 kg con cinta de nylon.',
+          fotos: [],
+          fecha_alta: '2026-11-04T18:30:00Z',
+          fecha_modificacion: '2026-11-04T18:30:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 8
+        },
+        {
+          id_producto_x_caja: 19,
+          contiene: 1,
+          nombre: 'Catan + expansión Navegantes',
+          descripcion: 'Fichas ordenadas en bolsitas zip.',
+          fotos: [],
+          fecha_alta: '2026-11-08T19:15:00Z',
+          fecha_modificacion: '2026-11-08T19:15:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 10
+        },
+        {
+          id_producto_x_caja: 20,
+          contiene: 2,
+          nombre: 'Mazos de cartas españoles y póker',
+          descripcion: 'Uno plastificado nuevo sin abrir.',
+          fotos: [],
+          fecha_alta: '2026-11-24T20:00:00Z',
+          fecha_modificacion: '2026-11-24T20:00:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 10
+        },
+        {
           id_producto_x_caja: 11,
           contiene: 3,
           nombre: 'Camperas térmicas',
@@ -366,6 +695,270 @@
           fecha_baja: null,
           id_producto: null,
           id_caja: 21
+        },
+        {
+          id_producto_x_caja: 21,
+          contiene: 5,
+          nombre: 'Bufandas y gorros de lana',
+          descripcion: 'Lavados antes de guardar.',
+          fotos: [],
+          fecha_alta: '2026-11-10T16:14:00Z',
+          fecha_modificacion: '2026-11-10T16:14:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 21
+        },
+        {
+          id_producto_x_caja: 22,
+          contiene: 2,
+          nombre: 'Frazadas polares 2 plazas',
+          descripcion: 'Una gris y una bordó en bolsa al vacío.',
+          fotos: [],
+          fecha_alta: '2026-11-12T10:45:00Z',
+          fecha_modificacion: '2026-11-12T10:45:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 22
+        },
+        {
+          id_producto_x_caja: 23,
+          contiene: 3,
+          nombre: 'Juegos de sábanas invierno',
+          descripcion: 'Franela algodón queen size.',
+          fotos: [],
+          fecha_alta: '2026-11-12T10:48:00Z',
+          fecha_modificacion: '2026-11-12T10:48:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 22
+        },
+        {
+          id_producto_x_caja: 24,
+          contiene: 4,
+          nombre: 'Moldes de silicona para budín y muffins',
+          descripcion: 'Aptos para horno y freidora de aire.',
+          fotos: [],
+          fecha_alta: '2026-11-06T13:25:00Z',
+          fecha_modificacion: '2026-11-06T13:25:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 24
+        },
+        {
+          id_producto_x_caja: 25,
+          contiene: 1,
+          nombre: 'Balanza digital de cocina',
+          descripcion: 'Acero inoxidable, usa 2 pilas AAA.',
+          fotos: [],
+          fecha_alta: '2026-11-06T13:28:00Z',
+          fecha_modificacion: '2026-11-29T12:15:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 24
+        },
+        {
+          id_producto_x_caja: 26,
+          contiene: 18,
+          nombre: 'Picos y mangas pasteleras',
+          descripcion: 'Set de acero con acople plástico.',
+          fotos: [],
+          fecha_alta: '2026-11-29T12:15:00Z',
+          fecha_modificacion: '2026-11-29T12:15:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 24
+        },
+        {
+          id_producto_x_caja: 27,
+          contiene: 1,
+          nombre: 'Waflera eléctrica antiadherente',
+          descripcion: '750W con manual en bolsa.',
+          fotos: [],
+          fecha_alta: '2026-11-07T09:55:00Z',
+          fecha_modificacion: '2026-11-07T09:55:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 25
+        },
+        {
+          id_producto_x_caja: 28,
+          contiene: 1,
+          nombre: 'Licuadora portátil USB',
+          descripcion: 'Vaso de 400ml, cargada al 80%.',
+          fotos: [],
+          fecha_alta: '2026-11-20T18:30:00Z',
+          fecha_modificacion: '2026-11-20T18:30:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 25
+        },
+        {
+          id_producto_x_caja: 29,
+          contiene: 4,
+          nombre: 'Rodillos de lana y espuma',
+          descripcion: 'Dos de 22cm y dos mini de 10cm para marcos.',
+          fotos: [],
+          fecha_alta: '2026-10-09T14:10:00Z',
+          fecha_modificacion: '2026-10-09T14:10:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 26
+        },
+        {
+          id_producto_x_caja: 30,
+          contiene: 6,
+          nombre: 'Pinceles y brochas sintéticas',
+          descripcion: 'Medidas de 1" a 3", limpios sin restos.',
+          fotos: [],
+          fecha_alta: '2026-10-09T14:15:00Z',
+          fecha_modificacion: '2026-10-09T14:15:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 26
+        },
+        {
+          id_producto_x_caja: 31,
+          contiene: 3,
+          nombre: 'Cinta de enmascarar pintor',
+          descripcion: 'Rollos de 24mm y 48mm.',
+          fotos: [],
+          fecha_alta: '2026-11-21T16:15:00Z',
+          fecha_modificacion: '2026-11-21T16:15:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 26
+        },
+        {
+          id_producto_x_caja: 32,
+          contiene: 120,
+          nombre: 'Tarugos Fisher 6mm y 8mm',
+          descripcion: 'Con tope para pared hueca y ladrillo.',
+          fotos: [],
+          fecha_alta: '2026-10-10T11:35:00Z',
+          fecha_modificacion: '2026-10-10T11:35:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 27
+        },
+        {
+          id_producto_x_caja: 33,
+          contiene: 85,
+          nombre: 'Tornillos autoperforantes 1"',
+          descripcion: 'Punta aguja fosfatados negros.',
+          fotos: [],
+          fecha_alta: '2026-10-10T11:40:00Z',
+          fecha_modificacion: '2026-10-10T11:40:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 27
+        },
+        {
+          id_producto_x_caja: 34,
+          contiene: 3,
+          nombre: 'Cinta aisladora negra',
+          descripcion: 'Dos nuevas cerradas y una empezada.',
+          fotos: [],
+          fecha_alta: '2026-11-18T09:10:00Z',
+          fecha_modificacion: '2026-11-18T09:10:00Z',
+          fecha_baja: null,
+          id_producto: 5,
+          id_caja: 27
+        },
+        {
+          id_producto_x_caja: 35,
+          contiene: 50,
+          nombre: 'Precintos plásticos 20cm',
+          descripcion: 'Paquete de 50 unidades negras.',
+          fotos: [],
+          fecha_alta: '2026-12-01T10:20:00Z',
+          fecha_modificacion: '2026-12-01T10:20:00Z',
+          fecha_baja: null,
+          id_producto: 6,
+          id_caja: 27
+        },
+        {
+          id_producto_x_caja: 36,
+          contiene: 1,
+          nombre: 'Inflador portátil 12V con manómetro',
+          descripcion: 'Con picos para bici, pelota y auto.',
+          fotos: [],
+          fecha_alta: '2026-10-15T18:10:00Z',
+          fecha_modificacion: '2026-10-15T18:10:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 28
+        },
+        {
+          id_producto_x_caja: 37,
+          contiene: 2,
+          nombre: 'Luces LED recargables para bicicleta',
+          descripcion: 'Delantera blanca + trasera roja USB.',
+          fotos: [],
+          fecha_alta: '2026-11-28T17:40:00Z',
+          fecha_modificacion: '2026-11-28T17:40:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 28
+        },
+        {
+          id_producto_x_caja: 38,
+          contiene: 14,
+          nombre: 'Carpetas de garantías y facturas',
+          descripcion: 'Electrodomésticos 2024–2026 en folios.',
+          fotos: [],
+          fecha_alta: '2026-11-11T15:20:00Z',
+          fecha_modificacion: '2026-11-27T19:00:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 29
+        },
+        {
+          id_producto_x_caja: 39,
+          contiene: 2,
+          nombre: 'Resmas A4 80g + rollos térmicos 57mm',
+          descripcion: '1 resma cerrada + 4 rollos térmicos para etiquetas.',
+          fotos: [],
+          fecha_alta: '2026-11-12T09:15:00Z',
+          fecha_modificacion: '2026-11-26T13:45:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 30
+        },
+        {
+          id_producto_x_caja: 40,
+          contiene: 6,
+          nombre: 'Marcadores permanentes y etiquetas adhesivas',
+          descripcion: 'Negros punta media y etiquetas blancas.',
+          fotos: [],
+          fecha_alta: '2026-11-26T13:45:00Z',
+          fecha_modificacion: '2026-11-26T13:45:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 30
+        },
+        {
+          id_producto_x_caja: 41,
+          contiene: 4,
+          nombre: 'Acoples rápidos para manguera 1/2"',
+          descripcion: 'Con válvula autostop y pico regulable.',
+          fotos: [],
+          fecha_alta: '2026-11-14T11:50:00Z',
+          fecha_modificacion: '2026-11-14T11:50:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 31
+        },
+        {
+          id_producto_x_caja: 42,
+          contiene: 3,
+          nombre: 'Rollos de teflón y sellador roscas',
+          descripcion: 'Alta densidad para canillas.',
+          fotos: [],
+          fecha_alta: '2026-11-25T09:50:00Z',
+          fecha_modificacion: '2026-11-25T09:50:00Z',
+          fecha_baja: null,
+          id_producto: null,
+          id_caja: 31
         },
         {
           id_producto_x_caja: 12,
