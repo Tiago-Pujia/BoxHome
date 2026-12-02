@@ -8,7 +8,7 @@
 
 ## Resumen General
 
-El proyecto **BoxHome** completó la **Fase 0** (documentación técnica, licencia `GPL-3.0` y estructura de ramas) y la **Fase 1** (identidad visual completa en `branding/` y prototipo navegable e interactivo en `prototipo/`). El prototipo valida la jerarquía **Almacenes → Cajas → Productos**, el buscador global `FTS5`, el escáner QR, la generación de etiquetas PDF imprimibles (`A4` / `Carta`), el flujo de papelera y las guardas de conectividad (`RNF-04`) y bloqueo optimista.
+El proyecto **BoxHome** completó la **Fase 0** (documentación técnica, licencia `GPL-3.0` y estructura de ramas) y la **Fase 1** (identidad visual completa en `branding/` y prototipo navegable e interactivo en `prototipo/`). El prototipo valida la jerarquía **Almacenes → Cajas → Productos**, la búsqueda instantánea integrada en `Almacenes` (`FTS5`), el escáner QR, la generación de etiquetas PDF imprimibles (`A4` / `Carta` / térmica `57 mm`), el flujo de papelera y las guardas de conectividad (`RNF-04`) y bloqueo optimista.
 
 ---
 

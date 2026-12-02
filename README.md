@@ -32,9 +32,9 @@ BoxHome organiza tus cosas en una jerarquía simple de tres niveles:
 
 ## Características Principales
 
-* **Carga rápida y flexible:** Guardá cualquier objeto directo en una caja con su nombre, cantidad, descripción y fotos (o reutilizá un catálogo opcional para artículos repetidos).
+* **Carga rápida y flexible:** Guardá cualquier objeto directo en una caja con su nombre, descripción, fotos y cantidad opcional (si no necesitás llevar conteo exacto, no se muestra ni molesta; podés reutilizar un catálogo opcional para artículos repetidos).
 * **Búsqueda instantánea:** Encontrá cualquier artículo, caja o ubicación al instante mientras escribís.
-* **Etiquetas PDF listas para imprimir:** Generá planchas en grilla o etiquetas grandes individuales en hojas **A4 / Carta** con código **QR**, número **`#ID` visible**, nombre de la caja y ubicación opcional.
+* **Etiquetas PDF listas para imprimir:** Generá planchas en grilla o etiquetas grandes individuales en hojas **A4 / Carta** —y etiquetas continuas para **mini impresora térmica portátil (`57 mm`)**— con código **QR**, número **`#ID` visible**, nombre de la caja y ubicación opcional.
 * **Escáner QR y acceso manual:** Apuntá la cámara a la etiqueta de la caja para abrir su contenido al instante, o buscala manualmente por su número `#ID` o nombre.
 * **Movimiento ágil entre cajas:** Transferí unidades de un artículo de una caja a otra en una sola acción.
 * **Fotos optimizadas bajo demanda:** Las imágenes se comprimen automáticamente antes de subirse y solo se descargan cuando decidís abrir la galería, cuidando tus datos y almacenamiento.

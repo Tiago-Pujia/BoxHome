@@ -84,10 +84,10 @@ Caso práctico de extremo a extremo: guardar las cosas de Navidad en el **galpó
 2. **Crear la caja e imprimir su etiqueta (`tbl_caja`):**
    * **ID / Nombre (`id_caja` / `nombre`):** `#14` — `Cosas de Navidad`
    * **Descripción (`descripcion`):** *Caja plástica grande, tapa roja.*
-   * **Etiqueta PDF:** Se elige la plantilla deseada en hoja A4 y se genera el **PDF listo para imprimir** con el código **QR** (`boxhome://caja/14`), el **ID `#14`** y el nombre **`Cosas de Navidad`**, pegándolo por fuera de la caja cerrada.
+   * **Etiqueta PDF:** Se elige la plantilla deseada (hoja **A4**, **Carta** o rollo **térmico portátil de 57 mm**) y se genera el **PDF listo para imprimir** con el código **QR** (`boxhome://caja/14`), el **ID `#14`** y el nombre **`Cosas de Navidad`**, pegándolo por fuera de la caja cerrada.
 3. **Cargar el contenido (`tbl_producto_x_caja` y, opcionalmente, `tbl_producto`):**
    * **Cargados directo en la caja (sin catálogo previo, `id_producto = NULL`):**
-     * `nombre`: `Árbol de Navidad` · `descripcion`: *Plegable 1.8m, con pie metálico* (`contiene = 1` unidad).
+     * `nombre`: `Árbol de Navidad` · `descripcion`: *Plegable 1.8m, con pie metálico* (cantidad no especificada; guarda `contiene = 1` y `mostrar_cantidad = 0`, por lo que no se muestra cantidad en pantalla).
      * `nombre`: `Decoraciones y esferas` · `descripcion`: *Bolas rojas/doradas y estrella de punta* (`contiene = 24` unidades).
    * **Vinculado opcionalmente al catálogo (`tbl_producto`):**
      * `nombre`: `Luces LED cálidas` (`contiene = 3` unidades; en `tbl_producto_x_caja.descripcion` se anota *"Guirnaldas de 10m, todas probadas"*).
