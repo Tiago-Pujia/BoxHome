@@ -347,9 +347,8 @@
           '<div class="entity-card__meta">' +
           '<span class="pill pill--slate">' + itemsCount + ' artículos</span>' +
           '<span class="pill pill--slate">' + unitsCount + ' unidades</span>' +
-          (box.fotos.length ? '<span class="pill pill--sky">' + iconPhoto() + '<span>Con foto</span></span>' : '') +
           '</div>' +
-          '<div class="entity-card__actions">' +
+          '<div class="entity-card__actions box-card-actions">' +
           '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + box.id_caja + '">Abrir ficha →</button>' +
           '<button type="button" class="btn btn--outline btn--sm" data-action="print-single-pdf" data-id="' + box.id_caja + '">Etiqueta PDF</button>' +
           '<button type="button" class="btn btn--outline btn--sm" data-action="edit-caja" data-id="' + box.id_caja + '">Editar / Mover</button>' +
@@ -366,7 +365,8 @@
       '<span>/</span>' +
       '<strong>' + esc(alm.ubicacion) + '</strong>' +
       '</div>' +
-      '<section class="card detail-hero">' +
+      '<section class="detail-hero">' +
+      '<div class="detail-hero__box">' +
       '<div class="detail-hero__top">' +
       '<div class="detail-hero__info">' +
       '<span class="pill pill--id">Almacén #' + alm.id_almacen + '</span>' +
@@ -380,10 +380,11 @@
       '</div>' +
       '</div>' +
       '</div>' +
-      '<div class="entity-card__actions">' +
+      '</div>' +
+      '<div class="entity-card__actions hero-actions">' +
       photoControls +
       '<button type="button" class="btn btn--outline btn--sm" data-action="edit-almacen" data-id="' + alm.id_almacen + '">Editar</button>' +
-      '<button type="button" class="btn btn--danger-outline btn--sm" data-action="archive-almacen" data-id="' + alm.id_almacen + '">Papelera</button>' +
+      '<button type="button" class="btn btn--danger-outline btn--sm hero-actions__danger" data-action="archive-almacen" data-id="' + alm.id_almacen + '">Papelera</button>' +
       '</div>' +
       '</section>' +
       '<div class="section-bar">' +
@@ -462,7 +463,8 @@
       '<strong>Caja #' + box.id_caja + '</strong>' +
       '</div>' +
       archivedBanner +
-      '<section class="card box-hero">' +
+      '<section class="box-hero">' +
+      '<div class="detail-hero__box">' +
       '<div class="box-hero__top">' +
       '<div class="detail-hero__info">' +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
@@ -481,13 +483,14 @@
       '<span class="mono small muted">Caja #' + box.id_caja + '</span>' +
       '</div>' +
       '</div>' +
-      '<div class="entity-card__actions">' +
-      '<button type="button" class="btn btn--primary btn--sm" data-action="add-item" data-caja="' + box.id_caja + '">+ Agregar Objeto</button>' +
-      '<button type="button" class="btn btn--outline btn--sm" data-action="print-single-pdf" data-id="' + box.id_caja + '">Imprimir Etiqueta PDF</button>' +
-      '<button type="button" class="btn btn--outline btn--sm" data-action="edit-caja" data-id="' + box.id_caja + '">Editar / Reubicar</button>' +
+      '</div>' +
+      '<div class="entity-card__actions hero-actions">' +
+      '<button type="button" class="btn btn--primary btn--sm" data-action="add-item" data-caja="' + box.id_caja + '">+ Agregar objeto</button>' +
+      '<button type="button" class="btn btn--outline btn--sm" data-action="print-single-pdf" data-id="' + box.id_caja + '">Etiqueta PDF</button>' +
+      '<button type="button" class="btn btn--outline btn--sm" data-action="edit-caja" data-id="' + box.id_caja + '">Editar / Mover</button>' +
       boxPhotosHtml +
       (box.fecha_baja === null
-        ? '<button type="button" class="btn btn--danger-outline btn--sm" data-action="archive-caja" data-id="' + box.id_caja + '">Papelera</button>'
+        ? '<button type="button" class="btn btn--danger-outline btn--sm hero-actions__danger" data-action="archive-caja" data-id="' + box.id_caja + '">Papelera</button>'
         : '') +
       '</div>' +
       '</section>' +
