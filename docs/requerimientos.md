@@ -22,7 +22,7 @@ En un hogar es habitual guardar artículos, herramientas o cables en cajas cerra
 * **RF-02 Gestión de Cajas:** Crear, editar, reubicar entre almacenes y enviar a papelera cajas, visualizando su historial de fechas.
 * **RF-03 Gestión de Productos y Contenido:** Cargar cualquier artículo directamente dentro de una caja indicando su `nombre`, cantidad de unidades (`contiene`), `descripcion`/notas y fotos (sin obligación de catalogarlo antes en `tbl_producto`), o vincularlo opcionalmente a un producto del catálogo.
 * **RF-04 Movimiento rápido entre cajas:** Permitir transferir unidades de un artículo de una caja a otra en una sola acción atómica.
-* **RF-05 Generación y exportación de etiquetas PDF/QR con plantillas:** Generar etiquetas listas para imprimir en hojas **A4 / Carta**, permitiendo elegir entre **plancha en grilla** (varias cajas por hoja) o **etiqueta grande individual**, mostrando código QR (`ID_CAJA`), número `#ID` legible, nombre de la caja y ubicación opcional.
+* **RF-05 Generación y exportación de etiquetas PDF/QR con plantillas:** Generar etiquetas listas para imprimir en hojas **A4 / Carta** (plancha en grilla o etiqueta grande individual) y en **rollo térmico portátil de 57 mm**, mostrando código QR (`ID_CAJA`), número `#ID` legible, nombre de la caja y ubicación opcional.
 * **RF-06 Escáner QR y acceso por ID/Nombre:** Escanear desde la cámara para abrir la caja o buscarla manualmente escribiendo su ID o nombre.
 * **RF-07 Buscador global instantáneo:** Buscar por texto en tiempo real usando el índice virtual `FTS5` entre productos activos, descripciones, cajas y almacenes.
 * **RF-08 Enlace y QR para compartir la carpeta del inventario:** Generar y leer un **código QR** o **enlace compartible** (`boxhome://conectar?folder=<ID_CARPETA_DRIVE>`) para vincular cualquier nuevo dispositivo a la carpeta compartida del inventario en Google Drive, pensado para cualquier usuario general sin cuentas internas.
@@ -60,9 +60,10 @@ Cada caja física debe poder identificarse tanto de forma automática (escaneo) 
   2. **ID de la caja (`id_caja`):** Número corto y muy visible (ej. `#14`) para buscar la caja a mano en la app sin necesidad de usar la cámara.
   3. **Nombre de la caja (`nombre`):** Título descriptivo claro (ej. *"Cosas de Navidad"*) para identificarla a simple vista y buscarla por texto.
   4. **Ubicación (opcional):** Nombre del almacén asignado (ej. *"Galpón - Piso de arriba"*) para saber dónde devolverla al terminar.
-* **Plantillas PDF listas para imprimir (A4 / Carta):**
-  * **Plancha en grilla (múltiples etiquetas por hoja):** Disposición compacta (por ejemplo, `2 × 4` o `3 × 7` etiquetas medianas por página con líneas guía de corte), ideal al organizar o mudar varias cajas a la vez.
-  * **Etiqueta grande individual (1 o 2 por hoja):** Tipografía y código QR de gran tamaño para cajas grandes ubicadas en estanterías altas, bauleras o depósitos.
+* **Plantillas PDF listas para imprimir (A4 / Carta / Térmica portátil 57 mm):**
+  * **Plancha en grilla (múltiples etiquetas por hoja):** Disposición compacta (`2 × 4` o `3 × 7` etiquetas por página con líneas guía de corte), ideal al organizar o mudar varias cajas a la vez.
+  * **Etiqueta grande individual:** Tipografía y código QR de gran tamaño para cajas grandes ubicadas en estanterías altas, bauleras o depósitos.
+  * **Mini impresora térmica portátil (`57 mm`):** Formato continuo angosto (compatible con rollos térmicos estándar de `57/58 mm`) con 1 etiqueta por corte.
 * **Comportamiento al abrir la caja:**
   * Con conexión activa, la app verifica que la copia local esté sincronizada con Drive, muestra el listado de contenido de inmediato (sin descargar fotos hasta que el usuario toque para verlas) y, si la caja se encuentra en **Archivados / Papelera** (`fecha_baja IS NOT NULL`), lo advierte permitiendo restaurarla en un toque.
 

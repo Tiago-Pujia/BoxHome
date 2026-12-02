@@ -51,7 +51,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
   * `boxhome://conectar?folder=<id_carpeta_drive>`
 * Compartición de la carpeta del inventario mediante QR o enlace compartible (**RF-08**).
 * Escáner QR con cámara y búsqueda manual por `#ID` o nombre (**RF-06**).
-* Generación y exportación de etiquetas **PDF** en hojas **A4 / Carta** con plantillas de **plancha en grilla** (`2 × 4`, `3 × 7`, líneas guía de corte) y **etiqueta grande individual** (**RF-05**).
+* Generación y exportación de etiquetas **PDF** en hojas **A4 / Carta** (plancha en grilla `2 × 4`, `3 × 7` y etiqueta grande individual) y formato continuo para **mini impresora térmica portátil (`57 mm`)** (**RF-05**).
 
 ---
 
