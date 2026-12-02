@@ -1,0 +1,122 @@
+# Arquitectura Técnica y Stack Tecnológico
+
+## 1. Arquitectura General del Sistema
+
+**BoxHome** utiliza una arquitectura de **copia de trabajo SQLite local sincronizada con bloqueo remoto** sobre una carpeta compartida en Google Drive, eliminando por completo la necesidad de servidores propios o bases de datos centralizadas mantenidas por terceros.
+
+* **Conexión activa obligatoria:** Para evitar operar con información desactualizada o producir conflictos de edición, **no se permite interactuar con la aplicación sin conexión a Internet**. Si el dispositivo pierde conectividad, BoxHome bloquea la interacción mostrando un aviso hasta restablecer la red.
+* **Velocidad en sesión:** Una vez sincronizado el archivo `inventario.db` al abrir o refrescar la app, las lecturas y búsquedas en sesión se resuelven al instante sobre la copia local SQLite (`FTS5`), descargando las imágenes JPEG únicamente bajo demanda y coordinando toda escritura mediante el protocolo de bloqueo remoto.
+
+![Arquitectura General del Sistema](imgs/arquitectura_sistema.png)
+
+---
+
+## 2. Modelo de Colaboración sin Cuentas
+
+* **Sin registro ni login interno:** La aplicación está pensada para **cualquier usuario general** y no implementa un sistema propio de usuarios, contraseñas ni roles.
+* **Carpeta compartida en Google Drive:** Al crear un inventario, BoxHome genera una carpeta raíz en Google Drive que agrupa:
+  * `inventario.db` (base de datos SQLite compartida)
+  * `inventario.db.lock` (archivo de bloqueo único y persistente)
+  * `/fotos/` (subcarpeta con imágenes JPEG)
+  Todos los dispositivos vinculados trabajan contra esa misma carpeta.
+* **Autenticación OAuth apta para público general:** Para evitar solicitar permisos invasivos sobre todo el Drive del usuario (y no depender de auditorías de seguridad pagas frente a Google), la app se apoya en el permiso no restringido `drive.file`:
+  * Si los dispositivos del hogar utilizan la misma cuenta de Google, acceden automáticamente a todos los archivos creados por BoxHome.
+  * Si se vinculan cuentas de Google distintas sobre la carpeta compartida, el usuario autoriza el acceso inicial a los recursos compartidos mediante el selector oficial (*Google Picker*) y las fotos se referencian de forma directa por su `fileId`.
+* **Vinculación rápida por QR o enlace:** Para sumar a otra persona o dispositivo al inventario, se genera desde la app un **código QR** o **enlace compartible** (`boxhome://conectar?folder=<ID_CARPETA_DRIVE>`).
+* **Permisos simétricos:** Cualquier persona con acceso de edición a la carpeta compartida cuenta con las mismas capacidades para **consultar, insertar, modificar, enviar a papelera o restaurar** almacenes, cajas y productos.
+
+---
+
+## 3. Protocolo de Sincronización, Bloqueo y Versionado
+
+Dado que el inventario reside en una carpeta compartida de Google Drive y múltiples personas pueden editarlo desde distintos dispositivos, se aplica un **protocolo de bloqueo exclusivo con validación optimista (`ETag`)**, evitando el problema clásico de Drive donde crear archivos por nombre puede producir duplicados con distinto `fileId`.
+
+![Protocolo de Sincronización y Bloqueo](imgs/protocolo_bloqueo.png)
+
+### Reglas del Mecanismo de Bloqueo y Sincronización
+
+1. **Archivo `.lock` único y persistente:**
+   Al crear la carpeta del inventario en Google Drive se inicializa **una sola vez** el archivo `inventario.db.lock` (cuyo `lock_file_id` permanece fijo). Nunca se borra ni recrea desde cero; su contenido JSON indica el estado actual:
+   ```json
+   {
+     "status": "locked",
+     "device_id": "uuid-dispositivo",
+     "expires_at": "2026-12-02T03:51:00Z"
+   }
+   ```
+2. **Adquisición atómica mediante `If-Match` (`ETag`):**
+   * Para escribir, el cliente lee `inventario.db.lock` junto con su `etag` actual en Google Drive API v3.
+   * Si `status == "free"` o `expires_at` ya venció, envía una actualización sobre ese mismo `lock_file_id` incluyendo la cabecera HTTP condicional **`If-Match: <etag>`**. Si otro dispositivo tomó el bloqueo milisegundos antes, Google Drive rechaza la petición (`412 Precondition Failed`), impidiendo condiciones de carrera.
+3. **Lectura conectada sin bloqueo:**
+   Consultar cajas o buscar productos utiliza la copia local sincronizada al abrir/refrescar la app (requiriendo conexión activa), sin bloquear a otros usuarios.
+4. **Escritura verificada y liberación:**
+   Una vez adquirido el bloqueo, la app descarga la última revisión de `inventario.db`, verifica integridad (`PRAGMA integrity_check`), ejecuta la transacción SQLite, sube `inventario.db` validando su `etag` / `headRevisionId` y finalmente actualiza `inventario.db.lock` a `status: "free"`.
+5. **Expiración por TTL (*Time-To-Live*):**
+   El bloqueo expira automáticamente tras un tiempo acotado (por ejemplo, `60 segundos`), permitiendo recuperar el inventario si un dispositivo pierde red o se cierra a mitad de una operación.
+6. **Respaldo previo automático:**
+   Se conserva el historial de revisiones de Google Drive (o un archivo `inventario.db.bak` rotativo en la carpeta) ante cortes imprevistos.
+7. **Versionado de esquema (`PRAGMA user_version`):**
+   * El archivo SQLite almacena la versión entera de su estructura en `PRAGMA user_version`.
+   * **Protección hacia adelante:** Si un dispositivo abre un `inventario.db` con un `user_version` **superior** al soportado por la versión instalada de BoxHome, la app detiene la carga y solicita al usuario actualizar BoxHome desde GitHub Releases antes de continuar, garantizando que una versión antigua jamás corrompa migraciones nuevas.
+   * **Migración automática:** Si `user_version` es **inferior**, la app adquiere el `.lock`, ejecuta las migraciones SQL incrementales dentro de una transacción y actualiza `user_version`.
+
+---
+
+## 4. Gestión y Optimización de Fotos
+
+* **Compresión antes de subir:** Antes de subirse a la subcarpeta `/fotos/` de Google Drive, cada imagen se redimensiona automáticamente a un máximo de **`1600 px` en su lado mayor** y se comprime en formato **JPEG al `80%` de calidad** (~150–300 KB por foto).
+* **Referencia directa por `fileId`:** Las columnas `fotos` en SQLite almacenan un JSON array con los `fileId` de Google Drive (ej. `["1aBcDeFgHiJkLmNoPqRs"]`), manteniendo el `.db` liviano y permitiendo descargar cada foto en una única petición HTTP directa sin búsquedas por nombre.
+* **Descarga bajo demanda y caché local:** Las fotos **solo se descargan cuando el usuario las solicita** (al abrir el detalle y ver la galería), almacenándose en caché local del dispositivo para evitar descargas repetidas.
+* **Purga sincronizada:** Al eliminar definitivamente un elemento desde **Archivados / Papelera**, además de borrar el registro en SQLite, la aplicación elimina de Google Drive los archivos `.jpg` asociados en `/fotos/` para no acumular espacio innecesario.
+
+---
+
+## 5. Stack Tecnológico y Soporte Multiplataforma
+
+| Capa / Responsabilidad | Tecnología / Estrategia | Detalle |
+| :--- | :--- | :--- |
+| **Framework UI & App** | **Flutter (Dart)** | Base de código única para móvil y escritorio. |
+| **Base de Datos** | **SQLite** (`sqlite3` + `sqlite3_flutter_libs` / `drift`) | Empaqueta la misma versión compilada de SQLite con `FTS5`, `JSON1` y `PRAGMA user_version` en todo sistema. |
+| **Sincronización Nube** | **Google Drive REST API v3** (`drive.file` + Google Picker) | Carpeta compartida con `.db`, `.lock` persistente (`If-Match` / `etag`) y fotos JPEG (`1600 px`, `80%`). |
+| **QR, PDF & Deep Links** | Generación QR + PDF A4/Carta (grilla e individual) + Escáner + `app_links` | Etiquetas listas para imprimir y apertura directa por URI. |
+| **Almacenamiento Seguro** | **`flutter_secure_storage`** | Resguardo local cifrado de credenciales y de la API Key propia de Gemini (BYOK). |
+| **Android** | `.apk` (descarga directa en GitHub Releases) | Cámara nativa para QR y deep links, sin depender de tienda paga. |
+| **Windows** | Instalador / Portable `.exe` | Gestión de inventario e impresión de etiquetas PDF desde escritorio. |
+| **Linux** | **AppImage**, `.deb` (Debian/Ubuntu), paquetes **Arch** y **Fedora** (`.rpm` / PKGBUILD) | Empaquetado nativo y portable para las principales distribuciones. |
+| **iOS (iPhone) y macOS** | **Documentado — Implementación a futuro** | Sujeto a restricciones de Apple para instalación sin tienda oficial paga. |
+
+### Aclaración sobre Distribución sin Tiendas Pagas e iOS / macOS
+
+BoxHome es un proyecto libre y gratuito por el cual **no se abonarán membresías de publicación en tiendas comerciales** (como los USD 99/año del *Apple Developer Program* para App Store / TestFlight ni cargos de tiendas equivalentes).
+
+Mientras que en **Android, Windows y Linux** cualquier usuario general puede descargar e instalar libremente los paquetes publicados en GitHub Releases, en **iOS (iPhone)** el sistema operativo bloquea la instalación directa de archivos `.ipa` sueltos no firmados por tienda oficial (requiriendo compilación propia desde código fuente con Xcode o herramientas de *sideloading* como AltStore / SideStore con renovación periódica). Por este motivo, el soporte para **iOS** queda documentado en la arquitectura y marcado para implementarse a futuro.
+
+---
+
+## 6. Integración de Inteligencia Artificial (Última Fase)
+
+La integración con IA se planifica como la **última etapa del roadmap**, utilizando **Gemini API** una vez consolidado todo el núcleo del inventario:
+
+1. **Objetivo prioritario — Búsqueda en lenguaje natural:**
+   * El usuario podrá escribir o dictar consultas cotidianas como:
+     * *"¿Dónde están las luces de navidad?"*
+     * *"¿Qué cables tengo en el galpón?"*
+     * *"¿En qué caja guardé herramientas que necesiten revisión?"*
+   * El módulo de IA traducirá la intención del usuario a consultas estructuradas/semánticas sobre el esquema SQLite (`tbl_almacen`, `tbl_caja`, `tbl_producto`, `tbl_producto_x_caja`) devolviendo las cajas exactas, su ubicación y los artículos activos coincidentes.
+2. **Modelo de clave propia (BYOK — *Bring Your Own Key*) y Privacidad:**
+   * Al ser una aplicación de código abierto (GPL-3.0) sin servidores intermedios propios, no se embeben claves privadas en el binario distribuido.
+   * Cada usuario u hogar que desee activar el asistente ingresa en los ajustes su propia **API Key de Gemini** (obtenible sin costo en *Google AI Studio*), la cual se guarda exclusivamente en el almacenamiento seguro del dispositivo (`flutter_secure_storage`) y **nunca** se incluye dentro de `inventario.db` ni se sube a Drive.
+   * **Privacidad y bajo consumo:** Hacia Gemini únicamente se envía la definición del esquema SQLite y los metadatos textuales indispensables para resolver la consulta, sin enviar fotografías ni archivos binarios salvo que en una evolución posterior el usuario solicite explícitamente analizar una imagen puntual.
+3. **Evolución opcional posterior:**
+   * Sugerencia automática de nombres/descripciones o categorización al agregar nuevos objetos analizando una fotografía bajo pedido explícito del usuario.
+
+---
+
+## 7. Distribución, Deep Links y Actualizaciones
+
+* **Distribución directa vía GitHub Releases:** Publicación automatizada y gratuita de binarios e instaladores listos para usar en **Android (`.apk`), Windows y Linux** (`AppImage`, `.deb`, Arch, Fedora).
+* **GitHub Pages:** Sitio web estático con fines exclusivamente informativos y de descarga de instaladores hacia la última release; **no actúa como cliente web** ni sustituye la apertura de la aplicación.
+* **Aviso de actualizaciones in-app:** Al iniciar (con conexión activa), la aplicación consultará la última release publicada en GitHub y notificará al usuario si existe una versión más reciente disponible —mecanismo también utilizado cuando `PRAGMA user_version` detecta que el esquema del inventario fue actualizado por otro dispositivo del hogar.
+* **Esquemas de Deep Link:**
+  * Apertura directa de caja: `boxhome://caja/<id_caja>` (ej. `boxhome://caja/14`)
+  * Vinculación de carpeta de inventario: `boxhome://conectar?folder=<id_carpeta_drive>`

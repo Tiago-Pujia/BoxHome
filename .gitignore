@@ -1,0 +1,35 @@
+# Documentación y borradores locales base (no versionados en Git)
+especificacion_base/
+idea.md
+
+# Archivos temporales y copias de seguridad
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Entornos e IDEs
+.vscode/
+.idea/
+*.iml
+
+# Variables de entorno y secretos locales
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+
+# Artefactos de compilación / dependencias (preparado para Flutter/Dart)
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
