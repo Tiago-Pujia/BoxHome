@@ -69,7 +69,6 @@
     var trashCount = archived.almacenes.length + archived.cajas.length + archived.productos.length;
     return [
       { id: 'almacenes', label: 'Almacenes', mobLabel: 'Inicio', icon: iconHome(), badge: Data.getActiveAlmacenes().length },
-      { id: 'search', label: 'Buscador', mobLabel: 'Buscar', icon: iconSearch(), badge: null },
       { id: 'qr_scanner', label: 'Escáner QR / #ID', mobLabel: 'QR', icon: iconQr(), badge: null },
       { id: 'pdf_labels', label: 'Etiquetas PDF', mobLabel: 'Etiquetas', icon: iconPrint(), badge: null },
       { id: 'trash', label: 'Papelera', mobLabel: 'Papelera', icon: iconTrash(), badge: trashCount || null },
@@ -89,7 +88,11 @@
     ui.view = viewName;
     if (params.id_almacen !== undefined) ui.selectedAlmacenId = Number(params.id_almacen);
     if (params.id_caja !== undefined) ui.selectedCajaId = Number(params.id_caja);
-    if (params.searchQuery !== undefined) ui.searchQuery = params.searchQuery;
+    if (params.searchQuery !== undefined) {
+      ui.searchQuery = params.searchQuery;
+    } else if (viewName === 'almacenes') {
+      ui.searchQuery = '';
+    }
     render();
     var main = document.getElementById('app-main');
     if (main) main.scrollTop = 0;
@@ -212,9 +215,6 @@
         route: 'Almacenes → ' + (parent ? parent.ubicacion + ' → ' : '') + (box ? 'Caja #' + box.id_caja : '')
       };
     }
-    if (ui.view === 'search') {
-      return { title: 'Buscador', subtitle: 'Encontrá objetos, cajas o espacios al instante', route: 'Buscador' };
-    }
     if (ui.view === 'qr_scanner') {
       return { title: 'Escáner QR y Acceso Manual', subtitle: 'Escaneá la etiqueta de una caja o ingresá su número', route: 'Escáner QR' };
     }
@@ -239,9 +239,6 @@
       case 'caja_detail':
         main.innerHTML = viewCajaDetail();
         break;
-      case 'search':
-        main.innerHTML = viewSearch();
-        break;
       case 'qr_scanner':
         main.innerHTML = viewQrScanner();
         break;
@@ -260,7 +257,73 @@
 
   /* ================= VISTAS ================= */
 
-  function viewAlmacenes() {
+  function renderSearchResultsHtml(q) {
+    var res = Data.searchFTS5(q);
+    var total = res.almacenes.length + res.cajas.length + res.productos.length;
+    var bodyHtml = '';
+
+    if (total === 0) {
+      return '<div class="card"><p class="muted">No encontramos resultados activos para <strong>"' + esc(q) + '"</strong>.</p></div>';
+    }
+
+    if (res.productos.length) {
+      bodyHtml += '<h3 class="section-title" style="margin:4px 0 8px">Objetos encontrados (' + res.productos.length + ')</h3>';
+      bodyHtml += res.productos
+        .map(function (row) {
+          return (
+            '<div class="search-result-row">' +
+            '<div>' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+            '<strong>' + esc(row.item.nombre) + '</strong>' +
+            '<span class="pill pill--id">' + row.item.contiene + ' unid.</span>' +
+            '</div>' +
+            '<div class="small muted" style="margin-top:3px">' +
+            esc(row.almacen ? row.almacen.ubicacion : '') +
+            ' → <strong>Caja #' + row.box.id_caja + ' · ' + esc(row.box.nombre) + '</strong></div>' +
+            (row.item.descripcion ? '<div class="small muted">' + esc(row.item.descripcion) + '</div>' : '') +
+            '</div>' +
+            '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + row.box.id_caja + '">Abrir caja →</button>' +
+            '</div>'
+          );
+        })
+        .join('');
+    }
+    if (res.cajas.length) {
+      bodyHtml += '<h3 class="section-title" style="margin:14px 0 8px">Cajas (' + res.cajas.length + ')</h3>';
+      bodyHtml += res.cajas
+        .map(function (box) {
+          var alm = Data.getAlmacenById(box.id_almacen);
+          return (
+            '<div class="search-result-row">' +
+            '<div>' +
+            '<span class="pill pill--id">#' + box.id_caja + '</span> ' +
+            '<strong>' + esc(box.nombre) + '</strong>' +
+            '<div class="small muted" style="margin-top:3px">' + esc(alm ? alm.ubicacion : '') + ' · ' + Data.countActiveUnitsInCaja(box.id_caja) + ' unid.</div>' +
+            '</div>' +
+            '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + box.id_caja + '">Abrir ficha →</button>' +
+            '</div>'
+          );
+        })
+        .join('');
+    }
+    if (res.almacenes.length) {
+      bodyHtml += '<h3 class="section-title" style="margin:14px 0 8px">Almacenes (' + res.almacenes.length + ')</h3>';
+      bodyHtml += res.almacenes
+        .map(function (alm) {
+          return (
+            '<div class="search-result-row">' +
+            '<div><strong>' + esc(alm.ubicacion) + '</strong><div class="small muted">' + esc(alm.descripcion) + '</div></div>' +
+            '<button type="button" class="btn btn--dark btn--sm" data-action="open-almacen" data-id="' + alm.id_almacen + '">Ver cajas →</button>' +
+            '</div>'
+          );
+        })
+        .join('');
+    }
+
+    return bodyHtml;
+  }
+
+  function renderAlmacenesDefaultBody() {
     var almacenes = Data.getActiveAlmacenes();
     var cajas = Data.getActiveCajas();
     var totalUnits = cajas.reduce(function (acc, b) { return acc + Data.countActiveUnitsInCaja(b.id_caja); }, 0);
@@ -294,11 +357,6 @@
       .join('');
 
     return (
-      '<form class="search-hero" data-form="quick-search">' +
-      iconSearch() +
-      '<input type="text" id="home-quick-search" placeholder="Buscar artículo, caja o #ID (ej. luces, #14, hdmi)..." aria-label="Búsqueda rápida">' +
-      '<button type="submit" class="btn btn--primary btn--sm">Buscar</button>' +
-      '</form>' +
       '<div class="stats-strip">' +
       '<div class="stat-box"><div class="stat-box__val">' + almacenes.length + '</div><div class="stat-box__lbl">Almacenes activos</div></div>' +
       '<div class="stat-box"><div class="stat-box__val">' + cajas.length + '</div><div class="stat-box__lbl">Cajas activas</div></div>' +
@@ -311,6 +369,27 @@
       (almacenes.length
         ? '<div class="grid-cards">' + cards + '</div>'
         : '<div class="card"><p class="muted">No hay almacenes activos. Creá el primero o restaurá alguno desde Papelera.</p></div>')
+    );
+  }
+
+  function viewAlmacenes() {
+    var q = ui.searchQuery || '';
+    var hasQuery = q.trim().length > 0;
+    var bodyContent = hasQuery ? renderSearchResultsHtml(q) : renderAlmacenesDefaultBody();
+
+    return (
+      '<form class="search-hero" data-form="quick-search">' +
+      iconSearch() +
+      '<input type="text" id="home-quick-search" value="' +
+      esc(q) +
+      '" placeholder="Buscar artículo, caja o #ID (ej. luces, #14, hdmi)..." aria-label="Buscar en todo el inventario">' +
+      '<button type="button" id="home-search-clear" class="btn btn--outline btn--sm' +
+      (hasQuery ? '' : ' hidden') +
+      '" data-action="clear-search">Limpiar</button>' +
+      '</form>' +
+      '<div id="almacenes-body-mount">' +
+      bodyContent +
+      '</div>'
     );
   }
 
@@ -500,86 +579,6 @@
       (items.length
         ? '<div class="item-list">' + itemsHtml + '</div>'
         : '<div class="card"><p class="muted">Esta caja todavía no tiene objetos cargados. Tocá "+ Agregar Objeto" para empezar.</p></div>')
-    );
-  }
-
-  function viewSearch() {
-    var q = ui.searchQuery || '';
-    var res = Data.searchFTS5(q);
-    var total = res.almacenes.length + res.cajas.length + res.productos.length;
-
-    var bodyHtml = '';
-    if (q.trim()) {
-      if (total === 0) {
-        bodyHtml = '<div class="card"><p class="muted">No encontramos resultados activos para <strong>"' + esc(q) + '"</strong>.</p></div>';
-      } else {
-        if (res.productos.length) {
-          bodyHtml += '<h3 class="section-title" style="margin:14px 0 8px">Objetos encontrados (' + res.productos.length + ')</h3>';
-          bodyHtml += res.productos
-            .map(function (row) {
-              return (
-                '<div class="search-result-row">' +
-                '<div>' +
-                '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-                '<strong>' + esc(row.item.nombre) + '</strong>' +
-                '<span class="pill pill--id">' + row.item.contiene + ' unid.</span>' +
-                '</div>' +
-                '<div class="small muted" style="margin-top:3px">' +
-                esc(row.almacen ? row.almacen.ubicacion : '') +
-                ' → <strong>Caja #' + row.box.id_caja + ' · ' + esc(row.box.nombre) + '</strong></div>' +
-                (row.item.descripcion ? '<div class="small muted">' + esc(row.item.descripcion) + '</div>' : '') +
-                '</div>' +
-                '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + row.box.id_caja + '">Abrir caja →</button>' +
-                '</div>'
-              );
-            })
-            .join('');
-        }
-        if (res.cajas.length) {
-          bodyHtml += '<h3 class="section-title" style="margin:14px 0 8px">Cajas (' + res.cajas.length + ')</h3>';
-          bodyHtml += res.cajas
-            .map(function (box) {
-              var alm = Data.getAlmacenById(box.id_almacen);
-              return (
-                '<div class="search-result-row">' +
-                '<div>' +
-                '<span class="pill pill--id">#' + box.id_caja + '</span> ' +
-                '<strong>' + esc(box.nombre) + '</strong>' +
-                '<div class="small muted" style="margin-top:3px">' + esc(alm ? alm.ubicacion : '') + ' · ' + Data.countActiveUnitsInCaja(box.id_caja) + ' unid.</div>' +
-                '</div>' +
-                '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + box.id_caja + '">Abrir ficha →</button>' +
-                '</div>'
-              );
-            })
-            .join('');
-        }
-        if (res.almacenes.length) {
-          bodyHtml += '<h3 class="section-title" style="margin:14px 0 8px">Almacenes (' + res.almacenes.length + ')</h3>';
-          bodyHtml += res.almacenes
-            .map(function (alm) {
-              return (
-                '<div class="search-result-row">' +
-                '<div><strong>' + esc(alm.ubicacion) + '</strong><div class="small muted">' + esc(alm.descripcion) + '</div></div>' +
-                '<button type="button" class="btn btn--dark btn--sm" data-action="open-almacen" data-id="' + alm.id_almacen + '">Ver cajas →</button>' +
-                '</div>'
-              );
-            })
-            .join('');
-        }
-      }
-    }
-
-    return (
-      '<div class="search-hero">' +
-      iconSearch() +
-      '<input type="text" id="global-search-input" value="' +
-      esc(q) +
-      '" placeholder="Buscar en almacenes, cajas (#14) o productos..." aria-label="Buscador global">' +
-      (q ? '<button type="button" class="btn btn--outline btn--sm" data-action="clear-search">Limpiar</button>' : '') +
-      '</div>' +
-      '<div id="search-results-mount">' +
-      bodyHtml +
-      '</div>'
     );
   }
 
@@ -1318,7 +1317,19 @@
 
     if (act === 'clear-search') {
       ui.searchQuery = '';
-      renderMain();
+      var input = document.getElementById('home-quick-search');
+      if (input) {
+        input.value = '';
+        input.focus();
+      }
+      var clearBtn = document.getElementById('home-search-clear');
+      if (clearBtn) clearBtn.classList.add('hidden');
+      var mount = document.getElementById('almacenes-body-mount');
+      if (mount) {
+        mount.innerHTML = renderAlmacenesDefaultBody();
+      } else {
+        renderMain();
+      }
       return;
     }
 
@@ -1405,8 +1416,6 @@
     var photoArgs = resolveModalPhotoSubmitArgs();
 
     if (fType === 'quick-search') {
-      var qVal = (document.getElementById('home-quick-search') || {}).value || '';
-      navigate('search', { searchQuery: qVal });
       return;
     }
 
@@ -1416,7 +1425,7 @@
       if (/^boxhome:\/\//i.test(trimmed)) return handleDeepLink(trimmed);
       var num = trimmed.replace(/^#/, '');
       if (/^\d+$/.test(num)) return handleDeepLink('boxhome://caja/' + num);
-      navigate('search', { searchQuery: trimmed });
+      navigate('almacenes', { searchQuery: trimmed });
       return;
     }
 
@@ -1485,14 +1494,14 @@
       delete ev.target.dataset.autofilled;
       return;
     }
-    if (ev.target.id === 'global-search-input') {
+    if (ev.target.id === 'home-quick-search') {
       ui.searchQuery = ev.target.value;
-      var mount = document.getElementById('search-results-mount');
+      var hasQuery = ui.searchQuery.trim().length > 0;
+      var clearBtn = document.getElementById('home-search-clear');
+      if (clearBtn) clearBtn.classList.toggle('hidden', !hasQuery);
+      var mount = document.getElementById('almacenes-body-mount');
       if (mount) {
-        var temp = document.createElement('div');
-        temp.innerHTML = viewSearch();
-        var nextMount = temp.querySelector('#search-results-mount');
-        if (nextMount) mount.innerHTML = nextMount.innerHTML;
+        mount.innerHTML = hasQuery ? renderSearchResultsHtml(ui.searchQuery) : renderAlmacenesDefaultBody();
       }
     }
   });
