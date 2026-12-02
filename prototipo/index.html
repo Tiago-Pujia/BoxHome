@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>BoxHome — Prototipo Interactivo de Interfaz (Fase 1)</title>
-  <link rel="icon" type="image/png" href="../branding/icons/favicon-64.png">
+  <title>BoxHome — Prototipo de Interfaz</title>
+  <link rel="icon" type="image/png" href="assets/favicon-64.png">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -16,16 +16,16 @@
     </div>
 
     <div class="proto-bar__controls">
-      <button type="button" id="sim-online-btn" class="sim-chip sim-chip--ok" title="Probar RNF-04: bloqueo obligatorio sin red">
+      <button type="button" id="sim-online-btn" class="sim-chip sim-chip--ok" title="Simular pérdida de conexión a Internet">
         <span class="dot"></span>
         <span id="sim-online-text">Red: Conectado</span>
       </button>
-      <button type="button" id="sim-lock-btn" class="sim-chip" title="Simular archivo .lock ocupado por otro dispositivo (412 Precondition Failed)">
+      <button type="button" id="sim-lock-btn" class="sim-chip" title="Simular otro dispositivo guardando cambios al mismo tiempo">
         <span class="dot"></span>
-        <span id="sim-lock-text">.lock: Libre</span>
+        <span id="sim-lock-text">Sync: Libre</span>
       </button>
-      <button type="button" id="sim-version-btn" class="sim-chip" title="Simular PRAGMA user_version superior en Drive">
-        <span id="sim-version-text">Esquema: v1</span>
+      <button type="button" id="sim-version-btn" class="sim-chip" title="Simular inventario actualizado desde una versión más nueva de BoxHome">
+        <span id="sim-version-text">Versión: Compatible</span>
       </button>
     </div>
 
@@ -34,7 +34,7 @@
         <button type="button" id="vp-desktop-btn" class="vp-btn is-active">Escritorio</button>
         <button type="button" id="vp-mobile-btn" class="vp-btn">Móvil</button>
       </div>
-      <button type="button" id="toggle-synclog-btn" class="proto-btn">Monitor SQLite / Drive</button>
+      <button type="button" id="toggle-synclog-btn" class="proto-btn">Monitor técnico</button>
       <button type="button" id="reset-demo-btn" class="proto-btn proto-btn--ghost">Reiniciar demo</button>
     </div>
   </header>
@@ -42,7 +42,7 @@
   <!-- Contenedor principal del prototipo (Escritorio o marco Móvil) -->
   <div id="stage-wrapper" class="stage-wrapper mode-desktop">
     <div id="app-frame" class="app-frame">
-      <!-- Overlay RNF-04: Bloqueo obligatorio sin conectividad -->
+      <!-- Bloqueo obligatorio sin conectividad -->
       <div id="offline-blocker" class="guard-overlay hidden no-print" role="alertdialog" aria-modal="true" aria-labelledby="offline-title">
         <div class="guard-card guard-card--danger">
           <div class="guard-icon">
@@ -58,16 +58,16 @@
           </div>
           <h2 id="offline-title">Sin conexión a Internet</h2>
           <p>
-            Para evitar consultar un inventario desactualizado o producir conflictos en Google Drive,
-            <strong>BoxHome bloquea la interacción hasta restablecer la red</strong> (RNF-04).
+            Para que toda la familia vea siempre el inventario al día y no se pierdan cambios,
+            <strong>BoxHome necesita conexión activa para consultar o editar</strong>.
           </p>
           <div class="guard-actions">
-            <button type="button" id="reconnect-btn" class="btn btn--primary">Restablecer conexión (Simular)</button>
+            <button type="button" id="reconnect-btn" class="btn btn--primary">Reintentar conexión</button>
           </div>
         </div>
       </div>
 
-      <!-- Overlay Protección hacia adelante: PRAGMA user_version superior -->
+      <!-- Protección hacia adelante: versión más nueva -->
       <div id="version-blocker" class="guard-overlay hidden no-print" role="alertdialog" aria-modal="true" aria-labelledby="version-title">
         <div class="guard-card guard-card--warn">
           <div class="guard-icon">
@@ -77,13 +77,13 @@
               <line x1="12" y1="17" x2="12.01" y2="17"></line>
             </svg>
           </div>
-          <h2 id="version-title">Actualización obligatoria de BoxHome</h2>
+          <h2 id="version-title">Actualizá BoxHome para continuar</h2>
           <p>
-            El archivo <code>inventario.db</code> compartido tiene <code>PRAGMA user_version = 2</code>, superior al soportado por esta aplicación (<code>v1</code>).
-            La carga se detuvo para evitar corromper migraciones nuevas.
+            Otro dispositivo de tu casa ya actualizó el inventario a una versión más reciente.
+            Descargá la última versión de BoxHome para abrirlo de forma segura.
           </p>
           <div class="guard-actions">
-            <button type="button" id="revert-version-btn" class="btn btn--primary">Simular app actualizada (v1)</button>
+            <button type="button" id="revert-version-btn" class="btn btn--primary">Simular app actualizada</button>
           </div>
         </div>
       </div>
@@ -91,24 +91,12 @@
       <!-- Sidebar Escritorio -->
       <aside class="app-sidebar no-print" aria-label="Navegación principal">
         <div class="sidebar-brand">
-          <img src="../branding/logo/boxhome-logo-horizontal-light.svg" alt="BoxHome" class="brand-logo">
-        </div>
-
-        <div id="sidebar-drive-pill" class="drive-status-card">
-          <!-- Renderizado dinámicamente -->
+          <img src="assets/logo-horizontal.svg" alt="BoxHome" class="brand-logo">
         </div>
 
         <nav class="sidebar-nav" id="sidebar-nav">
           <!-- Renderizado dinámicamente -->
         </nav>
-
-        <div class="sidebar-footer">
-          <div class="lock-mini">
-            <span class="lock-mini__label">Lock Drive</span>
-            <code id="sidebar-lock-code" class="mono">free</code>
-          </div>
-          <span class="license-note">GNU GPL v3.0 · Datos en tu Drive</span>
-        </div>
       </aside>
 
       <!-- Área Principal de la Aplicación -->
@@ -117,26 +105,18 @@
         <header class="app-header no-print">
           <div class="app-header__left">
             <div class="mobile-brand-mark">
-              <img src="../branding/logo/boxhome-isotipo.svg" alt="BoxHome" width="28" height="28">
+              <img src="assets/isotipo.svg" alt="BoxHome" width="28" height="28">
             </div>
             <div id="header-title-wrap">
               <h1 id="app-view-title" class="app-title">Almacenes</h1>
-              <p id="app-view-subtitle" class="app-subtitle">Espacios del hogar sincronizados</p>
+              <p id="app-view-subtitle" class="app-subtitle">Espacios del hogar</p>
             </div>
           </div>
 
           <div class="app-header__right">
-            <button type="button" id="header-sync-btn" class="sync-pill" title="Estado de sincronización con Google Drive">
+            <button type="button" id="header-sync-btn" class="sync-pill" title="Estado de conexión con Google Drive">
               <span class="sync-dot"></span>
-              <span id="header-sync-label">Drive al día</span>
-            </button>
-            <button type="button" id="header-qr-btn" class="icon-btn" title="Escanear QR o buscar por #ID" aria-label="Escanear QR o buscar por ID">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-                <path d="M14 14h3v3h-3zM20 14v3h-3M14 20h6M20 20v-3"></path>
-              </svg>
+              <span id="header-sync-label">Sincronizado</span>
             </button>
           </div>
         </header>
@@ -155,12 +135,12 @@
       <!-- Toast de feedback -->
       <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
 
-      <!-- Drawer de Monitor SQLite / Drive -->
+      <!-- Drawer de Monitor técnico (solo para pruebas del prototipo) -->
       <aside id="synclog-drawer" class="synclog-drawer hidden no-print" aria-label="Monitor técnico de sincronización">
         <div class="synclog-drawer__head">
           <div>
-            <strong>Monitor SQLite &amp; Drive Lock</strong>
-            <div class="muted small">Trazabilidad en tiempo real del prototipo</div>
+            <strong>Monitor Técnico (Prototipo)</strong>
+            <div class="muted small">Registro interno de SQLite y bloqueo Drive</div>
           </div>
           <button type="button" id="close-synclog-btn" class="icon-btn" aria-label="Cerrar monitor">✕</button>
         </div>

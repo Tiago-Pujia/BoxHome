@@ -435,18 +435,13 @@
    */
   function runWriteTransaction(opName, summary, mutatorFn) {
     if (!state.isOnline) {
-      return { ok: false, code: 'OFFLINE', message: 'Sin conexión a Internet. Operación bloqueada (RNF-04).' };
+      return { ok: false, code: 'OFFLINE', message: 'Sin conexión a Internet. Conectate para ver o guardar cambios.' };
     }
     if (state.remoteUserVersion > state.appSupportedVersion) {
       return {
         ok: false,
         code: 'VERSION_MISMATCH',
-        message:
-          'inventario.db requiere BoxHome esquema v' +
-          state.remoteUserVersion +
-          ' (instalado v' +
-          state.appSupportedVersion +
-          '). Actualizá desde GitHub Releases.'
+        message: 'Otro dispositivo actualizó el inventario a una versión más nueva. Actualizá BoxHome para continuar.'
       };
     }
     if (state.simulateRemoteLock) {
@@ -455,7 +450,7 @@
       return {
         ok: false,
         code: 'LOCKED_412',
-        message: 'Otro dispositivo ("Tablet Cocina") está guardando cambios en inventario.db.lock. Reintentá en unos segundos.'
+        message: 'Otra persona de la casa está guardando cambios en este momento. Probá de nuevo en unos segundos.'
       };
     }
 
@@ -583,37 +578,51 @@
 
   function downloadPhotoOnDemand(fileId) {
     if (!state.isOnline) {
-      return { ok: false, code: 'OFFLINE', message: 'Necesitás conexión activa para descargar la foto desde Drive.' };
+      return { ok: false, code: 'OFFLINE', message: 'Necesitás conexión a Internet para ver la foto.' };
     }
     var photo = state.photosCatalog[fileId];
-    if (!photo) return { ok: false, code: 'NOT_FOUND', message: 'Archivo no encontrado en /fotos/.' };
+    if (!photo) return { ok: false, code: 'NOT_FOUND', message: 'Foto no disponible.' };
     photo.cached = true;
     pushLog('PHOTO_GET', 'Descarga bajo demanda fileId=' + fileId + ' (' + photo.sizeKb + ' KB) → caché local');
     persist();
     return { ok: true, photo: photo };
   }
 
-  function registerCompressedPhoto(label, scene) {
+  function registerCompressedPhoto(label, scene, photoInput) {
     var fid = '1uPl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    var sizeKb = 155 + Math.floor(Math.random() * 110);
+    var custom = photoInput && typeof photoInput === 'object' ? photoInput : null;
+    var sizeKb = custom && custom.sizeKb ? custom.sizeKb : 155 + Math.floor(Math.random() * 110);
     state.photosCatalog[fid] = {
       fileId: fid,
-      filename: stripDiacritics(label || 'foto').replace(/[^a-z0-9]+/g, '_').slice(0, 24) + '.jpg',
+      filename: (custom && custom.filename) || stripDiacritics(label || 'foto').replace(/[^a-z0-9]+/g, '_').slice(0, 24) + '.jpg',
       sizeKb: sizeKb,
-      dimensions: '1600×1200 · JPEG 80%',
-      caption: label || 'Fotografía comprimida (≤1600px, JPEG 80%)',
+      dimensions: (custom && custom.dimensions) || '1600×1200 · JPEG 80%',
+      caption: (custom && custom.caption) || label || 'Foto adjunta',
+      dataUrl: (custom && custom.dataUrl) || null,
       cached: true,
       scene: scene || 'generic'
     };
     return fid;
   }
 
-  function createAlmacen(ubicacion, descripcion, addPhoto) {
+  function applyPhotoMutation(currentFotos, label, scene, photoAction, photoInput) {
+    if (photoAction === 'remove') {
+      deletePhotosFromDrive(currentFotos);
+      return [];
+    }
+    if (photoAction === 'replace' && photoInput) {
+      deletePhotosFromDrive(currentFotos);
+      return [registerCompressedPhoto(label, scene, photoInput)];
+    }
+    return currentFotos;
+  }
+
+  function createAlmacen(ubicacion, descripcion, photoInput) {
     return runWriteTransaction('INSERT_ALMACEN', 'Nuevo almacén "' + ubicacion + '"', function () {
       var ts = nowIso();
       var fotos = [];
-      if (addPhoto) {
-        fotos.push(registerCompressedPhoto(ubicacion, 'warehouse'));
+      if (photoInput) {
+        fotos.push(registerCompressedPhoto(ubicacion, 'warehouse', photoInput));
       }
       var row = {
         id_almacen: state.nextIds.almacen++,
@@ -629,12 +638,15 @@
     });
   }
 
-  function updateAlmacen(idAlmacen, ubicacion, descripcion) {
+  function updateAlmacen(idAlmacen, ubicacion, descripcion, photoAction, photoInput) {
     return runWriteTransaction('UPDATE_ALMACEN', 'Actualizado almacén #' + idAlmacen, function () {
       var alm = getAlmacenById(idAlmacen);
       if (!alm) return null;
       alm.ubicacion = ubicacion.trim();
       alm.descripcion = (descripcion || '').trim();
+      if (photoAction) {
+        alm.fotos = applyPhotoMutation(alm.fotos, ubicacion, 'warehouse', photoAction, photoInput);
+      }
       alm.fecha_modificacion = nowIso();
       return alm;
     });
@@ -661,12 +673,12 @@
     });
   }
 
-  function createCaja(idAlmacen, nombre, descripcion, addPhoto) {
+  function createCaja(idAlmacen, nombre, descripcion, photoInput) {
     return runWriteTransaction('INSERT_CAJA', 'Nueva caja "' + nombre + '"', function () {
       var ts = nowIso();
       var fotos = [];
-      if (addPhoto) {
-        fotos.push(registerCompressedPhoto(nombre, 'christmas_box'));
+      if (photoInput) {
+        fotos.push(registerCompressedPhoto(nombre, 'christmas_box', photoInput));
       }
       var row = {
         id_caja: state.nextIds.caja++,
@@ -683,7 +695,7 @@
     });
   }
 
-  function updateCaja(idCaja, nombre, descripcion, idAlmacen) {
+  function updateCaja(idCaja, nombre, descripcion, idAlmacen, photoAction, photoInput) {
     return runWriteTransaction('UPDATE_CAJA', 'Actualizada caja #' + idCaja, function () {
       var box = getCajaById(idCaja);
       if (!box) return null;
@@ -691,6 +703,9 @@
       box.descripcion = (descripcion || '').trim();
       if (idAlmacen !== undefined && idAlmacen !== null) {
         box.id_almacen = Number(idAlmacen);
+      }
+      if (photoAction) {
+        box.fotos = applyPhotoMutation(box.fotos, nombre, 'christmas_box', photoAction, photoInput);
       }
       box.fecha_modificacion = nowIso();
       return box;
@@ -740,8 +755,9 @@
         catalogId = newProd.id_producto;
       }
       var fotos = [];
-      if (payload.addPhoto) {
-        fotos.push(registerCompressedPhoto(payload.nombre, 'lights'));
+      var photoPayload = payload.photoInput || payload.addPhoto;
+      if (photoPayload) {
+        fotos.push(registerCompressedPhoto(payload.nombre, 'lights', photoPayload));
       }
       var item = {
         id_producto_x_caja: state.nextIds.producto_x_caja++,
@@ -760,7 +776,7 @@
     });
   }
 
-  function updateItem(idItem, nombre, descripcion, contiene, idProducto) {
+  function updateItem(idItem, nombre, descripcion, contiene, idProducto, photoAction, photoInput) {
     return runWriteTransaction('UPDATE_ITEM', 'Editado ítem "' + nombre + '"', function () {
       var item = getItemById(idItem);
       if (!item) return null;
@@ -769,6 +785,9 @@
       item.contiene = Math.max(0, Number(contiene));
       if (idProducto !== undefined) {
         item.id_producto = idProducto ? Number(idProducto) : null;
+      }
+      if (photoAction) {
+        item.fotos = applyPhotoMutation(item.fotos, nombre, 'lights', photoAction, photoInput);
       }
       item.fecha_modificacion = nowIso();
       return item;
