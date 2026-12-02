@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title desc">
+  <title id="title">BoxHome Isotipo</title>
+  <desc>Logotipo simbólico de BoxHome: techo de hogar en ámbar sobre caja organizadora con etiqueta de identificación QR</desc>
+  <defs>
+    <linearGradient id="bh-roof-grad" x1="88" y1="88" x2="424" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="bh-box-grad" x1="120" y1="140" x2="392" y2="432" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Cuerpo principal de la caja-hogar integrado bajo el techo -->
+  <path d="M116 218 L256 114 L396 218 L396 398 A34 34 0 0 1 362 432 L150 432 A34 34 0 0 1 116 398 Z" fill="url(#bh-box-grad)"/>
+
+  <!-- Sombra sutil bajo el alero, contenida dentro de la silueta -->
+  <path d="M116 218 L256 114 L396 218 L396 242 L256 138 L116 242 Z" fill="#020617" opacity="0.35"/>
+
+  <!-- Techo del hogar / solapas superiores en ámbar -->
+  <path d="M256 78 C264 78 272 81 279 86 L430 198 C441 206 443 222 435 233 C427 244 411 246 400 238 L256 131 L112 238 C101 246 85 244 77 233 C69 222 71 206 82 198 L233 86 C240 81 248 78 256 78 Z" fill="url(#bh-roof-grad)"/>
+
+  <!-- Etiqueta física frontal en la caja -->
+  <rect x="160" y="256" width="192" height="120" rx="18" fill="#FFFFFF"/>
+
+  <!-- Mini emblema QR en la etiqueta -->
+  <rect x="182" y="283" width="66" height="66" rx="10" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="4"/>
+  <rect x="193" y="294" width="18" height="18" rx="4" fill="#0F172A"/>
+  <rect x="219" y="294" width="18" height="18" rx="4" fill="#0F172A"/>
+  <rect x="193" y="320" width="18" height="18" rx="4" fill="#0F172A"/>
+  <rect x="219" y="320" width="18" height="18" rx="5" fill="#D97706"/>
+
+  <!-- Líneas de #ID y nombre en la etiqueta -->
+  <rect x="268" y="290" width="60" height="14" rx="7" fill="#D97706"/>
+  <rect x="268" y="316" width="64" height="11" rx="5.5" fill="#1E293B"/>
+  <rect x="268" y="336" width="44" height="10" rx="5" fill="#94A3B8"/>
+</svg>

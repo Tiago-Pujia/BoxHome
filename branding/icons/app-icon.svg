@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="title desc">
+  <title id="title">BoxHome App Icon</title>
+  <desc>Ícono oficial de aplicación BoxHome sobre fondo slate oscuro redondeado</desc>
+  <defs>
+    <linearGradient id="bg-squircle" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="icon-roof" x1="190" y1="180" x2="834" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="55%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="icon-box" x1="250" y1="300" x2="774" y2="830" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F1F5F9"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="32" y="32" width="960" height="960" rx="224" fill="url(#bg-squircle)"/>
+  <rect x="38" y="38" width="948" height="948" rx="218" fill="none" stroke="#334155" stroke-width="6"/>
+
+  <path d="M252 440 L512 248 L772 440 L772 748 A64 64 0 0 1 708 812 L316 812 A64 64 0 0 1 252 748 Z" fill="url(#icon-box)"/>
+  <path d="M252 440 L512 248 L772 440 L772 484 L512 292 L252 484 Z" fill="#CBD5E1" opacity="0.65"/>
+  <path d="M512 184 C526 184 540 189 552 198 L824 398 C844 413 848 441 833 461 C818 481 790 485 770 470 L512 280 L254 470 C234 485 206 481 191 461 C176 441 180 413 200 398 L472 198 C484 189 498 184 512 184 Z" fill="url(#icon-roof)"/>
+
+  <rect x="326" y="494" width="372" height="226" rx="34" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="8"/>
+  <rect x="366" y="541" width="132" height="132" rx="20" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="6"/>
+  <rect x="388" y="563" width="38" height="38" rx="8" fill="#0F172A"/>
+  <rect x="440" y="563" width="38" height="38" rx="8" fill="#0F172A"/>
+  <rect x="388" y="615" width="38" height="38" rx="8" fill="#0F172A"/>
+  <rect x="440" y="615" width="38" height="38" rx="10" fill="#D97706"/>
+
+  <rect x="530" y="557" width="126" height="28" rx="14" fill="#D97706"/>
+  <rect x="530" y="607" width="132" height="22" rx="11" fill="#1E293B"/>
+  <rect x="530" y="647" width="92" height="20" rx="10" fill="#94A3B8"/>
+</svg>
