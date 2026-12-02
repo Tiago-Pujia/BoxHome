@@ -27,15 +27,14 @@ Y abrí `http://localhost:8080/`. *(Nota: si ejecutás `python3 -m http.server 8
 
 ## Pantallas y Flujos Validados
 
-1. **Almacenes → Cajas → Productos:**
+1. **Almacenes → Cajas → Productos + Búsqueda en vivo:**
+   * Buscador instantáneo integrado en la parte superior de **Almacenes** (filtra letra por letra mientras escribís, sin distinción de acentos, sobre espacios, cajas `#ID` y objetos).
    * Alta, edición y envío a papelera de espacios del hogar con carga real de fotografías desde archivo o imagen de ejemplo.
    * Listado y ficha de cajas con insignia `#ID`, código QR escaneable, ajuste rápido de stock (`−` / `+`), carga de productos nuevos o guardados para reutilizar, carga de fotos y transferencia de unidades entre cajas.
-2. **Buscador:**
-   * Filtrado instantáneo sin distinción de acentos sobre espacios, cajas (`#14`) y objetos.
-3. **Escáner QR y Acceso Manual:**
+2. **Escáner QR y Acceso Manual:**
    * Simulación de lectura de `boxhome://caja/14` (caja activa), `boxhome://caja/9` (caja en papelera con restauración en un toque) y `boxhome://conectar?folder=...` (invitación familiar), además de acceso manual por `#ID` o nombre.
-4. **Etiquetas PDF e Impresión Portátil:**
+3. **Etiquetas PDF e Impresión Portátil:**
    * Códigos QR reales en SVG puro con selección de hoja **A4**, **Carta** o **Mini impresora térmica portátil (57 mm)**, listo para imprimir desde el navegador.
-5. **Papelera y Compartir:**
+4. **Papelera y Compartir:**
    * Restauración en un toque o eliminación definitiva con confirmación.
    * Código QR y enlace de invitación centrados junto al estado de la carpeta de Google Drive.
