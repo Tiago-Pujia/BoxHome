@@ -270,12 +270,15 @@
       bodyHtml += '<h3 class="section-title" style="margin:4px 0 8px">Objetos encontrados (' + res.productos.length + ')</h3>';
       bodyHtml += res.productos
         .map(function (row) {
+          var qtyPill = row.item.mostrar_cantidad
+            ? '<span class="pill pill--id">' + row.item.contiene + ' unid.</span>'
+            : '';
           return (
             '<div class="search-result-row">' +
             '<div>' +
             '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
             '<strong>' + esc(row.item.nombre) + '</strong>' +
-            '<span class="pill pill--id">' + row.item.contiene + ' unid.</span>' +
+            qtyPill +
             '</div>' +
             '<div class="small muted" style="margin-top:3px">' +
             esc(row.almacen ? row.almacen.ubicacion : '') +
@@ -293,12 +296,13 @@
       bodyHtml += res.cajas
         .map(function (box) {
           var alm = Data.getAlmacenById(box.id_almacen);
+          var count = Data.getActiveItemsInCaja(box.id_caja).length;
           return (
             '<div class="search-result-row">' +
             '<div>' +
             '<span class="pill pill--id">#' + box.id_caja + '</span> ' +
             '<strong>' + esc(box.nombre) + '</strong>' +
-            '<div class="small muted" style="margin-top:3px">' + esc(alm ? alm.ubicacion : '') + ' · ' + Data.countActiveUnitsInCaja(box.id_caja) + ' unid.</div>' +
+            '<div class="small muted" style="margin-top:3px">' + esc(alm ? alm.ubicacion : '') + ' · ' + count + (count === 1 ? ' artículo' : ' artículos') + '</div>' +
             '</div>' +
             '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + box.id_caja + '">Abrir ficha →</button>' +
             '</div>'
@@ -326,12 +330,12 @@
   function renderAlmacenesDefaultBody() {
     var almacenes = Data.getActiveAlmacenes();
     var cajas = Data.getActiveCajas();
-    var totalUnits = cajas.reduce(function (acc, b) { return acc + Data.countActiveUnitsInCaja(b.id_caja); }, 0);
+    var totalItems = cajas.reduce(function (acc, b) { return acc + Data.getActiveItemsInCaja(b.id_caja).length; }, 0);
 
     var cards = almacenes
       .map(function (alm) {
         var boxCount = Data.countActiveBoxesInAlmacen(alm.id_almacen);
-        var unitCount = Data.countActiveUnitsInAlmacen(alm.id_almacen);
+        var itemCount = Data.countActiveItemsInAlmacen(alm.id_almacen);
 
         return (
           '<article class="card entity-card">' +
@@ -344,7 +348,7 @@
           '</div>' +
           '<div class="entity-card__meta">' +
           '<span class="pill pill--slate">' + boxCount + (boxCount === 1 ? ' caja' : ' cajas') + '</span>' +
-          '<span class="pill pill--slate">' + unitCount + ' unidades</span>' +
+          '<span class="pill pill--slate">' + itemCount + (itemCount === 1 ? ' artículo' : ' artículos') + '</span>' +
           '</div>' +
           '<div class="entity-card__actions">' +
           '<button type="button" class="btn btn--dark btn--sm" data-action="open-almacen" data-id="' + alm.id_almacen + '">Ver cajas →</button>' +
@@ -360,7 +364,7 @@
       '<div class="stats-strip">' +
       '<div class="stat-box"><div class="stat-box__val">' + almacenes.length + '</div><div class="stat-box__lbl">Almacenes activos</div></div>' +
       '<div class="stat-box"><div class="stat-box__val">' + cajas.length + '</div><div class="stat-box__lbl">Cajas activas</div></div>' +
-      '<div class="stat-box"><div class="stat-box__val">' + totalUnits + '</div><div class="stat-box__lbl">Unidades en stock</div></div>' +
+      '<div class="stat-box"><div class="stat-box__val">' + totalItems + '</div><div class="stat-box__lbl">Artículos guardados</div></div>' +
       '</div>' +
       '<div class="section-bar">' +
       '<h2 class="section-title">Espacios del hogar</h2>' +
@@ -399,7 +403,7 @@
 
     var boxes = Data.getActiveCajas(alm.id_almacen);
     var st = Data.getState();
-    var totalUnits = Data.countActiveUnitsInAlmacen(alm.id_almacen);
+    var totalItems = Data.countActiveItemsInAlmacen(alm.id_almacen);
 
     var photoControls = alm.fotos
       .map(function (fid) {
@@ -411,7 +415,6 @@
     var boxCards = boxes
       .map(function (box) {
         var itemsCount = Data.getActiveItemsInCaja(box.id_caja).length;
-        var unitsCount = Data.countActiveUnitsInCaja(box.id_caja);
         var qrThumb = QR.toSvg('boxhome://caja/' + box.id_caja, { margin: 1 });
         return (
           '<article class="card entity-card">' +
@@ -424,8 +427,7 @@
           '<div class="box-mini-qr" title="Código QR Caja #' + box.id_caja + '">' + qrThumb + '</div>' +
           '</div>' +
           '<div class="entity-card__meta">' +
-          '<span class="pill pill--slate">' + itemsCount + ' artículos</span>' +
-          '<span class="pill pill--slate">' + unitsCount + ' unidades</span>' +
+          '<span class="pill pill--slate">' + itemsCount + (itemsCount === 1 ? ' artículo' : ' artículos') + '</span>' +
           '</div>' +
           '<div class="entity-card__actions box-card-actions">' +
           '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + box.id_caja + '">Abrir ficha →</button>' +
@@ -453,7 +455,7 @@
       '<p class="entity-card__desc">' + esc(alm.descripcion || 'Sin descripción.') + '</p>' +
       '<div class="detail-attrs">' +
       '<span class="pill pill--slate">' + boxes.length + (boxes.length === 1 ? ' caja' : ' cajas') + '</span>' +
-      '<span class="pill pill--slate">' + totalUnits + ' unidades</span>' +
+      '<span class="pill pill--slate">' + totalItems + (totalItems === 1 ? ' artículo' : ' artículos') + '</span>' +
       '<span class="pill pill--slate">Creado: ' + esc(formatShortDate(alm.fecha_alta)) + '</span>' +
       '<span class="pill pill--slate">Editado: ' + esc(formatShortDate(alm.fecha_modificacion)) + '</span>' +
       '</div>' +
@@ -506,6 +508,13 @@
         var itemPhotoBtn = it.fotos.length && st.photosCatalog[it.fotos[0]]
           ? '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' + esc(it.fotos[0]) + '">' + iconPhoto() + '<span>Ver foto</span></button>'
           : '';
+        var qtyStepperHtml = it.mostrar_cantidad
+          ? '<div class="qty-stepper" aria-label="Ajustar cantidad de ' + esc(it.nombre) + '">' +
+            '<button type="button" data-action="qty-dec" data-id="' + it.id_producto_x_caja + '" title="Restar 1 unidad">−</button>' +
+            '<span class="qty-stepper__val">' + it.contiene + ' unid.</span>' +
+            '<button type="button" data-action="qty-inc" data-id="' + it.id_producto_x_caja + '" title="Sumar 1 unidad">+</button>' +
+            '</div>'
+          : '';
 
         return (
           '<div class="item-row">' +
@@ -518,11 +527,7 @@
           '</div>' +
           '<div class="item-row__controls">' +
           itemPhotoBtn +
-          '<div class="qty-stepper" aria-label="Ajustar cantidad de ' + esc(it.nombre) + '">' +
-          '<button type="button" data-action="qty-dec" data-id="' + it.id_producto_x_caja + '" title="Restar 1 unidad">−</button>' +
-          '<span class="qty-stepper__val">' + it.contiene + ' unid.</span>' +
-          '<button type="button" data-action="qty-inc" data-id="' + it.id_producto_x_caja + '" title="Sumar 1 unidad">+</button>' +
-          '</div>' +
+          qtyStepperHtml +
           '<button type="button" class="btn btn--outline btn--sm" data-action="move-item" data-id="' + it.id_producto_x_caja + '">Mover</button>' +
           '<button type="button" class="btn btn--outline btn--sm" data-action="edit-item" data-id="' + it.id_producto_x_caja + '">Editar</button>' +
           '<button type="button" class="btn btn--danger-outline btn--sm" data-action="archive-item" data-id="' + it.id_producto_x_caja + '" title="Enviar a papelera">' + iconTrash() + '</button>' +
@@ -574,7 +579,7 @@
       '</div>' +
       '</section>' +
       '<div class="section-bar">' +
-      '<h2 class="section-title">Contenido de la caja (' + items.length + ' ítems · ' + Data.countActiveUnitsInCaja(box.id_caja) + ' unid.)</h2>' +
+      '<h2 class="section-title">Contenido de la caja (' + items.length + (items.length === 1 ? ' artículo)' : ' artículos)') + '</h2>' +
       '</div>' +
       (items.length
         ? '<div class="item-list">' + itemsHtml + '</div>'
@@ -787,7 +792,7 @@
       allRows.push({
         kind: 'producto',
         id: p.id_producto_x_caja,
-        title: p.nombre + ' (' + p.contiene + ' unid.)',
+        title: p.mostrar_cantidad ? p.nombre + ' (' + p.contiene + ' unid.)' : p.nombre,
         context: box ? 'Dentro de Caja #' + box.id_caja + ' · ' + box.nombre : 'Caja eliminada',
         fecha_baja: p.fecha_baja,
         photoCount: p.fotos.length
@@ -1092,6 +1097,9 @@
       )
       .join('');
 
+    var showQty = Boolean(it && it.mostrar_cantidad);
+    var qtyVal = it && it.mostrar_cantidad ? it.contiene : 1;
+
     openModal(
       '<div class="modal-head"><h3>' +
         (it ? 'Editar Producto' : 'Agregar Producto a Caja #' + idCaja) +
@@ -1099,7 +1107,8 @@
         '<form data-form="save-item" data-caja="' + idCaja + '" data-id="' + (it ? it.id_producto_x_caja : '') + '">' +
         '<div class="field"><label>Usar producto guardado (opcional)</label><select name="id_producto" id="item-catalog-select">' + savedOpts + '</select></div>' +
         '<div class="field"><label>Nombre del producto *</label><input type="text" name="nombre" id="item-name-input" required value="' + esc(it ? it.nombre : '') + '" placeholder="Ej: Árbol de Navidad"></div>' +
-        '<div class="field"><label>Cantidad *</label><input type="number" name="contiene" min="0" required value="' + (it ? it.contiene : 1) + '"></div>' +
+        '<label class="checkbox-row"><input type="checkbox" name="mostrar_cantidad" id="item-show-qty-toggle"' + (showQty ? ' checked' : '') + '> Especificar cantidad exacta</label>' +
+        '<div class="field' + (showQty ? '' : ' hidden') + '" id="item-qty-field"><label>Cantidad *</label><input type="number" name="contiene" id="item-qty-input" min="0" value="' + qtyVal + '"' + (showQty ? ' required' : '') + '></div>' +
         '<div class="field"><label>Notas o detalles</label><textarea name="descripcion" rows="2" placeholder="Medidas, estado, color...">' + esc(it ? it.descripcion : '') + '</textarea></div>' +
         renderPhotoPickerHtml('Foto del producto (opcional)', 'lights') +
         (!it
@@ -1117,7 +1126,7 @@
     if (!it) return;
     var otherBoxes = Data.getActiveCajas().filter(function (c) { return c.id_caja !== it.id_caja; });
     if (!otherBoxes.length) {
-      showToast('Creá otra caja activa primero para poder mover unidades.', 'error');
+      showToast('Creá otra caja activa primero para poder mover este producto.', 'error');
       return;
     }
     var opts = otherBoxes
@@ -1127,15 +1136,21 @@
       })
       .join('');
 
+    var askQty = Boolean(it.mostrar_cantidad && it.contiene > 1);
+    var productLabel = it.mostrar_cantidad ? it.nombre + ' (actual: ' + it.contiene + ' unid.)' : it.nombre;
+    var qtyControlHtml = askQty
+      ? '<div class="field"><label>Cantidad a mover (1–' + it.contiene + ') *</label><input type="number" name="qty" min="1" max="' + it.contiene + '" value="' + it.contiene + '" required></div>'
+      : '<input type="hidden" name="qty" value="' + (it.contiene || 1) + '">';
+
     openModal(
-      '<div class="modal-head"><h3>Mover unidades a otra caja</h3><button type="button" class="icon-btn" data-action="close-modal">✕</button></div>' +
+      '<div class="modal-head"><h3>' + (askQty ? 'Mover unidades a otra caja' : 'Mover producto a otra caja') + '</h3><button type="button" class="icon-btn" data-action="close-modal">✕</button></div>' +
         '<form data-form="move-item" data-id="' + it.id_producto_x_caja + '">' +
-        '<div class="field"><label>Producto</label><input type="text" disabled value="' + esc(it.nombre) + ' (actual: ' + it.contiene + ' unid.)"></div>' +
+        '<div class="field"><label>Producto</label><input type="text" disabled value="' + esc(productLabel) + '"></div>' +
         '<div class="field"><label>Caja destino *</label><select name="target_caja" required>' + opts + '</select></div>' +
-        '<div class="field"><label>Cantidad a mover (1–' + it.contiene + ') *</label><input type="number" name="qty" min="1" max="' + it.contiene + '" value="' + it.contiene + '" required></div>' +
+        qtyControlHtml +
         '<div class="modal-foot">' +
         '<button type="button" class="btn btn--outline" data-action="close-modal">Cancelar</button>' +
-        '<button type="submit" class="btn btn--primary">Mover unidades</button>' +
+        '<button type="submit" class="btn btn--primary">' + (askQty ? 'Mover unidades' : 'Mover producto') + '</button>' +
         '</div></form>'
     );
   }
@@ -1461,15 +1476,17 @@
       var cajaId = form.getAttribute('data-caja');
       var idProd = form.id_producto.value || null;
       var itemName = form.nombre.value;
-      var qty = form.contiene.value;
+      var showQtyChecked = form.mostrar_cantidad ? form.mostrar_cantidad.checked : false;
+      var qty = showQtyChecked ? form.contiene.value : 1;
       var itemDesc = form.descripcion.value;
       var resIt = idItem
-        ? Data.updateItem(idItem, itemName, itemDesc, qty, idProd, photoArgs.action, photoArgs.data)
+        ? Data.updateItem(idItem, itemName, itemDesc, qty, idProd, photoArgs.action, photoArgs.data, showQtyChecked)
         : Data.addItemToCaja({
             id_caja: cajaId,
             id_producto: idProd,
             nombre: itemName,
             contiene: qty,
+            mostrar_cantidad: showQtyChecked,
             descripcion: itemDesc,
             saveToCatalog: form.saveToCatalog ? form.saveToCatalog.checked : false,
             photoInput: photoArgs.data
@@ -1481,11 +1498,15 @@
 
     if (fType === 'move-item') {
       var mId = form.getAttribute('data-id');
+      var movedSrc = Data.getItemById(mId);
       var target = form.target_caja.value;
       var moveQty = form.qty.value;
       var mRes = Data.moveItemUnits(mId, target, moveQty);
       closeModal();
-      if (handleWriteResult(mRes, 'Movidas ' + moveQty + ' unidad(es) a la Caja #' + target + '.')) render();
+      var moveToast = movedSrc && movedSrc.mostrar_cantidad
+        ? 'Movidas ' + moveQty + ' unidad(es) a la Caja #' + target + '.'
+        : 'Producto movido a la Caja #' + target + '.';
+      if (handleWriteResult(mRes, moveToast)) render();
     }
   });
 
@@ -1520,6 +1541,19 @@
       } else if (nameInput && nameInput.dataset.autofilled === '1') {
         nameInput.value = '';
         delete nameInput.dataset.autofilled;
+      }
+      return;
+    }
+    if (t.id === 'item-show-qty-toggle') {
+      var qtyField = document.getElementById('item-qty-field');
+      var qtyInput = document.getElementById('item-qty-input');
+      if (qtyField && qtyInput) {
+        qtyField.classList.toggle('hidden', !t.checked);
+        qtyInput.required = t.checked;
+        if (t.checked) {
+          if (!qtyInput.value || Number(qtyInput.value) < 1) qtyInput.value = 1;
+          qtyInput.focus();
+        }
       }
       return;
     }
