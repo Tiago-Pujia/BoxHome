@@ -68,12 +68,13 @@ Catálogo general **opcional** de objetos o artículos reutilizables que suelen 
 
 ### `tbl_producto_x_caja`
 
-Indica qué objetos hay dentro de cada caja y en qué cantidad exacta. Permite cargar **cualquier cosa directamente** en la caja especificando su `nombre` y `descripcion`, o vincularla opcionalmente a `tbl_producto`.
+Indica qué objetos hay dentro de cada caja y, opcionalmente, su cantidad exacta. Permite cargar **cualquier cosa directamente** en la caja especificando su `nombre` y `descripcion`, o vincularla opcionalmente a `tbl_producto`.
 
 | Campo | Tipo | Descripción |
 | :--- | :--- | :--- |
 | `id_producto_x_caja` | `INTEGER` | Clave primaria. Identificador único del registro dentro de la caja. |
-| `contiene` | `INTEGER` | Cantidad de unidades de ese objeto guardadas en la caja (`>= 0`). |
+| `contiene` | `INTEGER` | Cantidad de unidades de ese objeto guardadas en la caja (`>= 0`; por defecto `1` cuando no se solicita especificar cantidad). |
+| `mostrar_cantidad` | `INTEGER` | Bandera booleana (`0` o `1`, por defecto `0`). Indica si el usuario solicitó guardar y mostrar la cantidad exacta en la interfaz. |
 | `nombre` | `TEXT` | Nombre visible del objeto (ingresado directo al cargar sin catálogo, o tomado desde `tbl_producto.nombre`). |
 | `descripcion` | `TEXT` | Detalles particulares de las unidades en esta caja (estado, medidas, color, notas adicionales). |
 | `fotos` | `TEXT` | JSON array validado (`json_valid`) con los `fileId` en Google Drive de las fotos del objeto guardado. |
