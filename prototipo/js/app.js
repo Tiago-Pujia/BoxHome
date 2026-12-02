@@ -320,11 +320,12 @@
 
     var boxes = Data.getActiveCajas(alm.id_almacen);
     var st = Data.getState();
+    var totalUnits = Data.countActiveUnitsInAlmacen(alm.id_almacen);
 
     var photoControls = alm.fotos
       .map(function (fid) {
         if (!st.photosCatalog[fid]) return '';
-        return '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' + esc(fid) + '">📷 Ver foto</button>';
+        return '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' + esc(fid) + '">' + iconPhoto() + '<span>Ver foto</span></button>';
       })
       .join('');
 
@@ -346,12 +347,13 @@
           '<div class="entity-card__meta">' +
           '<span class="pill pill--slate">' + itemsCount + ' artículos</span>' +
           '<span class="pill pill--slate">' + unitsCount + ' unidades</span>' +
-          (box.fotos.length ? '<span class="pill pill--sky">📷 Con foto</span>' : '') +
+          (box.fotos.length ? '<span class="pill pill--sky">' + iconPhoto() + '<span>Con foto</span></span>' : '') +
           '</div>' +
           '<div class="entity-card__actions">' +
           '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + box.id_caja + '">Abrir ficha →</button>' +
           '<button type="button" class="btn btn--outline btn--sm" data-action="print-single-pdf" data-id="' + box.id_caja + '">Etiqueta PDF</button>' +
           '<button type="button" class="btn btn--outline btn--sm" data-action="edit-caja" data-id="' + box.id_caja + '">Editar / Mover</button>' +
+          '<button type="button" class="btn btn--danger-outline btn--sm" data-action="archive-caja" data-id="' + box.id_caja + '">Papelera</button>' +
           '</div>' +
           '</article>'
         );
@@ -364,18 +366,24 @@
       '<span>/</span>' +
       '<strong>' + esc(alm.ubicacion) + '</strong>' +
       '</div>' +
-      '<section class="card" style="margin-bottom:18px">' +
-      '<div class="entity-card__head">' +
-      '<div>' +
+      '<section class="card detail-hero">' +
+      '<div class="detail-hero__top">' +
+      '<div class="detail-hero__info">' +
       '<span class="pill pill--id">Almacén #' + alm.id_almacen + '</span>' +
       '<h2 style="margin:8px 0 4px">' + esc(alm.ubicacion) + '</h2>' +
-      '<p class="muted" style="margin:0">' + esc(alm.descripcion || 'Sin descripción.') + '</p>' +
-      '<p class="small muted" style="margin:8px 0 0">Creado: ' + esc(formatShortDate(alm.fecha_alta)) + ' · Editado: ' + esc(formatShortDate(alm.fecha_modificacion)) + '</p>' +
+      '<p class="entity-card__desc">' + esc(alm.descripcion || 'Sin descripción.') + '</p>' +
+      '<div class="detail-attrs">' +
+      '<span class="pill pill--slate">' + boxes.length + (boxes.length === 1 ? ' caja' : ' cajas') + '</span>' +
+      '<span class="pill pill--slate">' + totalUnits + ' unidades</span>' +
+      '<span class="pill pill--slate">Creado: ' + esc(formatShortDate(alm.fecha_alta)) + '</span>' +
+      '<span class="pill pill--slate">Editado: ' + esc(formatShortDate(alm.fecha_modificacion)) + '</span>' +
       '</div>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '</div>' +
+      '</div>' +
+      '<div class="entity-card__actions">' +
       photoControls +
       '<button type="button" class="btn btn--outline btn--sm" data-action="edit-almacen" data-id="' + alm.id_almacen + '">Editar</button>' +
-      '</div>' +
+      '<button type="button" class="btn btn--danger-outline btn--sm" data-action="archive-almacen" data-id="' + alm.id_almacen + '">Papelera</button>' +
       '</div>' +
       '</section>' +
       '<div class="section-bar">' +
@@ -399,16 +407,16 @@
     var boxPhotosHtml = box.fotos
       .map(function (fid) {
         if (!st.photosCatalog[fid]) return '';
-        return '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' + esc(fid) + '">📷 Ver foto</button>';
+        return '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' + esc(fid) + '">' + iconPhoto() + '<span>Ver foto</span></button>';
       })
       .join('');
 
     var archivedBanner =
       box.fecha_baja !== null
         ? '<div class="archived-banner">' +
-          '<div><strong>⚠️ Esta caja está en la Papelera</strong><div class="small">Enviada el ' +
+          '<div><strong>Esta caja está en la Papelera</strong><div class="small">Enviada el ' +
           esc(formatShortDate(box.fecha_baja)) +
-          '. Restaurála en un toque para que vuelva a aparecer en el inventario y en el buscador.</div></div>' +
+          '. Restaurála en un toque para que vuelva a aparecer en el inventario.</div></div>' +
           '<button type="button" class="btn btn--emerald btn--sm" data-action="restore-caja" data-id="' + box.id_caja + '">Restaurar caja ahora</button>' +
           '</div>'
         : '';
@@ -416,7 +424,7 @@
     var itemsHtml = items
       .map(function (it) {
         var itemPhotoBtn = it.fotos.length && st.photosCatalog[it.fotos[0]]
-          ? '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' + esc(it.fotos[0]) + '">📷 Ver foto</button>'
+          ? '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' + esc(it.fotos[0]) + '">' + iconPhoto() + '<span>Ver foto</span></button>'
           : '';
 
         return (
@@ -437,7 +445,7 @@
           '</div>' +
           '<button type="button" class="btn btn--outline btn--sm" data-action="move-item" data-id="' + it.id_producto_x_caja + '">Mover</button>' +
           '<button type="button" class="btn btn--outline btn--sm" data-action="edit-item" data-id="' + it.id_producto_x_caja + '">Editar</button>' +
-          '<button type="button" class="btn btn--danger-outline btn--sm" data-action="archive-item" data-id="' + it.id_producto_x_caja + '" title="Enviar a papelera">🗑</button>' +
+          '<button type="button" class="btn btn--danger-outline btn--sm" data-action="archive-item" data-id="' + it.id_producto_x_caja + '" title="Enviar a papelera">' + iconTrash() + '</button>' +
           '</div>' +
           '</div>'
         );
@@ -455,19 +463,25 @@
       '</div>' +
       archivedBanner +
       '<section class="card box-hero">' +
-      '<div>' +
+      '<div class="box-hero__top">' +
+      '<div class="detail-hero__info">' +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
       '<span class="pill pill--id">#' + box.id_caja + '</span>' +
-      (alm ? '<span class="pill pill--slate">📍 ' + esc(alm.ubicacion) + '</span>' : '') +
+      (alm ? '<span class="pill pill--slate">' + esc(alm.ubicacion) + '</span>' : '') +
       '</div>' +
       '<h2 style="margin:10px 0 6px">' + esc(box.nombre) + '</h2>' +
-      '<p class="muted" style="margin:0 0 10px">' + esc(box.descripcion || 'Sin descripción física.') + '</p>' +
-      '<div class="small muted" style="margin-bottom:12px">Creada: ' +
-      esc(formatShortDate(box.fecha_alta)) +
-      ' · Actualizada: ' +
-      esc(formatShortDate(box.fecha_modificacion)) +
+      '<p class="entity-card__desc">' + esc(box.descripcion || 'Sin descripción física.') + '</p>' +
+      '<div class="detail-attrs">' +
+      '<span class="pill pill--slate">Creada: ' + esc(formatShortDate(box.fecha_alta)) + '</span>' +
+      '<span class="pill pill--slate">Actualizada: ' + esc(formatShortDate(box.fecha_modificacion)) + '</span>' +
       '</div>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '</div>' +
+      '<div class="box-hero__qr">' +
+      qrSvg +
+      '<span class="mono small muted">Caja #' + box.id_caja + '</span>' +
+      '</div>' +
+      '</div>' +
+      '<div class="entity-card__actions">' +
       '<button type="button" class="btn btn--primary btn--sm" data-action="add-item" data-caja="' + box.id_caja + '">+ Agregar Objeto</button>' +
       '<button type="button" class="btn btn--outline btn--sm" data-action="print-single-pdf" data-id="' + box.id_caja + '">Imprimir Etiqueta PDF</button>' +
       '<button type="button" class="btn btn--outline btn--sm" data-action="edit-caja" data-id="' + box.id_caja + '">Editar / Reubicar</button>' +
@@ -475,11 +489,6 @@
       (box.fecha_baja === null
         ? '<button type="button" class="btn btn--danger-outline btn--sm" data-action="archive-caja" data-id="' + box.id_caja + '">Papelera</button>'
         : '') +
-      '</div>' +
-      '</div>' +
-      '<div class="box-hero__qr">' +
-      qrSvg +
-      '<span class="mono small muted">Caja #' + box.id_caja + '</span>' +
       '</div>' +
       '</section>' +
       '<div class="section-bar">' +
@@ -496,75 +505,64 @@
     var res = Data.searchFTS5(q);
     var total = res.almacenes.length + res.cajas.length + res.productos.length;
 
-    var chips = ['luces', '#14', 'hdmi', 'taladro', 'galpon', 'navidad']
-      .map(function (term) {
-        return '<button type="button" class="filter-chip" data-action="search-chip" data-q="' + esc(term) + '">' + esc(term) + '</button>';
-      })
-      .join('');
-
     var bodyHtml = '';
-    if (!q.trim()) {
-      bodyHtml =
-        '<div class="card">' +
-        '<h3 style="margin:0 0 6px">Búsqueda instantánea en todo el hogar</h3>' +
-        '<p class="muted" style="margin:0">Escribí lo que buscás (por ejemplo <code>"luces"</code>, <code>"árbol"</code> o <code>"#14"</code>) ' +
-        'y te mostramos al instante en qué espacio y en qué caja está guardado, sin tener que abrir cajas físicas.</p>' +
-        '</div>';
-    } else if (total === 0) {
-      bodyHtml = '<div class="card"><p class="muted">No encontramos resultados activos para <strong>"' + esc(q) + '"</strong>.</p></div>';
-    } else {
-      if (res.productos.length) {
-        bodyHtml += '<h3 class="section-title" style="margin:14px 0 8px">Objetos encontrados (' + res.productos.length + ')</h3>';
-        bodyHtml += res.productos
-          .map(function (row) {
-            return (
-              '<div class="search-result-row">' +
-              '<div>' +
-              '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-              '<strong>' + esc(row.item.nombre) + '</strong>' +
-              '<span class="pill pill--id">' + row.item.contiene + ' unid.</span>' +
-              '</div>' +
-              '<div class="small muted" style="margin-top:3px">' +
-              esc(row.almacen ? row.almacen.ubicacion : '') +
-              ' → <strong>Caja #' + row.box.id_caja + ' · ' + esc(row.box.nombre) + '</strong></div>' +
-              (row.item.descripcion ? '<div class="small muted">' + esc(row.item.descripcion) + '</div>' : '') +
-              '</div>' +
-              '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + row.box.id_caja + '">Abrir caja →</button>' +
-              '</div>'
-            );
-          })
-          .join('');
-      }
-      if (res.cajas.length) {
-        bodyHtml += '<h3 class="section-title" style="margin:14px 0 8px">Cajas (' + res.cajas.length + ')</h3>';
-        bodyHtml += res.cajas
-          .map(function (box) {
-            var alm = Data.getAlmacenById(box.id_almacen);
-            return (
-              '<div class="search-result-row">' +
-              '<div>' +
-              '<span class="pill pill--id">#' + box.id_caja + '</span> ' +
-              '<strong>' + esc(box.nombre) + '</strong>' +
-              '<div class="small muted" style="margin-top:3px">📍 ' + esc(alm ? alm.ubicacion : '') + ' · ' + Data.countActiveUnitsInCaja(box.id_caja) + ' unid.</div>' +
-              '</div>' +
-              '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + box.id_caja + '">Abrir ficha →</button>' +
-              '</div>'
-            );
-          })
-          .join('');
-      }
-      if (res.almacenes.length) {
-        bodyHtml += '<h3 class="section-title" style="margin:14px 0 8px">Almacenes (' + res.almacenes.length + ')</h3>';
-        bodyHtml += res.almacenes
-          .map(function (alm) {
-            return (
-              '<div class="search-result-row">' +
-              '<div><strong>' + esc(alm.ubicacion) + '</strong><div class="small muted">' + esc(alm.descripcion) + '</div></div>' +
-              '<button type="button" class="btn btn--dark btn--sm" data-action="open-almacen" data-id="' + alm.id_almacen + '">Ver cajas →</button>' +
-              '</div>'
-            );
-          })
-          .join('');
+    if (q.trim()) {
+      if (total === 0) {
+        bodyHtml = '<div class="card"><p class="muted">No encontramos resultados activos para <strong>"' + esc(q) + '"</strong>.</p></div>';
+      } else {
+        if (res.productos.length) {
+          bodyHtml += '<h3 class="section-title" style="margin:14px 0 8px">Objetos encontrados (' + res.productos.length + ')</h3>';
+          bodyHtml += res.productos
+            .map(function (row) {
+              return (
+                '<div class="search-result-row">' +
+                '<div>' +
+                '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+                '<strong>' + esc(row.item.nombre) + '</strong>' +
+                '<span class="pill pill--id">' + row.item.contiene + ' unid.</span>' +
+                '</div>' +
+                '<div class="small muted" style="margin-top:3px">' +
+                esc(row.almacen ? row.almacen.ubicacion : '') +
+                ' → <strong>Caja #' + row.box.id_caja + ' · ' + esc(row.box.nombre) + '</strong></div>' +
+                (row.item.descripcion ? '<div class="small muted">' + esc(row.item.descripcion) + '</div>' : '') +
+                '</div>' +
+                '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + row.box.id_caja + '">Abrir caja →</button>' +
+                '</div>'
+              );
+            })
+            .join('');
+        }
+        if (res.cajas.length) {
+          bodyHtml += '<h3 class="section-title" style="margin:14px 0 8px">Cajas (' + res.cajas.length + ')</h3>';
+          bodyHtml += res.cajas
+            .map(function (box) {
+              var alm = Data.getAlmacenById(box.id_almacen);
+              return (
+                '<div class="search-result-row">' +
+                '<div>' +
+                '<span class="pill pill--id">#' + box.id_caja + '</span> ' +
+                '<strong>' + esc(box.nombre) + '</strong>' +
+                '<div class="small muted" style="margin-top:3px">' + esc(alm ? alm.ubicacion : '') + ' · ' + Data.countActiveUnitsInCaja(box.id_caja) + ' unid.</div>' +
+                '</div>' +
+                '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + box.id_caja + '">Abrir ficha →</button>' +
+                '</div>'
+              );
+            })
+            .join('');
+        }
+        if (res.almacenes.length) {
+          bodyHtml += '<h3 class="section-title" style="margin:14px 0 8px">Almacenes (' + res.almacenes.length + ')</h3>';
+          bodyHtml += res.almacenes
+            .map(function (alm) {
+              return (
+                '<div class="search-result-row">' +
+                '<div><strong>' + esc(alm.ubicacion) + '</strong><div class="small muted">' + esc(alm.descripcion) + '</div></div>' +
+                '<button type="button" class="btn btn--dark btn--sm" data-action="open-almacen" data-id="' + alm.id_almacen + '">Ver cajas →</button>' +
+                '</div>'
+              );
+            })
+            .join('');
+        }
       }
     }
 
@@ -575,10 +573,6 @@
       esc(q) +
       '" placeholder="Buscar en almacenes, cajas (#14) o productos..." aria-label="Buscador global">' +
       (q ? '<button type="button" class="btn btn--outline btn--sm" data-action="clear-search">Limpiar</button>' : '') +
-      '</div>' +
-      '<div class="chip-row">' +
-      '<span class="small muted" style="align-self:center">Sugerencias:</span>' +
-      chips +
       '</div>' +
       '<div id="search-results-mount">' +
       bodyHtml +
@@ -835,7 +829,7 @@
           '<div class="item-row__top">' +
           kindPill +
           '<strong>' + esc(r.title) + '</strong>' +
-          (r.photoCount ? '<span class="pill pill--danger">📷 Incluye ' + r.photoCount + ' foto</span>' : '') +
+          (r.photoCount ? '<span class="pill pill--danger">' + iconPhoto() + '<span>Incluye ' + r.photoCount + ' foto</span></span>' : '') +
           '</div>' +
           '<div class="small muted" style="margin-top:4px">' + esc(r.context) + ' · Eliminado: ' + esc(formatShortDate(r.fecha_baja)) + '</div>' +
           '</div>' +
@@ -967,7 +961,7 @@
       previewHtml +
       '<div class="photo-upload-box__actions">' +
       '<label class="btn btn--outline btn--sm file-input-btn">' +
-      '📷 Elegir foto' +
+      iconPhoto() + '<span>Elegir foto</span>' +
       '<input type="file" id="modal-photo-input" accept="image/*">' +
       '</label>' +
       '<button type="button" class="btn btn--outline btn--sm" data-action="modal-sample-photo" data-scene="' + esc(sampleScene) + '">Usar foto de ejemplo</button>' +
@@ -1283,8 +1277,10 @@
     if (act === 'new-caja') return openCajaModal(null, actionBtn.getAttribute('data-almacen'));
     if (act === 'edit-caja') return openCajaModal(actionBtn.getAttribute('data-id'));
     if (act === 'archive-caja') {
+      var boxToArchive = Data.getCajaById(actionBtn.getAttribute('data-id'));
+      var returnAlmId = boxToArchive ? boxToArchive.id_almacen : ui.selectedAlmacenId;
       if (handleWriteResult(Data.archiveCaja(actionBtn.getAttribute('data-id')), 'Caja enviada a Papelera.')) {
-        navigate('almacen_detail', { id_almacen: ui.selectedAlmacenId });
+        navigate('almacen_detail', { id_almacen: returnAlmId });
       }
       return;
     }
@@ -1317,13 +1313,6 @@
 
     if (act === 'view-photo') return openPhotoModal(actionBtn.getAttribute('data-fid'));
 
-    if (act === 'search-chip') {
-      ui.searchQuery = actionBtn.getAttribute('data-q');
-      renderMain();
-      var inp = document.getElementById('global-search-input');
-      if (inp) inp.focus();
-      return;
-    }
     if (act === 'clear-search') {
       ui.searchQuery = '';
       renderMain();
@@ -1614,6 +1603,9 @@
   }
   function iconTrash() {
     return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>';
+  }
+  function iconPhoto() {
+    return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>';
   }
   function iconSettings() {
     return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>';

@@ -887,16 +887,54 @@ button {
   display: block;
 }
 
-/* Box Detail Hero */
+/* Box & Almacen Detail Hero */
+.detail-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 18px;
+  border: 1.5px solid var(--slate-200);
+}
+
+.detail-hero__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.mode-mobile .detail-hero__top {
+  flex-direction: column;
+}
+
+.detail-hero__info {
+  min-width: 0;
+  flex: 1;
+}
+
+.detail-attrs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 .box-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 18px;
+  border: 1.5px solid var(--slate-200);
+}
+
+.box-hero__top {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 18px;
   align-items: center;
-  margin-bottom: 18px;
 }
 
-.mode-mobile .box-hero {
+.mode-mobile .box-hero__top {
   grid-template-columns: 1fr;
 }
 
@@ -1197,9 +1235,112 @@ button {
   gap: 7px;
 }
 
+.mode-mobile .paper-stage {
+  padding: 10px;
+}
+
+.mode-mobile .paper-sheet {
+  min-height: 0;
+  padding: 12px;
+  border-radius: 10px;
+  gap: 10px;
+}
+
+.mode-mobile .paper-sheet.is-letter {
+  min-height: 0;
+}
+
+.mode-mobile .paper-sheet.is-thermal57 {
+  max-width: 240px;
+  margin: 0 auto;
+}
+
+.mode-mobile .paper-sheet__meta {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
 .mode-mobile .pdf-grid--2x4,
 .mode-mobile .pdf-grid--3x7 {
   grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.mode-mobile .pdf-grid--3x7 .pdf-label {
+  padding: 10px;
+  gap: 10px;
+}
+
+.mode-mobile .pdf-grid--3x7 .pdf-label__qr {
+  width: 64px;
+  height: 64px;
+}
+
+.mode-mobile .pdf-grid--3x7 .pdf-label__name {
+  font-size: 14px;
+}
+
+.mode-mobile .pdf-grid--1x1 .pdf-label {
+  flex-direction: column;
+  text-align: center;
+  padding: 16px;
+  gap: 12px;
+}
+
+.mode-mobile .pdf-grid--1x1 .pdf-label__qr {
+  width: 132px;
+  height: 132px;
+}
+
+.mode-mobile .pdf-grid--1x1 .pdf-label__id {
+  font-size: 20px;
+  padding: 3px 12px;
+}
+
+.mode-mobile .pdf-grid--1x1 .pdf-label__name {
+  font-size: 20px;
+  margin-top: 6px;
+}
+
+.mode-mobile .pdf-grid--1x1 .pdf-label__loc {
+  font-size: 13.5px;
+}
+
+@media (max-width: 860px) {
+  .paper-stage {
+    padding: 10px;
+  }
+  .paper-sheet {
+    min-height: 0;
+    padding: 12px;
+    border-radius: 10px;
+  }
+  .paper-sheet.is-letter {
+    min-height: 0;
+  }
+  .paper-sheet__meta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .pdf-grid--2x4,
+  .pdf-grid--3x7 {
+    grid-template-columns: 1fr;
+  }
+  .pdf-grid--1x1 .pdf-label {
+    flex-direction: column;
+    text-align: center;
+    padding: 16px;
+    gap: 12px;
+  }
+  .pdf-grid--1x1 .pdf-label__qr {
+    width: 132px;
+    height: 132px;
+  }
+  .pdf-grid--1x1 .pdf-label__name {
+    font-size: 20px;
+  }
 }
 
 .pdf-grid--1x1 {
