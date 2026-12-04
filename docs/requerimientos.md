@@ -20,9 +20,9 @@ En un hogar es habitual guardar artículos, herramientas o cables en cajas cerra
 
 * **RF-01 Gestión de Almacenes:** Crear, listar, editar y enviar a papelera ubicaciones del hogar con descripción, fotos y trazabilidad de fechas.
 * **RF-02 Gestión de Cajas:** Crear, editar, reubicar entre almacenes y enviar a papelera cajas, visualizando su historial de fechas.
-* **RF-03 Gestión de Productos y Contenido:** Cargar cualquier artículo directamente dentro de una caja indicando su `nombre`, cantidad de unidades (`contiene`), `descripcion`/notas y fotos (sin obligación de catalogarlo antes en `tbl_producto`), o vincularlo opcionalmente a un producto del catálogo.
+* **RF-03 Gestión de Productos y Contenido:** Cargar cualquier artículo directamente dentro de una caja indicando su `nombre`, `descripcion`/notas, fotos y, opcionalmente, su cantidad exacta (`cantidad`, asumiendo `1` por defecto y ocultando la cantidad salvo cuando el usuario decida especificarla vía `mostrar_cantidad`), sin obligación de catalogarlo antes en `tbl_catalogo`, o vinculándolo opcionalmente a un producto del catálogo.
 * **RF-04 Movimiento rápido entre cajas:** Permitir transferir unidades de un artículo de una caja a otra en una sola acción atómica.
-* **RF-05 Generación y exportación de etiquetas PDF/QR con plantillas:** Generar etiquetas listas para imprimir en hojas **A4 / Carta**, permitiendo elegir entre **plancha en grilla** (varias cajas por hoja) o **etiqueta grande individual**, mostrando código QR (`ID_CAJA`), número `#ID` legible, nombre de la caja y ubicación opcional.
+* **RF-05 Generación y exportación de etiquetas PDF/QR con plantillas:** Generar etiquetas listas para imprimir en hojas **A4 / Carta** (plancha en grilla o etiqueta grande individual) y en **rollo térmico portátil de 57 mm**, mostrando código QR (`ID_CAJA`), número `#ID` legible, nombre de la caja y ubicación opcional.
 * **RF-06 Escáner QR y acceso por ID/Nombre:** Escanear desde la cámara para abrir la caja o buscarla manualmente escribiendo su ID o nombre.
 * **RF-07 Buscador global instantáneo:** Buscar por texto en tiempo real usando el índice virtual `FTS5` entre productos activos, descripciones, cajas y almacenes.
 * **RF-08 Enlace y QR para compartir la carpeta del inventario:** Generar y leer un **código QR** o **enlace compartible** (`boxhome://conectar?folder=<ID_CARPETA_DRIVE>`) para vincular cualquier nuevo dispositivo a la carpeta compartida del inventario en Google Drive, pensado para cualquier usuario general sin cuentas internas.
@@ -60,9 +60,10 @@ Cada caja física debe poder identificarse tanto de forma automática (escaneo) 
   2. **ID de la caja (`id_caja`):** Número corto y muy visible (ej. `#14`) para buscar la caja a mano en la app sin necesidad de usar la cámara.
   3. **Nombre de la caja (`nombre`):** Título descriptivo claro (ej. *"Cosas de Navidad"*) para identificarla a simple vista y buscarla por texto.
   4. **Ubicación (opcional):** Nombre del almacén asignado (ej. *"Galpón - Piso de arriba"*) para saber dónde devolverla al terminar.
-* **Plantillas PDF listas para imprimir (A4 / Carta):**
-  * **Plancha en grilla (múltiples etiquetas por hoja):** Disposición compacta (por ejemplo, `2 × 4` o `3 × 7` etiquetas medianas por página con líneas guía de corte), ideal al organizar o mudar varias cajas a la vez.
-  * **Etiqueta grande individual (1 o 2 por hoja):** Tipografía y código QR de gran tamaño para cajas grandes ubicadas en estanterías altas, bauleras o depósitos.
+* **Plantillas PDF listas para imprimir (A4 / Carta / Térmica portátil 57 mm):**
+  * **Plancha en grilla (múltiples etiquetas por hoja):** Disposición compacta (`2 × 4` o `3 × 7` etiquetas por página con líneas guía de corte), ideal al organizar o mudar varias cajas a la vez.
+  * **Etiqueta grande individual:** Tipografía y código QR de gran tamaño para cajas grandes ubicadas en estanterías altas, bauleras o depósitos.
+  * **Mini impresora térmica portátil (`57 mm`):** Formato continuo angosto (compatible con rollos térmicos estándar de `57/58 mm`) con 1 etiqueta por corte.
 * **Comportamiento al abrir la caja:**
   * Con conexión activa, la app verifica que la copia local esté sincronizada con Drive, muestra el listado de contenido de inmediato (sin descargar fotos hasta que el usuario toque para verlas) y, si la caja se encuentra en **Archivados / Papelera** (`fecha_baja IS NOT NULL`), lo advierte permitiendo restaurarla en un toque.
 
@@ -83,13 +84,13 @@ Caso práctico de extremo a extremo: guardar las cosas de Navidad en el **galpó
 2. **Crear la caja e imprimir su etiqueta (`tbl_caja`):**
    * **ID / Nombre (`id_caja` / `nombre`):** `#14` — `Cosas de Navidad`
    * **Descripción (`descripcion`):** *Caja plástica grande, tapa roja.*
-   * **Etiqueta PDF:** Se elige la plantilla deseada en hoja A4 y se genera el **PDF listo para imprimir** con el código **QR** (`boxhome://caja/14`), el **ID `#14`** y el nombre **`Cosas de Navidad`**, pegándolo por fuera de la caja cerrada.
-3. **Cargar el contenido (`tbl_producto_x_caja` y, opcionalmente, `tbl_producto`):**
-   * **Cargados directo en la caja (sin catálogo previo, `id_producto = NULL`):**
-     * `nombre`: `Árbol de Navidad` · `descripcion`: *Plegable 1.8m, con pie metálico* (`contiene = 1` unidad).
-     * `nombre`: `Decoraciones y esferas` · `descripcion`: *Bolas rojas/doradas y estrella de punta* (`contiene = 24` unidades).
-   * **Vinculado opcionalmente al catálogo (`tbl_producto`):**
-     * `nombre`: `Luces LED cálidas` (`contiene = 3` unidades; en `tbl_producto_x_caja.descripcion` se anota *"Guirnaldas de 10m, todas probadas"*).
+   * **Etiqueta PDF:** Se elige la plantilla deseada (hoja **A4**, **Carta** o rollo **térmico portátil de 57 mm**) y se genera el **PDF listo para imprimir** con el código **QR** (`boxhome://caja/14`), el **ID `#14`** y el nombre **`Cosas de Navidad`**, pegándolo por fuera de la caja cerrada.
+3. **Cargar el contenido (`tbl_producto_x_caja` y, opcionalmente, `tbl_catalogo`):**
+   * **Cargados directo en la caja (sin catálogo previo, `id_catalogo = NULL`):**
+     * `nombre`: `Árbol de Navidad` · `descripcion`: *Plegable 1.8m, con pie metálico* (cantidad no especificada; guarda `cantidad = 1` y `mostrar_cantidad = 0`, por lo que no se muestra cantidad en pantalla).
+     * `nombre`: `Decoraciones y esferas` · `descripcion`: *Bolas rojas/doradas y estrella de punta* (`cantidad = 24` unidades).
+   * **Vinculado opcionalmente al catálogo (`tbl_catalogo`):**
+     * `nombre`: `Luces LED cálidas` (`cantidad = 3` unidades; en `tbl_producto_x_caja.descripcion` se anota *"Guirnaldas de 10m, todas probadas"*).
 
 ### Parte 2: Búsqueda, Apertura y Actualización Compartida
 
@@ -97,5 +98,5 @@ Caso práctico de extremo a extremo: guardar las cosas de Navidad en el **galpó
 
 1. **Buscar sin abrir cajas:** Otro integrante de la familia abre **BoxHome** con conexión a Internet y escribe **`"luces"`** en el buscador. El índice `FTS5` muestra al instante que están en la **Caja `#14` (*Cosas de Navidad*)** ubicada en el **`Galpón - Piso de arriba`**.
 2. **Abrir la caja directamente:** Escanea el QR de la etiqueta (`boxhome://caja/14`) o busca manualmente `#14` / `"Cosas de Navidad"`. Las fotos permanecen sin descargar hasta que el usuario toque para verlas.
-3. **Retirar un artículo y actualizar el stock:** Saca **1 juego de luces LED** y resta `1` unidad en la app: `contiene` pasa de `3` a **`2`**.
+3. **Retirar un artículo y actualizar el stock:** Saca **1 juego de luces LED** y resta `1` unidad en la app: `cantidad` pasa de `3` a **`2`**.
 4. **Guardado seguro sin pisar cambios:** BoxHome toma el bloqueo sobre `inventario.db.lock` validando su `etag` (`If-Match`), descarga el último `inventario.db`, verifica `PRAGMA user_version`, guarda el cambio en SQLite, sube el archivo actualizado y libera `inventario.db.lock` a `"free"`. Desde ese momento, cualquier otro dispositivo del hogar ve que quedan **2 juegos de luces LED**.

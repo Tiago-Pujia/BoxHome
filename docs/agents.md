@@ -48,7 +48,7 @@ control-almacen/
   * Ejecutar `PRAGMA foreign_keys = ON;` en cada conexión.
   * Respetar `snake_case` en tablas y columnas, fechas `TEXT` en **ISO-8601 UTC**, y `CHECK (fotos IS NULL OR json_valid(fotos))`.
   * Mantener actualizado el índice virtual `FTS5` (`fts_inventario`) mediante triggers solo sobre registros activos (`fecha_baja IS NULL`).
-* **Catálogo `tbl_producto` siempre opcional:** El usuario debe poder cargar cualquier ítem directo en `tbl_producto_x_caja` (`id_producto = NULL`) con `nombre` y `descripcion`.
+* **Catálogo `tbl_catalogo` siempre opcional:** El usuario debe poder cargar cualquier ítem directo en `tbl_producto_x_caja` (`id_catalogo = NULL`) con `nombre` y `descripcion`.
 * **Gestión de fotos y papelera:**
   * Redimensionar a máximo `1600 px` (lado mayor) y comprimir a JPEG `80%` antes de subir a `/fotos/`.
   * Almacenar únicamente `fileId` en JSON dentro de SQLite; descargar fotos solo bajo demanda y guardarlas en caché local.

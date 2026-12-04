@@ -102,7 +102,7 @@ La integración con IA se planifica como la **última etapa del roadmap**, utili
      * *"¿Dónde están las luces de navidad?"*
      * *"¿Qué cables tengo en el galpón?"*
      * *"¿En qué caja guardé herramientas que necesiten revisión?"*
-   * El módulo de IA traducirá la intención del usuario a consultas estructuradas/semánticas sobre el esquema SQLite (`tbl_almacen`, `tbl_caja`, `tbl_producto`, `tbl_producto_x_caja`) devolviendo las cajas exactas, su ubicación y los artículos activos coincidentes.
+   * El módulo de IA traducirá la intención del usuario a consultas estructuradas/semánticas sobre el esquema SQLite (`tbl_almacen`, `tbl_caja`, `tbl_catalogo`, `tbl_producto_x_caja`) devolviendo las cajas exactas, su ubicación y los artículos activos coincidentes.
 2. **Modelo de clave propia (BYOK — *Bring Your Own Key*) y Privacidad:**
    * Al ser una aplicación de código abierto (GPL-3.0) sin servidores intermedios propios, no se embeben claves privadas en el binario distribuido.
    * Cada usuario u hogar que desee activar el asistente ingresa en los ajustes su propia **API Key de Gemini** (obtenible sin costo en *Google AI Studio*), la cual se guarda exclusivamente en el almacenamiento seguro del dispositivo (`flutter_secure_storage`) y **nunca** se incluye dentro de `inventario.db` ni se sube a Drive.

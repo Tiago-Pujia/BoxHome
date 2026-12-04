@@ -1,9 +1,9 @@
-# BoxHome
+![BoxHome](branding/logo/boxhome-logo-horizontal.png)
 
 > **Tu inventario del hogar organizado por espacios, cajas y objetos — sin cuentas propias, sin servidores externos y compartido en tu Google Drive.**
 
 [![Licencia: GPL v3](https://img.shields.io/badge/Licencia-GPLv3-blue.svg)](LICENSE)
-[![Estado: Documentación Base](https://img.shields.io/badge/Estado-Etapa%20Inicial%20(Documentaci%C3%B3n)-informational)](docs/status.md)
+[![Estado: Fase 1 Completada](https://img.shields.io/badge/Estado-Fase%201%20(Branding%20y%20Prototipo)-success)](docs/status.md)
 
 ---
 
@@ -32,9 +32,9 @@ BoxHome organiza tus cosas en una jerarquía simple de tres niveles:
 
 ## Características Principales
 
-* **Carga rápida y flexible:** Guardá cualquier objeto directo en una caja con su nombre, cantidad, descripción y fotos (o reutilizá un catálogo opcional para artículos repetidos).
+* **Carga rápida y flexible:** Guardá cualquier objeto directo en una caja con su nombre, descripción, fotos y cantidad opcional (si no necesitás llevar conteo exacto, no se muestra ni molesta; podés reutilizar un catálogo opcional para artículos repetidos).
 * **Búsqueda instantánea:** Encontrá cualquier artículo, caja o ubicación al instante mientras escribís.
-* **Etiquetas PDF listas para imprimir:** Generá planchas en grilla o etiquetas grandes individuales en hojas **A4 / Carta** con código **QR**, número **`#ID` visible**, nombre de la caja y ubicación opcional.
+* **Etiquetas PDF listas para imprimir:** Generá planchas en grilla o etiquetas grandes individuales en hojas **A4 / Carta** —y etiquetas continuas para **mini impresora térmica portátil (`57 mm`)**— con código **QR**, número **`#ID` visible**, nombre de la caja y ubicación opcional.
 * **Escáner QR y acceso manual:** Apuntá la cámara a la etiqueta de la caja para abrir su contenido al instante, o buscala manualmente por su número `#ID` o nombre.
 * **Movimiento ágil entre cajas:** Transferí unidades de un artículo de una caja a otra en una sola acción.
 * **Fotos optimizadas bajo demanda:** Las imágenes se comprimen automáticamente antes de subirse y solo se descargan cuando decidís abrir la galería, cuidando tus datos y almacenamiento.
@@ -57,7 +57,7 @@ BoxHome organiza tus cosas en una jerarquía simple de tres niveles:
 
 ## Capturas de Pantalla e Instalación
 
-> **Estado actual del proyecto:** BoxHome se encuentra en su **etapa inicial** (definición de arquitectura, requerimientos y documentación técnica completa). Las capturas de pantalla de la aplicación y los instaladores finales se incorporarán conforme avancen las etapas del [roadmap](docs/roadmap.md).
+> **Estado actual del proyecto:** BoxHome completó la **Fase 1** ([identidad visual](branding/README.md) y [prototipo interactivo](prototipo/README.md)). Las capturas de pantalla de la aplicación Flutter y los instaladores finales se incorporarán conforme avancen las próximas etapas del [roadmap](docs/roadmap.md).
 
 ### Plataformas Previstas y Distribución Gratuita
 
