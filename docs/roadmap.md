@@ -4,7 +4,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Fase 0 — Inicialización y Documentación Base *(Actual / Completada)*
+## Fase 0 — Inicialización y Documentación Base *(Completada)*
 
 * Creación del repositorio Git con separación entre `main` (producción) y `develop` (desarrollo).
 * Incorporación de licencia libre **GNU GPL v3.0** (`LICENSE`).
@@ -12,7 +12,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Fase 1 — Identidad Visual y Prototipo de Interfaz
+## Fase 1 — Identidad Visual y Prototipo de Interfaz *(Completada)*
 
 * Creación de identidad visual de **BoxHome** en `branding/` (logotipo, ícono de app y paleta).
 * Desarrollo del prototipo temporal en `prototipo/` para validar pantallas clave:
@@ -22,11 +22,11 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Fase 2 — Núcleo Flutter, SQLite y Sincronización Google Drive
+## Fase 2 — Núcleo Flutter, SQLite y Sincronización Google Drive *(Siguiente)*
 
 * Inicialización de la aplicación **Flutter** en `app/`.
 * Implementación de base de datos local SQLite (`sqlite3` + `sqlite3_flutter_libs` / `drift`) con:
-  * Esquema de 4 tablas (`tbl_almacen`, `tbl_caja`, `tbl_producto`, `tbl_producto_x_caja`), `snake_case`, fechas **ISO-8601 UTC** y `PRAGMA foreign_keys = ON`.
+  * Esquema de 4 tablas (`tbl_almacen`, `tbl_caja`, `tbl_catalogo`, `tbl_producto_x_caja`), `snake_case`, fechas **ISO-8601 UTC** y `PRAGMA foreign_keys = ON`.
   * Índice virtual `FTS5` (`fts_inventario`) con triggers automáticos.
   * Control de migraciones y protección hacia adelante mediante `PRAGMA user_version`.
 * Integración con **Google Drive REST API v3** (`drive.file` + *Google Picker*).
@@ -37,7 +37,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ## Fase 3 — Funcionalidades Core de Inventario, Fotos y Papelera
 
-* CRUD completo de **Almacenes**, **Cajas** (incluyendo reubicación) y **Contenido** (carga directa sin catálogo o vínculo opcional a `tbl_producto`).
+* CRUD completo de **Almacenes**, **Cajas** (incluyendo reubicación) y **Contenido** (carga directa sin catálogo o vínculo opcional a `tbl_catalogo`).
 * Movimiento atómico rápido de unidades entre cajas (**RF-04**).
 * Compresión automática de fotografías (`máx. 1600 px`, JPEG `80%`), subida a `/fotos/` por `fileId`, descarga bajo demanda y caché local.
 * Pantalla de **Archivados / Papelera**: restauración (`fecha_baja = NULL`) y purga física definitiva eliminando también los `.jpg` asociados en Google Drive.
@@ -51,7 +51,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
   * `boxhome://conectar?folder=<id_carpeta_drive>`
 * Compartición de la carpeta del inventario mediante QR o enlace compartible (**RF-08**).
 * Escáner QR con cámara y búsqueda manual por `#ID` o nombre (**RF-06**).
-* Generación y exportación de etiquetas **PDF** en hojas **A4 / Carta** con plantillas de **plancha en grilla** (`2 × 4`, `3 × 7`, líneas guía de corte) y **etiqueta grande individual** (**RF-05**).
+* Generación y exportación de etiquetas **PDF** en hojas **A4 / Carta** (plancha en grilla `2 × 4`, `3 × 7` y etiqueta grande individual) y formato continuo para **mini impresora térmica portátil (`57 mm`)** (**RF-05**).
 
 ---
 

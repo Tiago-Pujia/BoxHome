@@ -2,9 +2,9 @@
 
 ## 1. Modelo Entidad-Relación
 
-El modelo relacional de **BoxHome** (`inventario.db`) se compone de cuatro tablas principales diseñadas para desacoplar las ubicaciones físicas (`tbl_almacen`), los contenedores (`tbl_caja`), el catálogo opcional de artículos reutilizables (`tbl_producto`) y el contenido real dentro de cada caja (`tbl_producto_x_caja`).
+El modelo relacional de **BoxHome** (`inventario.db`) se compone de cuatro tablas principales diseñadas para desacoplar las ubicaciones físicas (`tbl_almacen`), los contenedores (`tbl_caja`), el catálogo opcional de artículos reutilizables (`tbl_catalogo`) y el contenido real dentro de cada caja (`tbl_producto_x_caja`).
 
-* **Catálogo `tbl_producto` opcional:** No es obligatorio registrar cada objeto en `tbl_producto` antes de guardarlo; se puede cargar cualquier artículo directamente en `tbl_producto_x_caja` con su propio `nombre` y `descripcion`, o vincularlo a `tbl_producto` cuando interesa reutilizarlo y agrupar stock idéntico entre distintas cajas.
+* **Catálogo `tbl_catalogo` opcional:** No es obligatorio registrar cada objeto en `tbl_catalogo` antes de guardarlo; se puede cargar cualquier artículo directamente en `tbl_producto_x_caja` con su propio `nombre` y `descripcion`, o vincularlo a `tbl_catalogo` cuando interesa reutilizarlo y agrupar stock idéntico entre distintas cajas.
 * **Convenciones del esquema:**
   * Todos los identificadores y columnas utilizan `snake_case` consistente.
   * Todas las fechas se almacenan como texto `TEXT` en formato estándar **ISO-8601 UTC** (ej. `2026-12-02T03:50:00Z`).
@@ -51,13 +51,13 @@ Representa cada caja o contenedor físico que almacena objetos y que puede ident
 
 ---
 
-### `tbl_producto`
+### `tbl_catalogo`
 
 Catálogo general **opcional** de objetos o artículos reutilizables que suelen repetirse en distintas cajas (por ejemplo, cables HDMI, pilas o guirnaldas LED), útil para autocompletar y consultar unidades totales entre cajas.
 
 | Campo | Tipo | Descripción |
 | :--- | :--- | :--- |
-| `id_producto` | `INTEGER` | Clave primaria. Identificador único del producto en el catálogo. |
+| `id_catalogo` | `INTEGER` | Clave primaria. Identificador único del producto en el catálogo. |
 | `nombre` | `TEXT` | Nombre corto base del objeto reutilizable (ej. *"Luces LED cálidas"*). Obligatorio. |
 | `descripcion` | `TEXT` | Especificaciones o detalles generales del producto en el catálogo (opcional). |
 | `fecha_alta` | `TEXT` | Fecha y hora de alta del producto en ISO-8601 UTC. |
@@ -68,19 +68,20 @@ Catálogo general **opcional** de objetos o artículos reutilizables que suelen 
 
 ### `tbl_producto_x_caja`
 
-Indica qué objetos hay dentro de cada caja y en qué cantidad exacta. Permite cargar **cualquier cosa directamente** en la caja especificando su `nombre` y `descripcion`, o vincularla opcionalmente a `tbl_producto`.
+Indica qué objetos hay dentro de cada caja y, opcionalmente, su cantidad exacta. Permite cargar **cualquier cosa directamente** en la caja especificando su `nombre` y `descripcion`, o vincularla opcionalmente a `tbl_catalogo`.
 
 | Campo | Tipo | Descripción |
 | :--- | :--- | :--- |
 | `id_producto_x_caja` | `INTEGER` | Clave primaria. Identificador único del registro dentro de la caja. |
-| `contiene` | `INTEGER` | Cantidad de unidades de ese objeto guardadas en la caja (`>= 0`). |
-| `nombre` | `TEXT` | Nombre visible del objeto (ingresado directo al cargar sin catálogo, o tomado desde `tbl_producto.nombre`). |
+| `nombre` | `TEXT` | Nombre visible del objeto (ingresado directo al cargar sin catálogo, o tomado desde `tbl_catalogo.nombre`). |
 | `descripcion` | `TEXT` | Detalles particulares de las unidades en esta caja (estado, medidas, color, notas adicionales). |
 | `fotos` | `TEXT` | JSON array validado (`json_valid`) con los `fileId` en Google Drive de las fotos del objeto guardado. |
+| `mostrar_cantidad` | `INTEGER` | Bandera booleana (`0` o `1`, por defecto `0`). Indica si el usuario solicitó guardar y mostrar la cantidad exacta en la interfaz. |
+| `cantidad` | `INTEGER` | Cantidad de unidades de ese objeto guardadas en la caja (`>= 0`; por defecto `1` cuando no se solicita especificar cantidad). |
 | `fecha_alta` | `TEXT` | Fecha y hora en que se registró por primera vez el objeto en esta caja (ISO-8601 UTC). |
 | `fecha_modificacion` | `TEXT` | Fecha y hora de la última actualización realizada sobre este registro (ISO-8601 UTC). |
 | `fecha_baja` | `TEXT` | Fecha y hora en que se retiró/envió a papelera (`NULL` si sigue activo). |
-| `id_producto` | `INTEGER` | Clave foránea **opcional** hacia `tbl_producto.id_producto` (`NULL` si se cargó directo sin catalogar). |
+| `id_catalogo` | `INTEGER` | Clave foránea **opcional** hacia `tbl_catalogo.id_catalogo` (`NULL` si se cargó directo sin catalogar). |
 | `id_caja` | `INTEGER` | Clave foránea obligatoria hacia `tbl_caja.id_caja` indicando la caja contenedora. |
 
 ---
