@@ -16,6 +16,21 @@ Este documento define las reglas de versionado y ramificación para mantener lim
 | **`release/<vX.Y.Z>`** | Preparación final de una versión antes de publicar en `main`. | Opcional para estabilizar antes del merge a `main` y `develop`. |
 | **`hotfix/<nombre>`** | Corrección urgente sobre producción. | Nace de `main` y se fusiona tanto en `main` como en `develop`. |
 
+### Separación por Tipo de Cambio y Flujo de Integración
+
+Para mantener limpio el historial de `develop` y evitar conflictos al integrar trabajo paralelo:
+
+1. **No trabajar directamente sobre `develop`:** Toda tarea nueva nace desde `develop` en una rama `feat/<nombre>`, `fix/<nombre>` o `docs/<nombre>`.
+2. **Separar código y documentación general:**
+   * Las ramas `docs/<nombre>` (por ejemplo, `docs/fase-1`) agrupan los cambios en `README.md` y `docs/` (especificaciones, diagramas en `docs/imgs/`, `status.md`, `roadmap.md`).
+   * Las ramas `feat/<nombre>` / `fix/<nombre>` (por ejemplo, `feat/prototipo`) agrupan implementación y activos del módulo (`branding/`, `prototipo/`, `app/`).
+3. **Estructura de ramas en Fase 1:**
+   * `develop`: base limpia sincronizada con `origin/develop`.
+   * `docs/fase-1`: commits de documentación de la Fase 1 (`README.md` y `docs/`).
+   * `feat/prototipo`: commits de identidad visual (`branding/`) y prototipo de interfaz (`prototipo/`).
+   * `main`: se creará al publicar el primer release estable desde `develop`.
+4. **Integración en `develop`:** Una vez validada cada rama, se integra en `develop` conservando el contexto del grupo de cambios (`git merge --no-ff <rama>`).
+
 ---
 
 ## 2. Convención de Mensajes de Commit
