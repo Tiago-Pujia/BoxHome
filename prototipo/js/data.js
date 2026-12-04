@@ -5,7 +5,7 @@
 (function (global) {
   'use strict';
 
-  var STORAGE_KEY = 'boxhome_proto_state_v3';
+  var STORAGE_KEY = 'boxhome_proto_state_v4';
   var APP_SUPPORTED_USER_VERSION = 1;
 
   function nowIso() {
@@ -142,7 +142,7 @@
       nextIds: {
         almacen: 9,
         caja: 32,
-        producto: 9,
+        catalogo: 9,
         producto_x_caja: 43
       },
       tbl_almacen: [
@@ -401,9 +401,9 @@
           id_almacen: 3
         }
       ],
-      tbl_producto: [
+      tbl_catalogo: [
         {
-          id_producto: 1,
+          id_catalogo: 1,
           nombre: 'Luces LED cálidas',
           descripcion: 'Guirnaldas de bajo consumo para interior/exterior.',
           fecha_alta: '2026-11-20T17:02:00Z',
@@ -411,7 +411,7 @@
           fecha_baja: null
         },
         {
-          id_producto: 2,
+          id_catalogo: 2,
           nombre: 'Alargue reforzado 10m',
           descripcion: 'Prolongador bipolar con descarga a tierra.',
           fecha_alta: '2026-10-18T15:35:00Z',
@@ -419,7 +419,7 @@
           fecha_baja: null
         },
         {
-          id_producto: 3,
+          id_catalogo: 3,
           nombre: 'Cable HDMI 2.1 (2m)',
           descripcion: 'Soporte 4K 120Hz mallado.',
           fecha_alta: '2026-10-20T12:15:00Z',
@@ -427,7 +427,7 @@
           fecha_baja: null
         },
         {
-          id_producto: 4,
+          id_catalogo: 4,
           nombre: 'Pilas AA recargables',
           descripcion: 'Ni-MH 2500 mAh precargadas.',
           fecha_alta: '2026-10-21T09:40:00Z',
@@ -435,7 +435,7 @@
           fecha_baja: null
         },
         {
-          id_producto: 5,
+          id_catalogo: 5,
           nombre: 'Cinta aisladora negra',
           descripcion: 'Rollo PVC de 19 mm × 20 m.',
           fecha_alta: '2026-10-19T10:15:00Z',
@@ -443,7 +443,7 @@
           fecha_baja: null
         },
         {
-          id_producto: 6,
+          id_catalogo: 6,
           nombre: 'Precintos plásticos 20cm',
           descripcion: 'Bolsa de amarres de nylon negro.',
           fecha_alta: '2026-10-22T14:00:00Z',
@@ -451,7 +451,7 @@
           fecha_baja: null
         },
         {
-          id_producto: 7,
+          id_catalogo: 7,
           nombre: 'Candado con combinación',
           descripcion: 'Candado metálico de 4 dígitos para valijas o cajas.',
           fecha_alta: '2026-11-04T18:10:00Z',
@@ -459,7 +459,7 @@
           fecha_baja: null
         },
         {
-          id_producto: 8,
+          id_catalogo: 8,
           nombre: 'Pila botón CR2032',
           descripcion: 'Litio 3V para controles, balanzas y sensores.',
           fecha_alta: '2026-11-12T09:30:00Z',
@@ -478,7 +478,7 @@
           fecha_alta: '2026-11-20T17:05:00Z',
           fecha_modificacion: '2026-11-20T17:05:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 14
         },
         {
@@ -491,7 +491,7 @@
           fecha_alta: '2026-11-20T17:06:00Z',
           fecha_modificacion: '2026-12-01T21:15:00Z',
           fecha_baja: null,
-          id_producto: 1,
+          id_catalogo: 1,
           id_caja: 14
         },
         {
@@ -504,7 +504,7 @@
           fecha_alta: '2026-11-20T17:08:00Z',
           fecha_modificacion: '2026-11-20T17:08:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 14
         },
         {
@@ -517,7 +517,7 @@
           fecha_alta: '2026-10-18T15:40:00Z',
           fecha_modificacion: '2026-10-18T15:40:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 15
         },
         {
@@ -530,7 +530,7 @@
           fecha_alta: '2026-10-18T15:42:00Z',
           fecha_modificacion: '2026-10-18T15:42:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 15
         },
         {
@@ -543,7 +543,7 @@
           fecha_alta: '2026-10-18T15:45:00Z',
           fecha_modificacion: '2026-11-26T10:05:00Z',
           fecha_baja: null,
-          id_producto: 2,
+          id_catalogo: 2,
           id_caja: 15
         },
         {
@@ -556,7 +556,7 @@
           fecha_alta: '2026-10-25T16:20:00Z',
           fecha_modificacion: '2026-10-25T16:20:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 16
         },
         {
@@ -569,7 +569,7 @@
           fecha_alta: '2026-10-25T16:22:00Z',
           fecha_modificacion: '2026-10-25T16:22:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 16
         },
         {
@@ -582,7 +582,7 @@
           fecha_alta: '2026-11-22T14:40:00Z',
           fecha_modificacion: '2026-11-22T14:40:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 16
         },
         {
@@ -595,7 +595,7 @@
           fecha_alta: '2026-10-20T12:20:00Z',
           fecha_modificacion: '2026-11-30T19:45:00Z',
           fecha_baja: null,
-          id_producto: 3,
+          id_catalogo: 3,
           id_caja: 7
         },
         {
@@ -608,7 +608,7 @@
           fecha_alta: '2026-10-21T09:42:00Z',
           fecha_modificacion: '2026-10-21T09:42:00Z',
           fecha_baja: null,
-          id_producto: 4,
+          id_catalogo: 4,
           id_caja: 7
         },
         {
@@ -621,7 +621,7 @@
           fecha_alta: '2026-11-12T20:10:00Z',
           fecha_modificacion: '2026-11-12T20:10:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 7
         },
         {
@@ -634,7 +634,7 @@
           fecha_alta: '2026-11-18T17:10:00Z',
           fecha_modificacion: '2026-11-18T17:10:00Z',
           fecha_baja: null,
-          id_producto: 8,
+          id_catalogo: 8,
           id_caja: 7
         },
         {
@@ -647,7 +647,7 @@
           fecha_alta: '2026-11-04T18:25:00Z',
           fecha_modificacion: '2026-11-04T18:25:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 8
         },
         {
@@ -660,7 +660,7 @@
           fecha_alta: '2026-11-04T18:28:00Z',
           fecha_modificacion: '2026-11-04T18:28:00Z',
           fecha_baja: null,
-          id_producto: 7,
+          id_catalogo: 7,
           id_caja: 8
         },
         {
@@ -673,7 +673,7 @@
           fecha_alta: '2026-11-04T18:30:00Z',
           fecha_modificacion: '2026-11-04T18:30:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 8
         },
         {
@@ -686,7 +686,7 @@
           fecha_alta: '2026-11-08T19:15:00Z',
           fecha_modificacion: '2026-11-08T19:15:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 10
         },
         {
@@ -699,7 +699,7 @@
           fecha_alta: '2026-11-24T20:00:00Z',
           fecha_modificacion: '2026-11-24T20:00:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 10
         },
         {
@@ -712,7 +712,7 @@
           fecha_alta: '2026-11-10T16:10:00Z',
           fecha_modificacion: '2026-11-10T16:10:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 21
         },
         {
@@ -725,7 +725,7 @@
           fecha_alta: '2026-11-10T16:14:00Z',
           fecha_modificacion: '2026-11-10T16:14:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 21
         },
         {
@@ -738,7 +738,7 @@
           fecha_alta: '2026-11-12T10:45:00Z',
           fecha_modificacion: '2026-11-12T10:45:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 22
         },
         {
@@ -751,7 +751,7 @@
           fecha_alta: '2026-11-12T10:48:00Z',
           fecha_modificacion: '2026-11-12T10:48:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 22
         },
         {
@@ -764,7 +764,7 @@
           fecha_alta: '2026-11-06T13:25:00Z',
           fecha_modificacion: '2026-11-06T13:25:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 24
         },
         {
@@ -777,7 +777,7 @@
           fecha_alta: '2026-11-06T13:28:00Z',
           fecha_modificacion: '2026-11-29T12:15:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 24
         },
         {
@@ -790,7 +790,7 @@
           fecha_alta: '2026-11-29T12:15:00Z',
           fecha_modificacion: '2026-11-29T12:15:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 24
         },
         {
@@ -803,7 +803,7 @@
           fecha_alta: '2026-11-07T09:55:00Z',
           fecha_modificacion: '2026-11-07T09:55:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 25
         },
         {
@@ -816,7 +816,7 @@
           fecha_alta: '2026-11-20T18:30:00Z',
           fecha_modificacion: '2026-11-20T18:30:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 25
         },
         {
@@ -829,7 +829,7 @@
           fecha_alta: '2026-10-09T14:10:00Z',
           fecha_modificacion: '2026-10-09T14:10:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 26
         },
         {
@@ -842,7 +842,7 @@
           fecha_alta: '2026-10-09T14:15:00Z',
           fecha_modificacion: '2026-10-09T14:15:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 26
         },
         {
@@ -855,7 +855,7 @@
           fecha_alta: '2026-11-21T16:15:00Z',
           fecha_modificacion: '2026-11-21T16:15:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 26
         },
         {
@@ -868,7 +868,7 @@
           fecha_alta: '2026-10-10T11:35:00Z',
           fecha_modificacion: '2026-10-10T11:35:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 27
         },
         {
@@ -881,7 +881,7 @@
           fecha_alta: '2026-10-10T11:40:00Z',
           fecha_modificacion: '2026-10-10T11:40:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 27
         },
         {
@@ -894,7 +894,7 @@
           fecha_alta: '2026-11-18T09:10:00Z',
           fecha_modificacion: '2026-11-18T09:10:00Z',
           fecha_baja: null,
-          id_producto: 5,
+          id_catalogo: 5,
           id_caja: 27
         },
         {
@@ -907,7 +907,7 @@
           fecha_alta: '2026-12-01T10:20:00Z',
           fecha_modificacion: '2026-12-01T10:20:00Z',
           fecha_baja: null,
-          id_producto: 6,
+          id_catalogo: 6,
           id_caja: 27
         },
         {
@@ -920,7 +920,7 @@
           fecha_alta: '2026-10-15T18:10:00Z',
           fecha_modificacion: '2026-10-15T18:10:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 28
         },
         {
@@ -933,7 +933,7 @@
           fecha_alta: '2026-11-28T17:40:00Z',
           fecha_modificacion: '2026-11-28T17:40:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 28
         },
         {
@@ -946,7 +946,7 @@
           fecha_alta: '2026-11-11T15:20:00Z',
           fecha_modificacion: '2026-11-27T19:00:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 29
         },
         {
@@ -959,7 +959,7 @@
           fecha_alta: '2026-11-12T09:15:00Z',
           fecha_modificacion: '2026-11-26T13:45:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 30
         },
         {
@@ -972,7 +972,7 @@
           fecha_alta: '2026-11-26T13:45:00Z',
           fecha_modificacion: '2026-11-26T13:45:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 30
         },
         {
@@ -985,7 +985,7 @@
           fecha_alta: '2026-11-14T11:50:00Z',
           fecha_modificacion: '2026-11-14T11:50:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 31
         },
         {
@@ -998,7 +998,7 @@
           fecha_alta: '2026-11-25T09:50:00Z',
           fecha_modificacion: '2026-11-25T09:50:00Z',
           fecha_baja: null,
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 31
         },
         {
@@ -1011,7 +1011,7 @@
           fecha_alta: '2026-11-20T17:12:00Z',
           fecha_modificacion: '2026-11-28T11:30:00Z',
           fecha_baja: '2026-11-28T11:30:00Z',
-          id_producto: null,
+          id_catalogo: null,
           id_caja: 14
         }
       ],
@@ -1030,7 +1030,7 @@
       var raw = global.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         var parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.tbl_almacen) && Array.isArray(parsed.tbl_caja)) {
+        if (parsed && Array.isArray(parsed.tbl_almacen) && Array.isArray(parsed.tbl_caja) && Array.isArray(parsed.tbl_catalogo)) {
           return parsed;
         }
       }
@@ -1119,9 +1119,9 @@
     return state.tbl_producto_x_caja.find(function (p) { return p.id_producto_x_caja === Number(id); }) || null;
   }
 
-  function getProductoById(id) {
+  function getCatalogoById(id) {
     if (id === null || id === undefined) return null;
-    return state.tbl_producto.find(function (p) { return p.id_producto === Number(id); }) || null;
+    return state.tbl_catalogo.find(function (c) { return c.id_catalogo === Number(id); }) || null;
   }
 
   function getActiveAlmacenes() {
@@ -1197,7 +1197,7 @@
     var productos = state.tbl_producto_x_caja
       .filter(function (p) {
         if (p.fecha_baja !== null || !activeBoxMap[p.id_caja]) return false;
-        var cat = getProductoById(p.id_producto);
+        var cat = getCatalogoById(p.id_catalogo);
         var box = activeBoxMap[p.id_caja];
         var alm = getAlmacenById(box.id_almacen);
         return (
@@ -1382,18 +1382,18 @@
   function addItemToCaja(payload) {
     return runWriteTransaction('INSERT_ITEM', 'Agregado "' + payload.nombre + '" en caja #' + payload.id_caja, function () {
       var ts = nowIso();
-      var catalogId = payload.id_producto ? Number(payload.id_producto) : null;
+      var catalogId = payload.id_catalogo ? Number(payload.id_catalogo) : null;
       if (!catalogId && payload.saveToCatalog) {
-        var newProd = {
-          id_producto: state.nextIds.producto++,
+        var newCatalogItem = {
+          id_catalogo: state.nextIds.catalogo++,
           nombre: payload.nombre.trim(),
           descripcion: (payload.descripcion || '').trim(),
           fecha_alta: ts,
           fecha_modificacion: ts,
           fecha_baja: null
         };
-        state.tbl_producto.push(newProd);
-        catalogId = newProd.id_producto;
+        state.tbl_catalogo.push(newCatalogItem);
+        catalogId = newCatalogItem.id_catalogo;
       }
       var fotos = [];
       var photoPayload = payload.photoInput || payload.addPhoto;
@@ -1411,7 +1411,7 @@
         fecha_alta: ts,
         fecha_modificacion: ts,
         fecha_baja: null,
-        id_producto: catalogId,
+        id_catalogo: catalogId,
         id_caja: Number(payload.id_caja)
       };
       state.tbl_producto_x_caja.push(item);
@@ -1419,7 +1419,7 @@
     });
   }
 
-  function updateItem(idItem, nombre, descripcion, contiene, idProducto, photoAction, photoInput, mostrarCantidad) {
+  function updateItem(idItem, nombre, descripcion, contiene, idCatalogo, photoAction, photoInput, mostrarCantidad) {
     return runWriteTransaction('UPDATE_ITEM', 'Editado ítem "' + nombre + '"', function () {
       var item = getItemById(idItem);
       if (!item) return null;
@@ -1429,8 +1429,8 @@
         item.mostrar_cantidad = Boolean(mostrarCantidad);
       }
       item.contiene = item.mostrar_cantidad ? Math.max(0, Number(contiene !== undefined ? contiene : 1)) : 1;
-      if (idProducto !== undefined) {
-        item.id_producto = idProducto ? Number(idProducto) : null;
+      if (idCatalogo !== undefined) {
+        item.id_catalogo = idCatalogo ? Number(idCatalogo) : null;
       }
       if (photoAction) {
         item.fotos = applyPhotoMutation(item.fotos, nombre, 'lights', photoAction, photoInput);
@@ -1467,10 +1467,10 @@
       'Movidas ' + amount + ' u. de "' + src.nombre + '" (#caja ' + src.id_caja + ' → #' + targetCajaId + ')',
       function () {
         var ts = nowIso();
-        // Buscar si ya existe un registro equivalente en destino (mismo id_producto o mismo nombre exacto)
+        // Buscar si ya existe un registro equivalente en destino (mismo id_catalogo o mismo nombre exacto)
         var existing = state.tbl_producto_x_caja.find(function (p) {
           if (p.fecha_baja !== null || p.id_caja !== Number(targetCajaId)) return false;
-          if (src.id_producto && p.id_producto === src.id_producto) return true;
+          if (src.id_catalogo && p.id_catalogo === src.id_catalogo) return true;
           return stripDiacritics(p.nombre) === stripDiacritics(src.nombre);
         });
 
@@ -1491,7 +1491,7 @@
             fecha_alta: ts,
             fecha_modificacion: ts,
             fecha_baja: null,
-            id_producto: src.id_producto,
+            id_catalogo: src.id_catalogo,
             id_caja: Number(targetCajaId)
           });
         }
@@ -1649,7 +1649,7 @@
     getAlmacenById: getAlmacenById,
     getCajaById: getCajaById,
     getItemById: getItemById,
-    getProductoById: getProductoById,
+    getCatalogoById: getCatalogoById,
     getActiveAlmacenes: getActiveAlmacenes,
     getActiveCajas: getActiveCajas,
     getActiveItemsInCaja: getActiveItemsInCaja,

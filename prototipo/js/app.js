@@ -1260,10 +1260,12 @@
     var st = Data.getState();
     var savedOpts = ['<option value="">— Escribir un producto nuevo —</option>']
       .concat(
-        st.tbl_producto.map(function (p) {
-          var sel = it && it.id_producto === p.id_producto ? ' selected' : '';
-          return '<option value="' + p.id_producto + '"' + sel + '>' + esc(p.nombre) + '</option>';
-        })
+        st.tbl_catalogo
+          .filter(function (c) { return c.fecha_baja === null; })
+          .map(function (c) {
+            var sel = it && it.id_catalogo === c.id_catalogo ? ' selected' : '';
+            return '<option value="' + c.id_catalogo + '"' + sel + '>' + esc(c.nombre) + '</option>';
+          })
       )
       .join('');
 
@@ -1275,7 +1277,7 @@
         (it ? 'Editar Producto' : 'Agregar Producto a Caja #' + idCaja) +
         '</h3><button type="button" class="icon-btn" data-action="close-modal">✕</button></div>' +
         '<form data-form="save-item" data-caja="' + idCaja + '" data-id="' + (it ? it.id_producto_x_caja : '') + '">' +
-        '<div class="field"><label>Usar producto guardado (opcional)</label><select name="id_producto" id="item-catalog-select">' + savedOpts + '</select></div>' +
+        '<div class="field"><label>Usar producto guardado (opcional)</label><select name="id_catalogo" id="item-catalog-select">' + savedOpts + '</select></div>' +
         '<div class="field"><label>Nombre del producto *</label><input type="text" name="nombre" id="item-name-input" required value="' + esc(it ? it.nombre : '') + '" placeholder="Ej: Árbol de Navidad"></div>' +
         '<label class="checkbox-row"><input type="checkbox" name="mostrar_cantidad" id="item-show-qty-toggle"' + (showQty ? ' checked' : '') + '> Especificar cantidad exacta</label>' +
         '<div class="field' + (showQty ? '' : ' hidden') + '" id="item-qty-field"><label>Cantidad *</label><input type="number" name="contiene" id="item-qty-input" min="0" value="' + qtyVal + '"' + (showQty ? ' required' : '') + '></div>' +
@@ -1663,16 +1665,16 @@
     if (fType === 'save-item') {
       var idItem = form.getAttribute('data-id');
       var cajaId = form.getAttribute('data-caja');
-      var idProd = form.id_producto.value || null;
+      var idCatalogo = form.id_catalogo.value || null;
       var itemName = form.nombre.value;
       var showQtyChecked = form.mostrar_cantidad ? form.mostrar_cantidad.checked : false;
       var qty = showQtyChecked ? form.contiene.value : 1;
       var itemDesc = form.descripcion.value;
       var resIt = idItem
-        ? Data.updateItem(idItem, itemName, itemDesc, qty, idProd, photoArgs.action, photoArgs.data, showQtyChecked)
+        ? Data.updateItem(idItem, itemName, itemDesc, qty, idCatalogo, photoArgs.action, photoArgs.data, showQtyChecked)
         : Data.addItemToCaja({
             id_caja: cajaId,
-            id_producto: idProd,
+            id_catalogo: idCatalogo,
             nombre: itemName,
             contiene: qty,
             mostrar_cantidad: showQtyChecked,
@@ -1738,9 +1740,9 @@
       var val = t.value;
       var nameInput = document.getElementById('item-name-input');
       if (val) {
-        var prod = Data.getProductoById(val);
-        if (prod && nameInput && (!nameInput.value.trim() || nameInput.dataset.autofilled === '1')) {
-          nameInput.value = prod.nombre;
+        var catItem = Data.getCatalogoById(val);
+        if (catItem && nameInput && (!nameInput.value.trim() || nameInput.dataset.autofilled === '1')) {
+          nameInput.value = catItem.nombre;
           nameInput.dataset.autofilled = '1';
         }
       } else if (nameInput && nameInput.dataset.autofilled === '1') {
