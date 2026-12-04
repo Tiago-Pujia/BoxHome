@@ -73,11 +73,11 @@ Indica qué objetos hay dentro de cada caja y, opcionalmente, su cantidad exacta
 | Campo | Tipo | Descripción |
 | :--- | :--- | :--- |
 | `id_producto_x_caja` | `INTEGER` | Clave primaria. Identificador único del registro dentro de la caja. |
-| `contiene` | `INTEGER` | Cantidad de unidades de ese objeto guardadas en la caja (`>= 0`; por defecto `1` cuando no se solicita especificar cantidad). |
-| `mostrar_cantidad` | `INTEGER` | Bandera booleana (`0` o `1`, por defecto `0`). Indica si el usuario solicitó guardar y mostrar la cantidad exacta en la interfaz. |
 | `nombre` | `TEXT` | Nombre visible del objeto (ingresado directo al cargar sin catálogo, o tomado desde `tbl_catalogo.nombre`). |
 | `descripcion` | `TEXT` | Detalles particulares de las unidades en esta caja (estado, medidas, color, notas adicionales). |
 | `fotos` | `TEXT` | JSON array validado (`json_valid`) con los `fileId` en Google Drive de las fotos del objeto guardado. |
+| `mostrar_cantidad` | `INTEGER` | Bandera booleana (`0` o `1`, por defecto `0`). Indica si el usuario solicitó guardar y mostrar la cantidad exacta en la interfaz. |
+| `cantidad` | `INTEGER` | Cantidad de unidades de ese objeto guardadas en la caja (`>= 0`; por defecto `1` cuando no se solicita especificar cantidad). |
 | `fecha_alta` | `TEXT` | Fecha y hora en que se registró por primera vez el objeto en esta caja (ISO-8601 UTC). |
 | `fecha_modificacion` | `TEXT` | Fecha y hora de la última actualización realizada sobre este registro (ISO-8601 UTC). |
 | `fecha_baja` | `TEXT` | Fecha y hora en que se retiró/envió a papelera (`NULL` si sigue activo). |
