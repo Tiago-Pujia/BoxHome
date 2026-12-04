@@ -20,7 +20,7 @@ En un hogar es habitual guardar artículos, herramientas o cables en cajas cerra
 
 * **RF-01 Gestión de Almacenes:** Crear, listar, editar y enviar a papelera ubicaciones del hogar con descripción, fotos y trazabilidad de fechas.
 * **RF-02 Gestión de Cajas:** Crear, editar, reubicar entre almacenes y enviar a papelera cajas, visualizando su historial de fechas.
-* **RF-03 Gestión de Productos y Contenido:** Cargar cualquier artículo directamente dentro de una caja indicando su `nombre`, `descripcion`/notas, fotos y, opcionalmente, su cantidad exacta (`contiene`, asumiendo `1` por defecto y ocultando la cantidad salvo cuando el usuario decida especificarla vía `mostrar_cantidad`), sin obligación de catalogarlo antes en `tbl_producto`, o vinculándolo opcionalmente a un producto del catálogo.
+* **RF-03 Gestión de Productos y Contenido:** Cargar cualquier artículo directamente dentro de una caja indicando su `nombre`, `descripcion`/notas, fotos y, opcionalmente, su cantidad exacta (`contiene`, asumiendo `1` por defecto y ocultando la cantidad salvo cuando el usuario decida especificarla vía `mostrar_cantidad`), sin obligación de catalogarlo antes en `tbl_catalogo`, o vinculándolo opcionalmente a un producto del catálogo.
 * **RF-04 Movimiento rápido entre cajas:** Permitir transferir unidades de un artículo de una caja a otra en una sola acción atómica.
 * **RF-05 Generación y exportación de etiquetas PDF/QR con plantillas:** Generar etiquetas listas para imprimir en hojas **A4 / Carta** (plancha en grilla o etiqueta grande individual) y en **rollo térmico portátil de 57 mm**, mostrando código QR (`ID_CAJA`), número `#ID` legible, nombre de la caja y ubicación opcional.
 * **RF-06 Escáner QR y acceso por ID/Nombre:** Escanear desde la cámara para abrir la caja o buscarla manualmente escribiendo su ID o nombre.
@@ -85,11 +85,11 @@ Caso práctico de extremo a extremo: guardar las cosas de Navidad en el **galpó
    * **ID / Nombre (`id_caja` / `nombre`):** `#14` — `Cosas de Navidad`
    * **Descripción (`descripcion`):** *Caja plástica grande, tapa roja.*
    * **Etiqueta PDF:** Se elige la plantilla deseada (hoja **A4**, **Carta** o rollo **térmico portátil de 57 mm**) y se genera el **PDF listo para imprimir** con el código **QR** (`boxhome://caja/14`), el **ID `#14`** y el nombre **`Cosas de Navidad`**, pegándolo por fuera de la caja cerrada.
-3. **Cargar el contenido (`tbl_producto_x_caja` y, opcionalmente, `tbl_producto`):**
-   * **Cargados directo en la caja (sin catálogo previo, `id_producto = NULL`):**
+3. **Cargar el contenido (`tbl_producto_x_caja` y, opcionalmente, `tbl_catalogo`):**
+   * **Cargados directo en la caja (sin catálogo previo, `id_catalogo = NULL`):**
      * `nombre`: `Árbol de Navidad` · `descripcion`: *Plegable 1.8m, con pie metálico* (cantidad no especificada; guarda `contiene = 1` y `mostrar_cantidad = 0`, por lo que no se muestra cantidad en pantalla).
      * `nombre`: `Decoraciones y esferas` · `descripcion`: *Bolas rojas/doradas y estrella de punta* (`contiene = 24` unidades).
-   * **Vinculado opcionalmente al catálogo (`tbl_producto`):**
+   * **Vinculado opcionalmente al catálogo (`tbl_catalogo`):**
      * `nombre`: `Luces LED cálidas` (`contiene = 3` unidades; en `tbl_producto_x_caja.descripcion` se anota *"Guirnaldas de 10m, todas probadas"*).
 
 ### Parte 2: Búsqueda, Apertura y Actualización Compartida

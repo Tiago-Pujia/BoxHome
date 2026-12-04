@@ -26,7 +26,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 * Inicialización de la aplicación **Flutter** en `app/`.
 * Implementación de base de datos local SQLite (`sqlite3` + `sqlite3_flutter_libs` / `drift`) con:
-  * Esquema de 4 tablas (`tbl_almacen`, `tbl_caja`, `tbl_producto`, `tbl_producto_x_caja`), `snake_case`, fechas **ISO-8601 UTC** y `PRAGMA foreign_keys = ON`.
+  * Esquema de 4 tablas (`tbl_almacen`, `tbl_caja`, `tbl_catalogo`, `tbl_producto_x_caja`), `snake_case`, fechas **ISO-8601 UTC** y `PRAGMA foreign_keys = ON`.
   * Índice virtual `FTS5` (`fts_inventario`) con triggers automáticos.
   * Control de migraciones y protección hacia adelante mediante `PRAGMA user_version`.
 * Integración con **Google Drive REST API v3** (`drive.file` + *Google Picker*).
@@ -37,7 +37,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ## Fase 3 — Funcionalidades Core de Inventario, Fotos y Papelera
 
-* CRUD completo de **Almacenes**, **Cajas** (incluyendo reubicación) y **Contenido** (carga directa sin catálogo o vínculo opcional a `tbl_producto`).
+* CRUD completo de **Almacenes**, **Cajas** (incluyendo reubicación) y **Contenido** (carga directa sin catálogo o vínculo opcional a `tbl_catalogo`).
 * Movimiento atómico rápido de unidades entre cajas (**RF-04**).
 * Compresión automática de fotografías (`máx. 1600 px`, JPEG `80%`), subida a `/fotos/` por `fileId`, descarga bajo demanda y caché local.
 * Pantalla de **Archivados / Papelera**: restauración (`fecha_baja = NULL`) y purga física definitiva eliminando también los `.jpg` asociados en Google Drive.
