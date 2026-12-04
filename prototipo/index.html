@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BoxHome — Prototipo de Interfaz</title>
+  <link rel="icon" type="image/png" href="assets/favicon-64.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <!-- Barra superior de validación del prototipo (fuera del viewport de la app) -->
+  <header class="proto-bar no-print" aria-label="Controles de simulación del prototipo">
+    <div class="proto-bar__group">
+      <span class="proto-badge">PROTOTIPO UI · FASE 1</span>
+      <span id="proto-route-label" class="proto-route">Almacenes</span>
+    </div>
+
+    <div class="proto-bar__controls">
+      <button type="button" id="sim-online-btn" class="sim-chip sim-chip--ok" title="Simular pérdida de conexión a Internet">
+        <span class="dot"></span>
+        <span id="sim-online-text">Red: Conectado</span>
+      </button>
+      <button type="button" id="sim-lock-btn" class="sim-chip" title="Simular otro dispositivo guardando cambios al mismo tiempo">
+        <span class="dot"></span>
+        <span id="sim-lock-text">Sync: Libre</span>
+      </button>
+      <button type="button" id="sim-version-btn" class="sim-chip" title="Simular inventario actualizado desde una versión más nueva de BoxHome">
+        <span id="sim-version-text">Versión: Compatible</span>
+      </button>
+    </div>
+
+    <div class="proto-bar__actions">
+      <div class="viewport-switch" role="group" aria-label="Cambiar vista previa">
+        <button type="button" id="vp-desktop-btn" class="vp-btn is-active">Escritorio</button>
+        <button type="button" id="vp-mobile-btn" class="vp-btn">Móvil</button>
+      </div>
+      <button type="button" id="toggle-synclog-btn" class="proto-btn">Monitor técnico</button>
+      <button type="button" id="reset-demo-btn" class="proto-btn proto-btn--ghost">Reiniciar demo</button>
+    </div>
+  </header>
+
+  <!-- Contenedor principal del prototipo (Escritorio o marco Móvil) -->
+  <div id="stage-wrapper" class="stage-wrapper mode-desktop">
+    <div id="app-frame" class="app-frame">
+      <!-- Bloqueo obligatorio sin conectividad -->
+      <div id="offline-blocker" class="guard-overlay hidden no-print" role="alertdialog" aria-modal="true" aria-labelledby="offline-title">
+        <div class="guard-card guard-card--danger">
+          <div class="guard-icon">
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="1" y1="1" x2="23" y2="23"></line>
+              <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
+              <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
+              <path d="M10.71 5.05A16 16 0 0 1 22.58 9"></path>
+              <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path>
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+              <line x1="12" y1="20" x2="12.01" y2="20"></line>
+            </svg>
+          </div>
+          <h2 id="offline-title">Sin conexión a Internet</h2>
+          <p>
+            Para que toda la familia vea siempre el inventario al día y no se pierdan cambios,
+            <strong>BoxHome necesita conexión activa para consultar o editar</strong>.
+          </p>
+          <div class="guard-actions">
+            <button type="button" id="reconnect-btn" class="btn btn--primary">Reintentar conexión</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Protección hacia adelante: versión más nueva -->
+      <div id="version-blocker" class="guard-overlay hidden no-print" role="alertdialog" aria-modal="true" aria-labelledby="version-title">
+        <div class="guard-card guard-card--warn">
+          <div class="guard-icon">
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+              <line x1="12" y1="9" x2="12" y2="13"></line>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+          </div>
+          <h2 id="version-title">Actualizá BoxHome para continuar</h2>
+          <p>
+            Otro dispositivo de tu casa ya actualizó el inventario a una versión más reciente.
+            Descargá la última versión de BoxHome para abrirlo de forma segura.
+          </p>
+          <div class="guard-actions">
+            <button type="button" id="revert-version-btn" class="btn btn--primary">Simular app actualizada</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sidebar Escritorio -->
+      <aside class="app-sidebar no-print" aria-label="Navegación principal">
+        <div class="sidebar-brand">
+          <img src="assets/logo-horizontal.svg" alt="BoxHome" class="brand-logo">
+        </div>
+
+        <nav class="sidebar-nav" id="sidebar-nav">
+          <!-- Renderizado dinámicamente -->
+        </nav>
+      </aside>
+
+      <!-- Área Principal de la Aplicación -->
+      <div class="app-shell">
+        <!-- Header superior de la App -->
+        <header class="app-header no-print">
+          <div class="app-header__left">
+            <div class="mobile-brand-mark">
+              <img src="assets/isotipo.svg" alt="BoxHome" width="28" height="28">
+            </div>
+            <div id="header-title-wrap">
+              <h1 id="app-view-title" class="app-title">Almacenes</h1>
+              <p id="app-view-subtitle" class="app-subtitle">Espacios del hogar</p>
+            </div>
+          </div>
+
+          <div class="app-header__right">
+            <button type="button" id="header-sync-btn" class="sync-pill" title="Estado de conexión con Google Drive">
+              <span class="sync-dot"></span>
+              <span id="header-sync-label">Sincronizado</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Contenido dinámico de pantallas -->
+        <main id="app-main" class="app-main" tabindex="-1">
+          <!-- Vistas renderizadas por app.js -->
+        </main>
+
+        <!-- Barra de navegación inferior (visible en vista Móvil) -->
+        <nav id="mobile-nav" class="mobile-nav no-print" aria-label="Navegación móvil">
+          <!-- Renderizado dinámicamente -->
+        </nav>
+      </div>
+
+      <!-- Toast de feedback -->
+      <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
+
+      <!-- Drawer de Monitor técnico (solo para pruebas del prototipo) -->
+      <aside id="synclog-drawer" class="synclog-drawer hidden no-print" aria-label="Monitor técnico de sincronización">
+        <div class="synclog-drawer__head">
+          <div>
+            <strong>Monitor Técnico (Prototipo)</strong>
+            <div class="muted small">Registro interno de SQLite y bloqueo Drive</div>
+          </div>
+          <button type="button" id="close-synclog-btn" class="icon-btn" aria-label="Cerrar monitor">✕</button>
+        </div>
+        <div id="synclog-meta" class="synclog-meta"></div>
+        <ul id="synclog-list" class="synclog-list"></ul>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Modales interactivos -->
+  <div id="modal-root" class="modal-root hidden no-print" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="modal-backdrop"></div>
+    <div id="modal-card" class="modal-card"></div>
+  </div>
+
+  <!-- Área dedicada únicamente para impresión PDF real (@media print) -->
+  <section id="print-sheet-root" class="print-only" aria-hidden="true"></section>
+
+  <script defer src="js/qr.js"></script>
+  <script defer src="js/data.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
