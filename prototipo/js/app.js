@@ -1146,8 +1146,26 @@
       })
       .join('');
 
+    var totalFilteredPhotos = filtered.reduce(function (acc, r) { return acc + Number(r.photoCount || 0); }, 0);
+    var purgeAllBtnHtml = filtered.length
+      ? '<button type="button" class="btn btn--danger-outline btn--sm" data-action="confirm-purge-all" data-filter="' +
+        esc(ui.trashFilter) +
+        '" data-count="' +
+        filtered.length +
+        '" data-photos="' +
+        totalFilteredPhotos +
+        '">' +
+        iconTrash() +
+        '<span>Eliminar todo (' +
+        filtered.length +
+        ')</span></button>'
+      : '';
+
     return (
+      '<div class="trash-toolbar">' +
       '<div class="chip-row">' + filters + '</div>' +
+      purgeAllBtnHtml +
+      '</div>' +
       (filtered.length
         ? '<div class="item-list">' + rowsHtml + '</div>'
         : '<div class="card"><p class="muted">La papelera está vacía en esta categoría.</p></div>')
@@ -1647,6 +1665,29 @@
     );
   }
 
+  function openPurgeAllConfirmModal(filterKind, itemCount, photoCount) {
+    var scopeLabels = {
+      all: 'toda la papelera',
+      almacen: 'todos los almacenes en papelera',
+      caja: 'todas las cajas en papelera',
+      producto: 'todos los productos en papelera',
+      catalogo: 'todos los artículos del catálogo en papelera'
+    };
+    var scopeTxt = scopeLabels[filterKind] || 'los elementos visibles';
+    openModal(
+      '<div class="modal-head"><h3>Eliminar todo definitivamente</h3><button type="button" class="icon-btn" data-action="close-modal">✕</button></div>' +
+        '<p style="margin-top:0">¿Confirmás vaciar <strong>' + esc(scopeTxt) + '</strong> (' + Number(itemCount) + (Number(itemCount) === 1 ? ' elemento' : ' elementos') + ')?</p>' +
+        '<div class="archived-banner" style="margin-bottom:0">' +
+        '<div class="small">Esta acción no se puede deshacer: eliminará permanentemente los registros seleccionados' +
+        (Number(photoCount) > 0 ? ' y sus <strong>' + photoCount + ' foto(s) asociadas</strong> en Google Drive.' : '.') +
+        '</div></div>' +
+        '<div class="modal-foot">' +
+        '<button type="button" class="btn btn--outline" data-action="close-modal">Cancelar</button>' +
+        '<button type="button" class="btn btn--danger" data-action="execute-purge-all" data-filter="' + esc(filterKind) + '">Sí, eliminar todo</button>' +
+        '</div>'
+    );
+  }
+
   function openDeepLinkConnectModal(folderId) {
     openModal(
       '<div class="modal-head"><h3>Vincular inventario compartido</h3><button type="button" class="icon-btn" data-action="close-modal">✕</button></div>' +
@@ -1905,6 +1946,22 @@
       var pRes = Data.purgeEntity(actionBtn.getAttribute('data-kind'), actionBtn.getAttribute('data-id'));
       closeModal();
       if (handleWriteResult(pRes, 'Elemento eliminado definitivamente.')) {
+        render();
+      }
+      return;
+    }
+    if (act === 'confirm-purge-all') {
+      openPurgeAllConfirmModal(
+        actionBtn.getAttribute('data-filter'),
+        actionBtn.getAttribute('data-count'),
+        actionBtn.getAttribute('data-photos')
+      );
+      return;
+    }
+    if (act === 'execute-purge-all') {
+      var paRes = Data.purgeAllArchived(actionBtn.getAttribute('data-filter'));
+      closeModal();
+      if (handleWriteResult(paRes, 'Papelera vaciada definitivamente.')) {
         render();
       }
       return;
