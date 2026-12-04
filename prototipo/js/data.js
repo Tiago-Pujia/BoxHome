@@ -5,7 +5,7 @@
 (function (global) {
   'use strict';
 
-  var STORAGE_KEY = 'boxhome_proto_state_v5';
+  var STORAGE_KEY = 'boxhome_proto_state_v6';
   var APP_SUPPORTED_USER_VERSION = 1;
 
   function nowIso() {
@@ -143,7 +143,7 @@
         almacen: 9,
         caja: 32,
         catalogo: 9,
-        producto_x_caja: 43
+        producto_x_caja: 45
       },
       tbl_almacen: [
         {
@@ -1002,6 +1002,32 @@
           id_caja: 31
         },
         {
+          id_producto_x_caja: 43,
+          nombre: 'Pilas AA recargables',
+          descripcion: '4 pilas cargadas para la linterna del camping.',
+          fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 4,
+          fecha_alta: '2026-11-23T11:15:00Z',
+          fecha_modificacion: '2026-11-23T11:15:00Z',
+          fecha_baja: null,
+          id_catalogo: 4,
+          id_caja: 16
+        },
+        {
+          id_producto_x_caja: 44,
+          nombre: 'Cinta aisladora negra',
+          descripcion: 'Rollo chico dentro del estuche del taladro.',
+          fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 1,
+          fecha_alta: '2026-11-24T16:40:00Z',
+          fecha_modificacion: '2026-11-24T16:40:00Z',
+          fecha_baja: null,
+          id_catalogo: 5,
+          id_caja: 15
+        },
+        {
           id_producto_x_caja: 12,
           nombre: 'Estrella luminosa rota',
           descripcion: 'Conector dañado; conservada en papelera con foto para probar purga física.',
@@ -1129,6 +1155,49 @@
   function getCatalogoById(id) {
     if (id === null || id === undefined) return null;
     return state.tbl_catalogo.find(function (c) { return c.id_catalogo === Number(id); }) || null;
+  }
+
+  function getActiveCatalogo() {
+    return state.tbl_catalogo.filter(function (c) { return c.fecha_baja === null; });
+  }
+
+  function getCatalogoUsage(idCatalogo) {
+    var numId = Number(idCatalogo);
+    var activeBoxMap = {};
+    getActiveCajas().forEach(function (c) { activeBoxMap[c.id_caja] = c; });
+
+    var matches = state.tbl_producto_x_caja
+      .filter(function (p) {
+        return p.fecha_baja === null && p.id_catalogo === numId && activeBoxMap[p.id_caja];
+      })
+      .map(function (p) {
+        var box = activeBoxMap[p.id_caja];
+        var alm = getAlmacenById(box.id_almacen);
+        return { item: p, box: box, almacen: alm };
+      });
+
+    var totalUnits = matches.reduce(function (acc, m) {
+      return acc + Number(m.item.cantidad || 1);
+    }, 0);
+
+    return {
+      itemsCount: matches.length,
+      totalUnits: totalUnits,
+      hasCountedItems: matches.some(function (m) { return Boolean(m.item.mostrar_cantidad); }),
+      boxes: matches
+    };
+  }
+
+  function searchCatalogo(queryRaw) {
+    var q = stripDiacritics(queryRaw);
+    var active = getActiveCatalogo();
+    if (!q) return active;
+    return active.filter(function (c) {
+      return (
+        stripDiacritics(c.nombre).indexOf(q) !== -1 ||
+        stripDiacritics(c.descripcion).indexOf(q) !== -1
+      );
+    });
   }
 
   function getActiveAlmacenes() {
@@ -1386,21 +1455,63 @@
     });
   }
 
+  function createCatalogEntryInternal(nombre, descripcion, ts) {
+    var entry = {
+      id_catalogo: state.nextIds.catalogo++,
+      nombre: String(nombre || '').trim(),
+      descripcion: String(descripcion || '').trim(),
+      fecha_alta: ts,
+      fecha_modificacion: ts,
+      fecha_baja: null
+    };
+    state.tbl_catalogo.push(entry);
+    return entry;
+  }
+
+  function createCatalogo(nombre, descripcion) {
+    return runWriteTransaction('INSERT_CATALOGO', 'Nuevo producto en catálogo "' + nombre + '"', function () {
+      return createCatalogEntryInternal(nombre, descripcion, nowIso());
+    });
+  }
+
+  function updateCatalogo(idCatalogo, nombre, descripcion) {
+    return runWriteTransaction('UPDATE_CATALOGO', 'Actualizado catálogo #' + idCatalogo, function () {
+      var cat = getCatalogoById(idCatalogo);
+      if (!cat) return null;
+      cat.nombre = String(nombre || '').trim();
+      cat.descripcion = String(descripcion || '').trim();
+      cat.fecha_modificacion = nowIso();
+      return cat;
+    });
+  }
+
+  function archiveCatalogo(idCatalogo) {
+    return runWriteTransaction('ARCHIVE_CATALOGO', 'Producto de catálogo #' + idCatalogo + ' enviado a papelera', function () {
+      var cat = getCatalogoById(idCatalogo);
+      if (!cat) return null;
+      var ts = nowIso();
+      cat.fecha_baja = ts;
+      cat.fecha_modificacion = ts;
+      return cat;
+    });
+  }
+
+  function restoreCatalogo(idCatalogo) {
+    return runWriteTransaction('RESTORE_CATALOGO', 'Producto de catálogo #' + idCatalogo + ' restaurado desde papelera', function () {
+      var cat = getCatalogoById(idCatalogo);
+      if (!cat) return null;
+      cat.fecha_baja = null;
+      cat.fecha_modificacion = nowIso();
+      return cat;
+    });
+  }
+
   function addItemToCaja(payload) {
     return runWriteTransaction('INSERT_ITEM', 'Agregado "' + payload.nombre + '" en caja #' + payload.id_caja, function () {
       var ts = nowIso();
       var catalogId = payload.id_catalogo ? Number(payload.id_catalogo) : null;
       if (!catalogId && payload.saveToCatalog) {
-        var newCatalogItem = {
-          id_catalogo: state.nextIds.catalogo++,
-          nombre: payload.nombre.trim(),
-          descripcion: (payload.descripcion || '').trim(),
-          fecha_alta: ts,
-          fecha_modificacion: ts,
-          fecha_baja: null
-        };
-        state.tbl_catalogo.push(newCatalogItem);
-        catalogId = newCatalogItem.id_catalogo;
+        catalogId = createCatalogEntryInternal(payload.nombre, payload.descripcion, ts).id_catalogo;
       }
       var fotos = [];
       var photoPayload = payload.photoInput || payload.addPhoto;
@@ -1426,10 +1537,11 @@
     });
   }
 
-  function updateItem(idItem, nombre, descripcion, cantidad, idCatalogo, photoAction, photoInput, mostrarCantidad) {
+  function updateItem(idItem, nombre, descripcion, cantidad, idCatalogo, photoAction, photoInput, mostrarCantidad, saveToCatalog) {
     return runWriteTransaction('UPDATE_ITEM', 'Editado ítem "' + nombre + '"', function () {
       var item = getItemById(idItem);
       if (!item) return null;
+      var ts = nowIso();
       item.nombre = nombre.trim();
       item.descripcion = (descripcion || '').trim();
       if (mostrarCantidad !== undefined) {
@@ -1439,10 +1551,13 @@
       if (idCatalogo !== undefined) {
         item.id_catalogo = idCatalogo ? Number(idCatalogo) : null;
       }
+      if (!item.id_catalogo && saveToCatalog) {
+        item.id_catalogo = createCatalogEntryInternal(item.nombre, item.descripcion, ts).id_catalogo;
+      }
       if (photoAction) {
         item.fotos = applyPhotoMutation(item.fotos, nombre, 'lights', photoAction, photoInput);
       }
-      item.fecha_modificacion = nowIso();
+      item.fecha_modificacion = ts;
       return item;
     });
   }
@@ -1565,7 +1680,14 @@
       var numId = Number(id);
       var deletedPhotos = 0;
 
-      if (kind === 'producto') {
+      if (kind === 'catalogo') {
+        state.tbl_producto_x_caja.forEach(function (p) {
+          if (p.id_catalogo === numId) p.id_catalogo = null;
+        });
+        state.tbl_catalogo = state.tbl_catalogo.filter(function (c) {
+          return c.id_catalogo !== numId;
+        });
+      } else if (kind === 'producto') {
         var item = getItemById(numId);
         if (item) {
           deletedPhotos += deletePhotosFromDrive(item.fotos);
@@ -1610,7 +1732,8 @@
     var almacenes = state.tbl_almacen.filter(function (a) { return a.fecha_baja !== null; });
     var cajas = state.tbl_caja.filter(function (c) { return c.fecha_baja !== null; });
     var productos = state.tbl_producto_x_caja.filter(function (p) { return p.fecha_baja !== null; });
-    return { almacenes: almacenes, cajas: cajas, productos: productos };
+    var catalogo = state.tbl_catalogo.filter(function (c) { return c.fecha_baja !== null; });
+    return { almacenes: almacenes, cajas: cajas, productos: productos, catalogo: catalogo };
   }
 
   function resolveDeepLink(uriRaw) {
@@ -1658,6 +1781,9 @@
     getItemById: getItemById,
     getCatalogoById: getCatalogoById,
     getActiveAlmacenes: getActiveAlmacenes,
+    getActiveCatalogo: getActiveCatalogo,
+    getCatalogoUsage: getCatalogoUsage,
+    searchCatalogo: searchCatalogo,
     getActiveCajas: getActiveCajas,
     getActiveItemsInCaja: getActiveItemsInCaja,
     countActiveUnitsInCaja: countActiveUnitsInCaja,
@@ -1670,6 +1796,10 @@
     updateAlmacen: updateAlmacen,
     archiveAlmacen: archiveAlmacen,
     restoreAlmacen: restoreAlmacen,
+    createCatalogo: createCatalogo,
+    updateCatalogo: updateCatalogo,
+    archiveCatalogo: archiveCatalogo,
+    restoreCatalogo: restoreCatalogo,
     createCaja: createCaja,
     updateCaja: updateCaja,
     archiveCaja: archiveCaja,
