@@ -560,11 +560,27 @@
             ? '<div class="grid-cards">' + cards + '</div>'
             : '<div class="card"><p class="muted">No hay almacenes activos. Creá el primero o restaurá alguno desde Papelera.</p></div>');
 
+    var statsHtml = [
+      { val: almacenes.length, label: 'Almacenes activos', tone: 'slate', icon: iconHome() },
+      { val: cajas.length, label: 'Cajas activas', tone: 'amber', icon: iconBox() },
+      { val: totalItems, label: 'Artículos guardados', tone: 'sky', icon: iconLayers() }
+    ]
+      .map(function (s) {
+        return (
+          '<div class="stat-box stat-box--' + s.tone + '">' +
+          '<div class="stat-box__body">' +
+          '<div class="stat-box__val">' + s.val + '</div>' +
+          '<div class="stat-box__lbl">' + esc(s.label) + '</div>' +
+          '</div>' +
+          '<div class="stat-box__icon" aria-hidden="true">' + s.icon + '</div>' +
+          '</div>'
+        );
+      })
+      .join('');
+
     return (
       '<div class="stats-strip">' +
-      '<div class="stat-box"><div class="stat-box__val">' + almacenes.length + '</div><div class="stat-box__lbl">Almacenes activos</div></div>' +
-      '<div class="stat-box"><div class="stat-box__val">' + cajas.length + '</div><div class="stat-box__lbl">Cajas activas</div></div>' +
-      '<div class="stat-box"><div class="stat-box__val">' + totalItems + '</div><div class="stat-box__lbl">Artículos guardados</div></div>' +
+      statsHtml +
       '</div>' +
       renderHomeModeTabsHtml(almacenes.length, catalog.length) +
       sectionBody
@@ -2238,6 +2254,12 @@
 
   function iconHome() {
     return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>';
+  }
+  function iconBox() {
+    return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>';
+  }
+  function iconLayers() {
+    return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>';
   }
   function iconSearch() {
     return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>';
