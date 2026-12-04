@@ -371,7 +371,7 @@
       bodyHtml += res.productos
         .map(function (row) {
           var qtyPill = row.item.mostrar_cantidad
-            ? '<span class="pill pill--id">' + row.item.contiene + ' unid.</span>'
+            ? '<span class="pill pill--id">' + row.item.cantidad + ' unid.</span>'
             : '';
           return (
             '<div class="search-result-row">' +
@@ -611,7 +611,7 @@
         var qtyStepperHtml = it.mostrar_cantidad
           ? '<div class="qty-stepper" aria-label="Ajustar cantidad de ' + esc(it.nombre) + '">' +
             '<button type="button" data-action="qty-dec" data-id="' + it.id_producto_x_caja + '" title="Restar 1 unidad">−</button>' +
-            '<span class="qty-stepper__val">' + it.contiene + ' unid.</span>' +
+            '<span class="qty-stepper__val">' + it.cantidad + ' unid.</span>' +
             '<button type="button" data-action="qty-inc" data-id="' + it.id_producto_x_caja + '" title="Sumar 1 unidad">+</button>' +
             '</div>'
           : '';
@@ -962,7 +962,7 @@
       allRows.push({
         kind: 'producto',
         id: p.id_producto_x_caja,
-        title: p.mostrar_cantidad ? p.nombre + ' (' + p.contiene + ' unid.)' : p.nombre,
+        title: p.mostrar_cantidad ? p.nombre + ' (' + p.cantidad + ' unid.)' : p.nombre,
         context: box ? 'Dentro de Caja #' + box.id_caja + ' · ' + box.nombre : 'Caja eliminada',
         fecha_baja: p.fecha_baja,
         photoCount: p.fotos.length
@@ -1270,7 +1270,7 @@
       .join('');
 
     var showQty = Boolean(it && it.mostrar_cantidad);
-    var qtyVal = it && it.mostrar_cantidad ? it.contiene : 1;
+    var qtyVal = it && it.mostrar_cantidad ? it.cantidad : 1;
 
     openModal(
       '<div class="modal-head"><h3>' +
@@ -1280,7 +1280,7 @@
         '<div class="field"><label>Usar producto guardado (opcional)</label><select name="id_catalogo" id="item-catalog-select">' + savedOpts + '</select></div>' +
         '<div class="field"><label>Nombre del producto *</label><input type="text" name="nombre" id="item-name-input" required value="' + esc(it ? it.nombre : '') + '" placeholder="Ej: Árbol de Navidad"></div>' +
         '<label class="checkbox-row"><input type="checkbox" name="mostrar_cantidad" id="item-show-qty-toggle"' + (showQty ? ' checked' : '') + '> Especificar cantidad exacta</label>' +
-        '<div class="field' + (showQty ? '' : ' hidden') + '" id="item-qty-field"><label>Cantidad *</label><input type="number" name="contiene" id="item-qty-input" min="0" value="' + qtyVal + '"' + (showQty ? ' required' : '') + '></div>' +
+        '<div class="field' + (showQty ? '' : ' hidden') + '" id="item-qty-field"><label>Cantidad *</label><input type="number" name="cantidad" id="item-qty-input" min="0" value="' + qtyVal + '"' + (showQty ? ' required' : '') + '></div>' +
         '<div class="field"><label>Notas o detalles</label><textarea name="descripcion" rows="2" placeholder="Medidas, estado, color...">' + esc(it ? it.descripcion : '') + '</textarea></div>' +
         renderPhotoPickerHtml('Foto del producto (opcional)', 'lights') +
         (!it
@@ -1308,11 +1308,11 @@
       })
       .join('');
 
-    var askQty = Boolean(it.mostrar_cantidad && it.contiene > 1);
-    var productLabel = it.mostrar_cantidad ? it.nombre + ' (actual: ' + it.contiene + ' unid.)' : it.nombre;
+    var askQty = Boolean(it.mostrar_cantidad && it.cantidad > 1);
+    var productLabel = it.mostrar_cantidad ? it.nombre + ' (actual: ' + it.cantidad + ' unid.)' : it.nombre;
     var qtyControlHtml = askQty
-      ? '<div class="field"><label>Cantidad a mover (1–' + it.contiene + ') *</label><input type="number" name="qty" min="1" max="' + it.contiene + '" value="' + it.contiene + '" required></div>'
-      : '<input type="hidden" name="qty" value="' + (it.contiene || 1) + '">';
+      ? '<div class="field"><label>Cantidad a mover (1–' + it.cantidad + ') *</label><input type="number" name="qty" min="1" max="' + it.cantidad + '" value="' + it.cantidad + '" required></div>'
+      : '<input type="hidden" name="qty" value="' + (it.cantidad || 1) + '">';
 
     openModal(
       '<div class="modal-head"><h3>' + (askQty ? 'Mover unidades a otra caja' : 'Mover producto a otra caja') + '</h3><button type="button" class="icon-btn" data-action="close-modal">✕</button></div>' +
@@ -1668,7 +1668,7 @@
       var idCatalogo = form.id_catalogo.value || null;
       var itemName = form.nombre.value;
       var showQtyChecked = form.mostrar_cantidad ? form.mostrar_cantidad.checked : false;
-      var qty = showQtyChecked ? form.contiene.value : 1;
+      var qty = showQtyChecked ? form.cantidad.value : 1;
       var itemDesc = form.descripcion.value;
       var resIt = idItem
         ? Data.updateItem(idItem, itemName, itemDesc, qty, idCatalogo, photoArgs.action, photoArgs.data, showQtyChecked)
@@ -1676,7 +1676,7 @@
             id_caja: cajaId,
             id_catalogo: idCatalogo,
             nombre: itemName,
-            contiene: qty,
+            cantidad: qty,
             mostrar_cantidad: showQtyChecked,
             descripcion: itemDesc,
             saveToCatalog: form.saveToCatalog ? form.saveToCatalog.checked : false,

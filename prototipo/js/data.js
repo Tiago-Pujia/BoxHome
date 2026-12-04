@@ -5,7 +5,7 @@
 (function (global) {
   'use strict';
 
-  var STORAGE_KEY = 'boxhome_proto_state_v4';
+  var STORAGE_KEY = 'boxhome_proto_state_v5';
   var APP_SUPPORTED_USER_VERSION = 1;
 
   function nowIso() {
@@ -470,11 +470,11 @@
       tbl_producto_x_caja: [
         {
           id_producto_x_caja: 1,
-          contiene: 1,
-          mostrar_cantidad: false,
           nombre: 'Árbol de Navidad',
           descripcion: 'Plegable 1.8m, con pie metálico.',
           fotos: [],
+          mostrar_cantidad: false,
+          cantidad: 1,
           fecha_alta: '2026-11-20T17:05:00Z',
           fecha_modificacion: '2026-11-20T17:05:00Z',
           fecha_baja: null,
@@ -483,11 +483,11 @@
         },
         {
           id_producto_x_caja: 2,
-          contiene: 3,
-          mostrar_cantidad: true,
           nombre: 'Luces LED cálidas',
           descripcion: 'Guirnaldas de 10m, todas probadas.',
           fotos: ['1gHiLucesLed01'],
+          mostrar_cantidad: true,
+          cantidad: 3,
           fecha_alta: '2026-11-20T17:06:00Z',
           fecha_modificacion: '2026-12-01T21:15:00Z',
           fecha_baja: null,
@@ -496,11 +496,11 @@
         },
         {
           id_producto_x_caja: 3,
-          contiene: 24,
-          mostrar_cantidad: true,
           nombre: 'Decoraciones y esferas',
           descripcion: 'Bolas rojas/doradas y estrella de punta.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 24,
           fecha_alta: '2026-11-20T17:08:00Z',
           fecha_modificacion: '2026-11-20T17:08:00Z',
           fecha_baja: null,
@@ -509,11 +509,11 @@
         },
         {
           id_producto_x_caja: 4,
-          contiene: 1,
-          mostrar_cantidad: false,
           nombre: 'Taladro percutor 750W',
           descripcion: 'Incluye llave de mandril y tope de profundidad.',
           fotos: ['1jKlTaladro01'],
+          mostrar_cantidad: false,
+          cantidad: 1,
           fecha_alta: '2026-10-18T15:40:00Z',
           fecha_modificacion: '2026-10-18T15:40:00Z',
           fecha_baja: null,
@@ -522,11 +522,11 @@
         },
         {
           id_producto_x_caja: 5,
-          contiene: 12,
-          mostrar_cantidad: true,
           nombre: 'Juego de mechas HSS',
           descripcion: 'Medidas de 2mm a 10mm en estuche plástico.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 12,
           fecha_alta: '2026-10-18T15:42:00Z',
           fecha_modificacion: '2026-10-18T15:42:00Z',
           fecha_baja: null,
@@ -535,11 +535,11 @@
         },
         {
           id_producto_x_caja: 6,
-          contiene: 2,
-          mostrar_cantidad: true,
           nombre: 'Alargue reforzado 10m',
           descripcion: 'Uno naranja y uno negro revisados.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 2,
           fecha_alta: '2026-10-18T15:45:00Z',
           fecha_modificacion: '2026-11-26T10:05:00Z',
           fecha_baja: null,
@@ -548,11 +548,11 @@
         },
         {
           id_producto_x_caja: 13,
-          contiene: 1,
-          mostrar_cantidad: false,
           nombre: 'Carpa iglú 4 personas',
           descripcion: 'Completa con varillas de fibra y sobretecho.',
           fotos: ['1bCdCarpaCamping'],
+          mostrar_cantidad: false,
+          cantidad: 1,
           fecha_alta: '2026-10-25T16:20:00Z',
           fecha_modificacion: '2026-10-25T16:20:00Z',
           fecha_baja: null,
@@ -561,11 +561,11 @@
         },
         {
           id_producto_x_caja: 14,
-          contiene: 2,
-          mostrar_cantidad: true,
           nombre: 'Colchonetas aislantes',
           descripcion: 'Espuma azul enrollable con elásticos.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 2,
           fecha_alta: '2026-10-25T16:22:00Z',
           fecha_modificacion: '2026-10-25T16:22:00Z',
           fecha_baja: null,
@@ -574,11 +574,11 @@
         },
         {
           id_producto_x_caja: 15,
-          contiene: 1,
-          mostrar_cantidad: false,
           nombre: 'Conservadora térmica 28L',
           descripcion: 'Tapa blanca con dos conservantes de frío adentro.',
           fotos: [],
+          mostrar_cantidad: false,
+          cantidad: 1,
           fecha_alta: '2026-11-22T14:40:00Z',
           fecha_modificacion: '2026-11-22T14:40:00Z',
           fecha_baja: null,
@@ -587,11 +587,11 @@
         },
         {
           id_producto_x_caja: 7,
-          contiene: 4,
-          mostrar_cantidad: true,
           nombre: 'Cable HDMI 2.1 (2m)',
           descripcion: 'Enrollados con precinto de velcro.',
           fotos: ['1mNoCablesHdmi'],
+          mostrar_cantidad: true,
+          cantidad: 4,
           fecha_alta: '2026-10-20T12:20:00Z',
           fecha_modificacion: '2026-11-30T19:45:00Z',
           fecha_baja: null,
@@ -600,11 +600,11 @@
         },
         {
           id_producto_x_caja: 8,
-          contiene: 8,
-          mostrar_cantidad: true,
           nombre: 'Pilas AA recargables',
           descripcion: 'Cargadas 100%, en estuche acrílico azul.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 8,
           fecha_alta: '2026-10-21T09:42:00Z',
           fecha_modificacion: '2026-10-21T09:42:00Z',
           fecha_baja: null,
@@ -613,11 +613,11 @@
         },
         {
           id_producto_x_caja: 9,
-          contiene: 1,
-          mostrar_cantidad: false,
           nombre: 'Cargador USB-C 65W',
           descripcion: 'Repuesto portátil con cable trenzado.',
           fotos: [],
+          mostrar_cantidad: false,
+          cantidad: 1,
           fecha_alta: '2026-11-12T20:10:00Z',
           fecha_modificacion: '2026-11-12T20:10:00Z',
           fecha_baja: null,
@@ -626,11 +626,11 @@
         },
         {
           id_producto_x_caja: 16,
-          contiene: 5,
-          mostrar_cantidad: true,
           nombre: 'Pila botón CR2032',
           descripcion: 'Blíster cerrado para controles del auto y balanza.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 5,
           fecha_alta: '2026-11-18T17:10:00Z',
           fecha_modificacion: '2026-11-18T17:10:00Z',
           fecha_baja: null,
@@ -639,11 +639,11 @@
         },
         {
           id_producto_x_caja: 10,
-          contiene: 2,
-          mostrar_cantidad: true,
           nombre: 'Adaptador universal de viaje',
           descripcion: 'Con fusible de repuesto para Europa / EE.UU.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 2,
           fecha_alta: '2026-11-04T18:25:00Z',
           fecha_modificacion: '2026-11-04T18:25:00Z',
           fecha_baja: null,
@@ -652,11 +652,11 @@
         },
         {
           id_producto_x_caja: 17,
-          contiene: 3,
-          mostrar_cantidad: true,
           nombre: 'Candado con combinación',
           descripcion: 'Combinación actual 0421, para valijas de cabina.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 3,
           fecha_alta: '2026-11-04T18:28:00Z',
           fecha_modificacion: '2026-11-04T18:28:00Z',
           fecha_baja: null,
@@ -665,11 +665,11 @@
         },
         {
           id_producto_x_caja: 18,
-          contiene: 1,
-          mostrar_cantidad: false,
           nombre: 'Balanza digital para equipaje',
           descripcion: 'Hasta 50 kg con cinta de nylon.',
           fotos: [],
+          mostrar_cantidad: false,
+          cantidad: 1,
           fecha_alta: '2026-11-04T18:30:00Z',
           fecha_modificacion: '2026-11-04T18:30:00Z',
           fecha_baja: null,
@@ -678,11 +678,11 @@
         },
         {
           id_producto_x_caja: 19,
-          contiene: 1,
-          mostrar_cantidad: false,
           nombre: 'Catan + expansión Navegantes',
           descripcion: 'Fichas ordenadas en bolsitas zip.',
           fotos: [],
+          mostrar_cantidad: false,
+          cantidad: 1,
           fecha_alta: '2026-11-08T19:15:00Z',
           fecha_modificacion: '2026-11-08T19:15:00Z',
           fecha_baja: null,
@@ -691,11 +691,11 @@
         },
         {
           id_producto_x_caja: 20,
-          contiene: 2,
-          mostrar_cantidad: true,
           nombre: 'Mazos de cartas españoles y póker',
           descripcion: 'Uno plastificado nuevo sin abrir.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 2,
           fecha_alta: '2026-11-24T20:00:00Z',
           fecha_modificacion: '2026-11-24T20:00:00Z',
           fecha_baja: null,
@@ -704,11 +704,11 @@
         },
         {
           id_producto_x_caja: 11,
-          contiene: 3,
-          mostrar_cantidad: true,
           nombre: 'Camperas térmicas',
           descripcion: 'Talles M y L limpias y selladas.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 3,
           fecha_alta: '2026-11-10T16:10:00Z',
           fecha_modificacion: '2026-11-10T16:10:00Z',
           fecha_baja: null,
@@ -717,11 +717,11 @@
         },
         {
           id_producto_x_caja: 21,
-          contiene: 5,
-          mostrar_cantidad: true,
           nombre: 'Bufandas y gorros de lana',
           descripcion: 'Lavados antes de guardar.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 5,
           fecha_alta: '2026-11-10T16:14:00Z',
           fecha_modificacion: '2026-11-10T16:14:00Z',
           fecha_baja: null,
@@ -730,11 +730,11 @@
         },
         {
           id_producto_x_caja: 22,
-          contiene: 2,
-          mostrar_cantidad: true,
           nombre: 'Frazadas polares 2 plazas',
           descripcion: 'Una gris y una bordó en bolsa al vacío.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 2,
           fecha_alta: '2026-11-12T10:45:00Z',
           fecha_modificacion: '2026-11-12T10:45:00Z',
           fecha_baja: null,
@@ -743,11 +743,11 @@
         },
         {
           id_producto_x_caja: 23,
-          contiene: 3,
-          mostrar_cantidad: true,
           nombre: 'Juegos de sábanas invierno',
           descripcion: 'Franela algodón queen size.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 3,
           fecha_alta: '2026-11-12T10:48:00Z',
           fecha_modificacion: '2026-11-12T10:48:00Z',
           fecha_baja: null,
@@ -756,11 +756,11 @@
         },
         {
           id_producto_x_caja: 24,
-          contiene: 4,
-          mostrar_cantidad: true,
           nombre: 'Moldes de silicona para budín y muffins',
           descripcion: 'Aptos para horno y freidora de aire.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 4,
           fecha_alta: '2026-11-06T13:25:00Z',
           fecha_modificacion: '2026-11-06T13:25:00Z',
           fecha_baja: null,
@@ -769,11 +769,11 @@
         },
         {
           id_producto_x_caja: 25,
-          contiene: 1,
-          mostrar_cantidad: false,
           nombre: 'Balanza digital de cocina',
           descripcion: 'Acero inoxidable, usa 2 pilas AAA.',
           fotos: [],
+          mostrar_cantidad: false,
+          cantidad: 1,
           fecha_alta: '2026-11-06T13:28:00Z',
           fecha_modificacion: '2026-11-29T12:15:00Z',
           fecha_baja: null,
@@ -782,11 +782,11 @@
         },
         {
           id_producto_x_caja: 26,
-          contiene: 18,
-          mostrar_cantidad: true,
           nombre: 'Picos y mangas pasteleras',
           descripcion: 'Set de acero con acople plástico.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 18,
           fecha_alta: '2026-11-29T12:15:00Z',
           fecha_modificacion: '2026-11-29T12:15:00Z',
           fecha_baja: null,
@@ -795,11 +795,11 @@
         },
         {
           id_producto_x_caja: 27,
-          contiene: 1,
-          mostrar_cantidad: false,
           nombre: 'Waflera eléctrica antiadherente',
           descripcion: '750W con manual en bolsa.',
           fotos: [],
+          mostrar_cantidad: false,
+          cantidad: 1,
           fecha_alta: '2026-11-07T09:55:00Z',
           fecha_modificacion: '2026-11-07T09:55:00Z',
           fecha_baja: null,
@@ -808,11 +808,11 @@
         },
         {
           id_producto_x_caja: 28,
-          contiene: 1,
-          mostrar_cantidad: false,
           nombre: 'Licuadora portátil USB',
           descripcion: 'Vaso de 400ml, cargada al 80%.',
           fotos: [],
+          mostrar_cantidad: false,
+          cantidad: 1,
           fecha_alta: '2026-11-20T18:30:00Z',
           fecha_modificacion: '2026-11-20T18:30:00Z',
           fecha_baja: null,
@@ -821,11 +821,11 @@
         },
         {
           id_producto_x_caja: 29,
-          contiene: 4,
-          mostrar_cantidad: true,
           nombre: 'Rodillos de lana y espuma',
           descripcion: 'Dos de 22cm y dos mini de 10cm para marcos.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 4,
           fecha_alta: '2026-10-09T14:10:00Z',
           fecha_modificacion: '2026-10-09T14:10:00Z',
           fecha_baja: null,
@@ -834,11 +834,11 @@
         },
         {
           id_producto_x_caja: 30,
-          contiene: 6,
-          mostrar_cantidad: true,
           nombre: 'Pinceles y brochas sintéticas',
           descripcion: 'Medidas de 1" a 3", limpios sin restos.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 6,
           fecha_alta: '2026-10-09T14:15:00Z',
           fecha_modificacion: '2026-10-09T14:15:00Z',
           fecha_baja: null,
@@ -847,11 +847,11 @@
         },
         {
           id_producto_x_caja: 31,
-          contiene: 3,
-          mostrar_cantidad: true,
           nombre: 'Cinta de enmascarar pintor',
           descripcion: 'Rollos de 24mm y 48mm.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 3,
           fecha_alta: '2026-11-21T16:15:00Z',
           fecha_modificacion: '2026-11-21T16:15:00Z',
           fecha_baja: null,
@@ -860,11 +860,11 @@
         },
         {
           id_producto_x_caja: 32,
-          contiene: 120,
-          mostrar_cantidad: true,
           nombre: 'Tarugos Fisher 6mm y 8mm',
           descripcion: 'Con tope para pared hueca y ladrillo.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 120,
           fecha_alta: '2026-10-10T11:35:00Z',
           fecha_modificacion: '2026-10-10T11:35:00Z',
           fecha_baja: null,
@@ -873,11 +873,11 @@
         },
         {
           id_producto_x_caja: 33,
-          contiene: 85,
-          mostrar_cantidad: true,
           nombre: 'Tornillos autoperforantes 1"',
           descripcion: 'Punta aguja fosfatados negros.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 85,
           fecha_alta: '2026-10-10T11:40:00Z',
           fecha_modificacion: '2026-10-10T11:40:00Z',
           fecha_baja: null,
@@ -886,11 +886,11 @@
         },
         {
           id_producto_x_caja: 34,
-          contiene: 3,
-          mostrar_cantidad: true,
           nombre: 'Cinta aisladora negra',
           descripcion: 'Dos nuevas cerradas y una empezada.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 3,
           fecha_alta: '2026-11-18T09:10:00Z',
           fecha_modificacion: '2026-11-18T09:10:00Z',
           fecha_baja: null,
@@ -899,11 +899,11 @@
         },
         {
           id_producto_x_caja: 35,
-          contiene: 50,
-          mostrar_cantidad: true,
           nombre: 'Precintos plásticos 20cm',
           descripcion: 'Paquete de 50 unidades negras.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 50,
           fecha_alta: '2026-12-01T10:20:00Z',
           fecha_modificacion: '2026-12-01T10:20:00Z',
           fecha_baja: null,
@@ -912,11 +912,11 @@
         },
         {
           id_producto_x_caja: 36,
-          contiene: 1,
-          mostrar_cantidad: false,
           nombre: 'Inflador portátil 12V con manómetro',
           descripcion: 'Con picos para bici, pelota y auto.',
           fotos: [],
+          mostrar_cantidad: false,
+          cantidad: 1,
           fecha_alta: '2026-10-15T18:10:00Z',
           fecha_modificacion: '2026-10-15T18:10:00Z',
           fecha_baja: null,
@@ -925,11 +925,11 @@
         },
         {
           id_producto_x_caja: 37,
-          contiene: 2,
-          mostrar_cantidad: true,
           nombre: 'Luces LED recargables para bicicleta',
           descripcion: 'Delantera blanca + trasera roja USB.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 2,
           fecha_alta: '2026-11-28T17:40:00Z',
           fecha_modificacion: '2026-11-28T17:40:00Z',
           fecha_baja: null,
@@ -938,11 +938,11 @@
         },
         {
           id_producto_x_caja: 38,
-          contiene: 14,
-          mostrar_cantidad: true,
           nombre: 'Carpetas de garantías y facturas',
           descripcion: 'Electrodomésticos 2024–2026 en folios.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 14,
           fecha_alta: '2026-11-11T15:20:00Z',
           fecha_modificacion: '2026-11-27T19:00:00Z',
           fecha_baja: null,
@@ -951,11 +951,11 @@
         },
         {
           id_producto_x_caja: 39,
-          contiene: 2,
-          mostrar_cantidad: true,
           nombre: 'Resmas A4 80g + rollos térmicos 57mm',
           descripcion: '1 resma cerrada + 4 rollos térmicos para etiquetas.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 2,
           fecha_alta: '2026-11-12T09:15:00Z',
           fecha_modificacion: '2026-11-26T13:45:00Z',
           fecha_baja: null,
@@ -964,11 +964,11 @@
         },
         {
           id_producto_x_caja: 40,
-          contiene: 6,
-          mostrar_cantidad: true,
           nombre: 'Marcadores permanentes y etiquetas adhesivas',
           descripcion: 'Negros punta media y etiquetas blancas.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 6,
           fecha_alta: '2026-11-26T13:45:00Z',
           fecha_modificacion: '2026-11-26T13:45:00Z',
           fecha_baja: null,
@@ -977,11 +977,11 @@
         },
         {
           id_producto_x_caja: 41,
-          contiene: 4,
-          mostrar_cantidad: true,
           nombre: 'Acoples rápidos para manguera 1/2"',
           descripcion: 'Con válvula autostop y pico regulable.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 4,
           fecha_alta: '2026-11-14T11:50:00Z',
           fecha_modificacion: '2026-11-14T11:50:00Z',
           fecha_baja: null,
@@ -990,11 +990,11 @@
         },
         {
           id_producto_x_caja: 42,
-          contiene: 3,
-          mostrar_cantidad: true,
           nombre: 'Rollos de teflón y sellador roscas',
           descripcion: 'Alta densidad para canillas.',
           fotos: [],
+          mostrar_cantidad: true,
+          cantidad: 3,
           fecha_alta: '2026-11-25T09:50:00Z',
           fecha_modificacion: '2026-11-25T09:50:00Z',
           fecha_baja: null,
@@ -1003,11 +1003,11 @@
         },
         {
           id_producto_x_caja: 12,
-          contiene: 1,
-          mostrar_cantidad: false,
           nombre: 'Estrella luminosa rota',
           descripcion: 'Conector dañado; conservada en papelera con foto para probar purga física.',
           fotos: ['1pQrEstrellaRota'],
+          mostrar_cantidad: false,
+          cantidad: 1,
           fecha_alta: '2026-11-20T17:12:00Z',
           fecha_modificacion: '2026-11-28T11:30:00Z',
           fecha_baja: '2026-11-28T11:30:00Z',
@@ -1030,7 +1030,14 @@
       var raw = global.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         var parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.tbl_almacen) && Array.isArray(parsed.tbl_caja) && Array.isArray(parsed.tbl_catalogo)) {
+        if (
+          parsed &&
+          Array.isArray(parsed.tbl_almacen) &&
+          Array.isArray(parsed.tbl_caja) &&
+          Array.isArray(parsed.tbl_catalogo) &&
+          Array.isArray(parsed.tbl_producto_x_caja) &&
+          (parsed.tbl_producto_x_caja.length === 0 || Object.prototype.hasOwnProperty.call(parsed.tbl_producto_x_caja[0], 'cantidad'))
+        ) {
           return parsed;
         }
       }
@@ -1145,7 +1152,7 @@
 
   function countActiveUnitsInCaja(idCaja) {
     return getActiveItemsInCaja(idCaja).reduce(function (acc, item) {
-      return acc + Number(item.contiene || 0);
+      return acc + Number(item.cantidad || 0);
     }, 0);
   }
 
@@ -1403,11 +1410,11 @@
       var showQty = Boolean(payload.mostrar_cantidad);
       var item = {
         id_producto_x_caja: state.nextIds.producto_x_caja++,
-        contiene: showQty ? Math.max(0, Number(payload.contiene !== undefined ? payload.contiene : 1)) : 1,
-        mostrar_cantidad: showQty,
         nombre: payload.nombre.trim(),
         descripcion: (payload.descripcion || '').trim(),
         fotos: fotos,
+        mostrar_cantidad: showQty,
+        cantidad: showQty ? Math.max(0, Number(payload.cantidad !== undefined ? payload.cantidad : 1)) : 1,
         fecha_alta: ts,
         fecha_modificacion: ts,
         fecha_baja: null,
@@ -1419,7 +1426,7 @@
     });
   }
 
-  function updateItem(idItem, nombre, descripcion, contiene, idCatalogo, photoAction, photoInput, mostrarCantidad) {
+  function updateItem(idItem, nombre, descripcion, cantidad, idCatalogo, photoAction, photoInput, mostrarCantidad) {
     return runWriteTransaction('UPDATE_ITEM', 'Editado ítem "' + nombre + '"', function () {
       var item = getItemById(idItem);
       if (!item) return null;
@@ -1428,7 +1435,7 @@
       if (mostrarCantidad !== undefined) {
         item.mostrar_cantidad = Boolean(mostrarCantidad);
       }
-      item.contiene = item.mostrar_cantidad ? Math.max(0, Number(contiene !== undefined ? contiene : 1)) : 1;
+      item.cantidad = item.mostrar_cantidad ? Math.max(0, Number(cantidad !== undefined ? cantidad : 1)) : 1;
       if (idCatalogo !== undefined) {
         item.id_catalogo = idCatalogo ? Number(idCatalogo) : null;
       }
@@ -1445,7 +1452,7 @@
       var item = getItemById(idItem);
       if (!item) return null;
       item.mostrar_cantidad = true;
-      item.contiene = Math.max(0, Number(item.contiene) + Number(delta));
+      item.cantidad = Math.max(0, Number(item.cantidad) + Number(delta));
       item.fecha_modificacion = nowIso();
       return item;
     });
@@ -1455,7 +1462,7 @@
     var src = getItemById(idItem);
     if (!src) return { ok: false, message: 'Artículo no encontrado.' };
     var amount = src.mostrar_cantidad ? Number(qty) : 1;
-    if (!amount || amount < 1 || amount > src.contiene) {
+    if (!amount || amount < 1 || amount > src.cantidad) {
       return { ok: false, message: 'Cantidad inválida para mover.' };
     }
     if (Number(targetCajaId) === src.id_caja) {
@@ -1475,19 +1482,19 @@
         });
 
         if (existing) {
-          existing.contiene += amount;
-          if (src.mostrar_cantidad || existing.contiene > 1) {
+          existing.cantidad += amount;
+          if (src.mostrar_cantidad || existing.cantidad > 1) {
             existing.mostrar_cantidad = true;
           }
           existing.fecha_modificacion = ts;
         } else {
           state.tbl_producto_x_caja.push({
             id_producto_x_caja: state.nextIds.producto_x_caja++,
-            contiene: amount,
-            mostrar_cantidad: Boolean(src.mostrar_cantidad),
             nombre: src.nombre,
             descripcion: src.descripcion,
             fotos: src.fotos.slice(),
+            mostrar_cantidad: Boolean(src.mostrar_cantidad),
+            cantidad: amount,
             fecha_alta: ts,
             fecha_modificacion: ts,
             fecha_baja: null,
@@ -1496,12 +1503,12 @@
           });
         }
 
-        if (amount === src.contiene) {
-          src.contiene = 0;
+        if (amount === src.cantidad) {
+          src.cantidad = 0;
           src.fecha_baja = ts;
           src.fecha_modificacion = ts;
         } else {
-          src.contiene -= amount;
+          src.cantidad -= amount;
           src.fecha_modificacion = ts;
         }
         return { source: src, moved: amount, targetCajaId: Number(targetCajaId) };
