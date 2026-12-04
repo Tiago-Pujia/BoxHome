@@ -1153,6 +1153,52 @@ button {
   gap: 8px;
 }
 
+.item-row__actions,
+.item-row__extras {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.item-row__extras {
+  order: 1;
+}
+
+.item-row__actions {
+  order: 2;
+}
+
+.mode-mobile .item-row__controls {
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+}
+
+.mode-mobile .item-row__actions {
+  order: 1;
+}
+
+.mode-mobile .item-row__extras {
+  order: 2;
+}
+
+@media (max-width: 640px) {
+  .item-row__controls {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .item-row__actions {
+    order: 1;
+  }
+
+  .item-row__extras {
+    order: 2;
+  }
+}
+
 .qty-stepper {
   display: inline-flex;
   align-items: center;

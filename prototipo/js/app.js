@@ -723,6 +723,11 @@
             '</button>';
         }
 
+        var extrasHtml =
+          itemPhotoBtn || qtyStepperHtml
+            ? '<div class="item-row__extras">' + itemPhotoBtn + qtyStepperHtml + '</div>'
+            : '';
+
         return (
           '<div class="item-row">' +
           '<div class="item-row__info">' +
@@ -734,11 +739,12 @@
           '<div class="small muted" style="margin-top:4px">Actualizado: ' + esc(formatShortDate(it.fecha_modificacion)) + '</div>' +
           '</div>' +
           '<div class="item-row__controls">' +
-          itemPhotoBtn +
-          qtyStepperHtml +
+          '<div class="item-row__actions">' +
           '<button type="button" class="btn btn--outline btn--sm" data-action="move-item" data-id="' + it.id_producto_x_caja + '">Mover</button>' +
           '<button type="button" class="btn btn--outline btn--sm" data-action="edit-item" data-id="' + it.id_producto_x_caja + '">Editar</button>' +
           '<button type="button" class="btn btn--danger-outline btn--sm" data-action="archive-item" data-id="' + it.id_producto_x_caja + '" title="Enviar a papelera">' + iconTrash() + '</button>' +
+          '</div>' +
+          extrasHtml +
           '</div>' +
           '</div>'
         );
