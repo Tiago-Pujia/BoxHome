@@ -505,12 +505,6 @@
       .join('');
 
     return (
-      '<div class="catalog-intro card">' +
-      '<div class="small muted">' +
-      '<strong>¿Para qué sirve el catálogo?</strong> Guardá acá cosas frecuentes que repetís en varias cajas (cables, pilas, cinta). ' +
-      'Al cargar un producto, te los sugiere para autocompletar y podés ver cuántas unidades tenés en total.' +
-      '</div>' +
-      '</div>' +
       '<div class="section-bar">' +
       '<h2 class="section-title">Artículos reutilizables (' + catalog.length + ')</h2>' +
       '<button type="button" class="btn btn--primary btn--sm" data-action="new-catalogo">+ Nuevo en catálogo</button>' +

@@ -833,13 +833,6 @@ button {
   color: var(--amber-700);
 }
 
-.catalog-intro {
-  background: var(--sky-50);
-  border-color: #BAE6FD;
-  padding: 11px 14px;
-  margin-bottom: 14px;
-}
-
 .catalog-box-chips {
   display: flex;
   flex-wrap: wrap;
