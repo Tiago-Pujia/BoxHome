@@ -568,11 +568,9 @@
       .map(function (s) {
         return (
           '<div class="stat-box stat-box--' + s.tone + '">' +
-          '<div class="stat-box__body">' +
+          '<div class="stat-box__icon" aria-hidden="true">' + s.icon + '</div>' +
           '<div class="stat-box__val">' + s.val + '</div>' +
           '<div class="stat-box__lbl">' + esc(s.label) + '</div>' +
-          '</div>' +
-          '<div class="stat-box__icon" aria-hidden="true">' + s.icon + '</div>' +
           '</div>'
         );
       })
