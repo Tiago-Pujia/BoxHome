@@ -1675,57 +1675,90 @@
     return deleted;
   }
 
+  function purgeEntityInternal(kind, id) {
+    var numId = Number(id);
+    var deletedPhotos = 0;
+
+    if (kind === 'catalogo') {
+      state.tbl_producto_x_caja.forEach(function (p) {
+        if (p.id_catalogo === numId) p.id_catalogo = null;
+      });
+      state.tbl_catalogo = state.tbl_catalogo.filter(function (c) {
+        return c.id_catalogo !== numId;
+      });
+    } else if (kind === 'producto') {
+      var item = getItemById(numId);
+      if (item) {
+        deletedPhotos += deletePhotosFromDrive(item.fotos);
+        state.tbl_producto_x_caja = state.tbl_producto_x_caja.filter(function (p) {
+          return p.id_producto_x_caja !== numId;
+        });
+      }
+    } else if (kind === 'caja') {
+      var box = getCajaById(numId);
+      if (box) {
+        deletedPhotos += deletePhotosFromDrive(box.fotos);
+        state.tbl_producto_x_caja
+          .filter(function (p) { return p.id_caja === numId; })
+          .forEach(function (p) { deletedPhotos += deletePhotosFromDrive(p.fotos); });
+        state.tbl_producto_x_caja = state.tbl_producto_x_caja.filter(function (p) { return p.id_caja !== numId; });
+        state.tbl_caja = state.tbl_caja.filter(function (c) { return c.id_caja !== numId; });
+      }
+    } else if (kind === 'almacen') {
+      var alm = getAlmacenById(numId);
+      if (alm) {
+        deletedPhotos += deletePhotosFromDrive(alm.fotos);
+        var childBoxes = state.tbl_caja.filter(function (c) { return c.id_almacen === numId; }).map(function (c) { return c.id_caja; });
+        childBoxes.forEach(function (cid) {
+          var b = getCajaById(cid);
+          if (b) deletedPhotos += deletePhotosFromDrive(b.fotos);
+          state.tbl_producto_x_caja
+            .filter(function (p) { return p.id_caja === cid; })
+            .forEach(function (p) { deletedPhotos += deletePhotosFromDrive(p.fotos); });
+        });
+        state.tbl_producto_x_caja = state.tbl_producto_x_caja.filter(function (p) {
+          return childBoxes.indexOf(p.id_caja) === -1;
+        });
+        state.tbl_caja = state.tbl_caja.filter(function (c) { return c.id_almacen !== numId; });
+        state.tbl_almacen = state.tbl_almacen.filter(function (a) { return a.id_almacen !== numId; });
+      }
+    }
+    return deletedPhotos;
+  }
+
   function purgeEntity(kind, id) {
     return runWriteTransaction('PURGE_DRIVE', 'Purga física de ' + kind + ' #' + id + ' + borrado de .jpg en Drive', function () {
-      var numId = Number(id);
-      var deletedPhotos = 0;
-
-      if (kind === 'catalogo') {
-        state.tbl_producto_x_caja.forEach(function (p) {
-          if (p.id_catalogo === numId) p.id_catalogo = null;
-        });
-        state.tbl_catalogo = state.tbl_catalogo.filter(function (c) {
-          return c.id_catalogo !== numId;
-        });
-      } else if (kind === 'producto') {
-        var item = getItemById(numId);
-        if (item) {
-          deletedPhotos += deletePhotosFromDrive(item.fotos);
-          state.tbl_producto_x_caja = state.tbl_producto_x_caja.filter(function (p) {
-            return p.id_producto_x_caja !== numId;
-          });
-        }
-      } else if (kind === 'caja') {
-        var box = getCajaById(numId);
-        if (box) {
-          deletedPhotos += deletePhotosFromDrive(box.fotos);
-          state.tbl_producto_x_caja
-            .filter(function (p) { return p.id_caja === numId; })
-            .forEach(function (p) { deletedPhotos += deletePhotosFromDrive(p.fotos); });
-          state.tbl_producto_x_caja = state.tbl_producto_x_caja.filter(function (p) { return p.id_caja !== numId; });
-          state.tbl_caja = state.tbl_caja.filter(function (c) { return c.id_caja !== numId; });
-        }
-      } else if (kind === 'almacen') {
-        var alm = getAlmacenById(numId);
-        if (alm) {
-          deletedPhotos += deletePhotosFromDrive(alm.fotos);
-          var childBoxes = state.tbl_caja.filter(function (c) { return c.id_almacen === numId; }).map(function (c) { return c.id_caja; });
-          childBoxes.forEach(function (cid) {
-            var b = getCajaById(cid);
-            if (b) deletedPhotos += deletePhotosFromDrive(b.fotos);
-            state.tbl_producto_x_caja
-              .filter(function (p) { return p.id_caja === cid; })
-              .forEach(function (p) { deletedPhotos += deletePhotosFromDrive(p.fotos); });
-          });
-          state.tbl_producto_x_caja = state.tbl_producto_x_caja.filter(function (p) {
-            return childBoxes.indexOf(p.id_caja) === -1;
-          });
-          state.tbl_caja = state.tbl_caja.filter(function (c) { return c.id_almacen !== numId; });
-          state.tbl_almacen = state.tbl_almacen.filter(function (a) { return a.id_almacen !== numId; });
-        }
-      }
-      return { deletedPhotos: deletedPhotos };
+      return { deletedPhotos: purgeEntityInternal(kind, id) };
     });
+  }
+
+  function purgeAllArchived(filterKind) {
+    var targetKind = filterKind || 'all';
+    var archived = getArchivedEntities();
+    var targets = [];
+    if (targetKind === 'all' || targetKind === 'almacen') {
+      archived.almacenes.forEach(function (a) { targets.push({ kind: 'almacen', id: a.id_almacen }); });
+    }
+    if (targetKind === 'all' || targetKind === 'caja') {
+      archived.cajas.forEach(function (c) { targets.push({ kind: 'caja', id: c.id_caja }); });
+    }
+    if (targetKind === 'all' || targetKind === 'producto') {
+      archived.productos.forEach(function (p) { targets.push({ kind: 'producto', id: p.id_producto_x_caja }); });
+    }
+    if (targetKind === 'all' || targetKind === 'catalogo') {
+      archived.catalogo.forEach(function (c) { targets.push({ kind: 'catalogo', id: c.id_catalogo }); });
+    }
+    return runWriteTransaction(
+      'PURGE_ALL_DRIVE',
+      'Vaciar papelera (' + targetKind + ', ' + targets.length + ' elementos) + borrado de .jpg en Drive',
+      function () {
+        var deletedPhotos = 0;
+        targets.forEach(function (t) {
+          deletedPhotos += purgeEntityInternal(t.kind, t.id);
+        });
+        return { purgedCount: targets.length, deletedPhotos: deletedPhotos };
+      }
+    );
   }
 
   function getArchivedEntities() {
@@ -1811,6 +1844,7 @@
     archiveItem: archiveItem,
     restoreItem: restoreItem,
     purgeEntity: purgeEntity,
+    purgeAllArchived: purgeAllArchived,
     getArchivedEntities: getArchivedEntities,
     resolveDeepLink: resolveDeepLink,
     connectDriveFolder: connectDriveFolder,

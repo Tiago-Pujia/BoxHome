@@ -793,6 +793,13 @@ button {
   width: 100%;
 }
 
+.mode-mobile .home-tab {
+  font-size: 12.5px;
+  padding: 7px 8px;
+  gap: 5px;
+  line-height: 1.2;
+}
+
 .home-tab {
   display: inline-flex;
   align-items: center;
@@ -891,33 +898,166 @@ button {
 /* Stats Strip */
 .stats-strip {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
   margin-bottom: 18px;
 }
 
 .mode-mobile .stats-strip {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
 .stat-box {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 4px;
   background: #FFFFFF;
   border: 1px solid var(--slate-200);
-  border-radius: var(--radius-md);
-  padding: 12px 14px;
+  border-radius: 14px;
+  padding: 14px 16px 14px 19px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.stat-box::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--slate-700);
+}
+
+.stat-box--amber::before {
+  background: var(--amber-600);
+}
+
+.stat-box--sky::before {
+  background: var(--sky-600, #0284C7);
 }
 
 .stat-box__val {
-  font-size: 22px;
+  grid-column: 1;
+  grid-row: 1;
+  font-size: 25px;
   font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
   color: var(--slate-900);
 }
 
 .stat-box__lbl {
-  font-size: 12px;
+  grid-column: 1;
+  grid-row: 2;
+  font-size: 12.5px;
+  font-weight: 500;
   color: var(--slate-500);
-  margin-top: 2px;
+  line-height: 1.25;
+}
+
+.stat-box__icon {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--slate-100);
+  color: var(--slate-800);
+}
+
+.stat-box--amber .stat-box__icon {
+  background: var(--amber-100);
+  color: var(--amber-700);
+}
+
+.stat-box--sky .stat-box__icon {
+  background: var(--sky-50);
+  color: var(--sky-700);
+}
+
+.mode-mobile .stat-box {
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto 1fr;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 6px;
+  padding: 10px 9px 10px 12px;
+}
+
+.mode-mobile .stat-box__icon {
+  grid-column: 1;
+  grid-row: 1;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.mode-mobile .stat-box__icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mode-mobile .stat-box__val {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 20px;
+}
+
+.mode-mobile .stat-box__lbl {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  align-self: start;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+@media (max-width: 640px) {
+  .stat-box {
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto 1fr;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 6px;
+    padding: 10px 9px 10px 12px;
+  }
+
+  .stat-box__icon {
+    grid-column: 1;
+    grid-row: 1;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }
+
+  .stat-box__icon svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .stat-box__val {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 20px;
+  }
+
+  .stat-box__lbl {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    align-self: start;
+    font-size: 11px;
+    line-height: 1.25;
+  }
 }
 
 /* Entity Cards */
@@ -1153,6 +1293,52 @@ button {
   gap: 8px;
 }
 
+.item-row__actions,
+.item-row__extras {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.item-row__extras {
+  order: 1;
+}
+
+.item-row__actions {
+  order: 2;
+}
+
+.mode-mobile .item-row__controls {
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+}
+
+.mode-mobile .item-row__actions {
+  order: 1;
+}
+
+.mode-mobile .item-row__extras {
+  order: 2;
+}
+
+@media (max-width: 640px) {
+  .item-row__controls {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .item-row__actions {
+    order: 1;
+  }
+
+  .item-row__extras {
+    order: 2;
+  }
+}
+
 .qty-stepper {
   display: inline-flex;
   align-items: center;
@@ -1189,6 +1375,19 @@ button {
 }
 
 /* Buscador & Chips */
+.trash-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.trash-toolbar .chip-row {
+  margin-bottom: 0;
+}
+
 .chip-row {
   display: flex;
   flex-wrap: wrap;
