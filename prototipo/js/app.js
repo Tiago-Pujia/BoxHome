@@ -35,7 +35,8 @@
       boxCopies: { 14: 1, 15: 1, 7: 1 },
       filterAlmacen: '',
       filterQuery: ''
-    }
+    },
+    oauthTutorialStep: 0
   };
 
   function esc(val) {
@@ -1346,7 +1347,13 @@
       '<div class="settings-kv-row"><span class="settings-kv-row__label">Última actualización</span><span class="settings-kv-row__val">' + esc(formatShortDate(st.drive.lastSyncAt)) + '</span></div>' +
       '</div>' +
       '</div>' +
+      '<div class="settings-actions">' +
       '<button type="button" class="btn btn--outline" style="width:100%" data-action="open-picker-sim">Cambiar carpeta de Google Drive</button>' +
+      '<button type="button" class="btn btn--outline" style="width:100%" data-action="open-oauth-tutorial">' +
+      iconBook() +
+      '<span>Tutorial: Configurar OAuth Google Drive</span>' +
+      '</button>' +
+      '</div>' +
       '</section>' +
       '</div>'
     );
@@ -1486,14 +1493,18 @@
     return { action: 'replace', data: ui.modalPhoto.data };
   }
 
-  function openModal(html) {
-    document.getElementById('modal-card').innerHTML = html;
+  function openModal(html, cardClass) {
+    var card = document.getElementById('modal-card');
+    card.className = 'modal-card' + (cardClass ? ' ' + cardClass : '');
+    card.innerHTML = html;
     document.getElementById('modal-root').classList.remove('hidden');
   }
 
   function closeModal() {
     document.getElementById('modal-root').classList.add('hidden');
-    document.getElementById('modal-card').innerHTML = '';
+    var card = document.getElementById('modal-card');
+    card.className = 'modal-card';
+    card.innerHTML = '';
     ui.modalPhoto = { mode: 'none', fileId: null, data: null };
     ui.itemCatalogBrowse = false;
     ui.moveModal = { itemId: null, filterAlmacen: '', filterQuery: '', selectedCajaId: null };
@@ -1946,6 +1957,164 @@
     );
   }
 
+  var OAUTH_GUIDE_GITHUB_URL = 'https://github.com/Tiago-Pujia/BoxHome/blob/develop/docs/google_drive_oauth.md';
+
+  var OAUTH_TUTORIAL_STEPS = [
+    {
+      tab: '1. Proyecto y APIs',
+      title: 'Crear proyecto y habilitar Drive + Picker',
+      route: 'Menú (☰) → Productos → APIs y servicios → Biblioteca',
+      urlPath: '/apis/library',
+      consoleUrl: 'https://console.cloud.google.com/apis/library',
+      consoleLabel: 'Abrir Biblioteca de APIs ↗',
+      bullets: [
+        'Ingresá a <strong>Google Cloud Console</strong> y creá o elegí un proyecto (ej. <code>BoxHome</code>).',
+        'Buscá <strong>Google Drive API</strong> y presioná <strong>Habilitar</strong>.',
+        'Buscá <strong>Google Picker API</strong> y presioná <strong>Habilitar</strong> (permite autorizar carpetas compartidas entre cuentas Google distintas).'
+      ],
+      tip: 'Si una API ya estaba activa, vas a ver el estado "API habilitada" en lugar del botón Habilitar.'
+    },
+    {
+      tab: '2. Marca',
+      title: 'Configurar Información de la marca',
+      route: 'APIs y servicios → Pantalla de consentimiento de OAuth → Información de la marca',
+      urlPath: '/auth/branding',
+      consoleUrl: 'https://console.cloud.google.com/auth/branding',
+      consoleLabel: 'Abrir Información de la marca ↗',
+      bullets: [
+        'Completá <strong>Nombre de la aplicación</strong> (<code>BoxHome</code>), <strong>Correo electrónico de asistencia al usuario</strong> y subí el <strong>Logotipo de la app</strong>.',
+        'En <strong>Dominio de la app</strong>, cargá la página principal, <strong>Política de Privacidad</strong>, <strong>Condiciones del Servicio</strong> y los <strong>Dominios autorizados</strong>.',
+        'Agregá tu correo en <strong>Información de contacto del desarrollador</strong> y tocá <strong>Guardar</strong>.'
+      ],
+      tip: 'La entrada clásica "Pantalla de consentimiento de OAuth" redirige directo a Google Auth Platform.'
+    },
+    {
+      tab: '3. Permisos',
+      title: 'Elegir el permiso no sensible drive.file',
+      route: 'Google Auth Platform → Acceso a los datos → Agregar o quitar permisos',
+      urlPath: '/auth/scopes',
+      consoleUrl: 'https://console.cloud.google.com/auth/scopes',
+      consoleLabel: 'Abrir Acceso a los datos ↗',
+      bullets: [
+        'Tocá <strong>Agregar o quitar permisos</strong> y filtrá la tabla por <strong>Google Drive API</strong>.',
+        'Marcá únicamente <code>.../auth/drive.file</code> (aparece sin ícono de candado, bajo <strong>Tus permisos no sensibles</strong>).',
+        'Si querés mostrar el correo conectado, sumá <code>openid</code> / <code>email</code> y guardá con <strong>Actualizar</strong> → <strong>Save</strong>.'
+      ],
+      tip: 'Nunca marques .../auth/drive (con candado): es un alcance restringido que exige auditoría paga de seguridad.'
+    },
+    {
+      tab: '4. Público',
+      title: 'Elegir modo Prueba o En producción',
+      route: 'Google Auth Platform → Público y Centro de verificación',
+      urlPath: '/auth/audience',
+      consoleUrl: 'https://console.cloud.google.com/auth/audience',
+      consoleLabel: 'Abrir Público ↗',
+      bullets: [
+        'Dejá <strong>Tipo de usuario</strong> configurado en <strong>Usuarios externos</strong>.',
+        'En modo <strong>Prueba</strong> (uso personal/familiar), agregá los correos en <em>Usuarios de prueba</em> (límite 100; los tokens caducan cada <strong>7 días</strong>).',
+        'Para uso general en GitHub Releases, pasá a <strong>En producción</strong> y completá el <strong>Centro de verificación</strong> (<em>Branding</em> + <em>Data access</em>).'
+      ],
+      tip: 'Como drive.file es no sensible, pasar a producción es gratuito y no requiere auditoría CASA.'
+    },
+    {
+      tab: '5. Clientes',
+      title: 'Crear IDs de cliente OAuth por plataforma',
+      route: 'Google Auth Platform → Clientes → + Crear cliente',
+      urlPath: '/auth/clients/create',
+      consoleUrl: 'https://console.cloud.google.com/auth/clients/create',
+      consoleLabel: 'Abrir Crear cliente ↗',
+      bullets: [
+        '<strong>Android:</strong> elegí tipo <strong>Android</strong>, cargá tu <em>Nombre del paquete</em> (<code>applicationId</code>) y la huella <strong>SHA-1</strong> (<code>keytool -list -v</code>).',
+        '<strong>Windows / Linux:</strong> elegí <strong>App de escritorio</strong> (flujo OAuth 2.0 + PKCE con loopback <code>127.0.0.1</code>).',
+        '<strong>Google Picker web:</strong> creá un cliente <strong>Aplicación web</strong> y una <strong>Clave de API</strong> en <em>Credenciales</em> restringida a <em>Google Picker API</em>.'
+      ],
+      tip: 'No subas client_secret, API keys ni archivos .jks/.keystore al repositorio Git.'
+    }
+  ];
+
+  function renderOauthTutorialModalHtml() {
+    var total = OAUTH_TUTORIAL_STEPS.length;
+    var stepIdx = Math.max(0, Math.min(total - 1, Number(ui.oauthTutorialStep) || 0));
+    ui.oauthTutorialStep = stepIdx;
+    var step = OAUTH_TUTORIAL_STEPS[stepIdx];
+
+    var tabsHtml = OAUTH_TUTORIAL_STEPS
+      .map(function (s, idx) {
+        var active = idx === stepIdx;
+        return (
+          '<button type="button" role="tab" aria-selected="' +
+          (active ? 'true' : 'false') +
+          '" class="oauth-tab' +
+          (active ? ' is-active' : '') +
+          '" data-action="oauth-tutorial-tab" data-step="' +
+          idx +
+          '">' +
+          esc(s.tab) +
+          '</button>'
+        );
+      })
+      .join('');
+
+    var bulletsHtml = step.bullets
+      .map(function (item) {
+        return '<li>' + item + '</li>';
+      })
+      .join('');
+
+    var navNextBtn =
+      stepIdx < total - 1
+        ? '<button type="button" class="btn btn--primary btn--sm" data-action="oauth-tutorial-next">Siguiente →</button>'
+        : '<button type="button" class="btn btn--dark btn--sm" data-action="close-modal">Finalizar</button>';
+
+    return (
+      '<div class="modal-head">' +
+      '<div>' +
+      '<h3>Configurar OAuth en Google Drive</h3>' +
+      '<div class="small muted" style="margin-top:2px">Tutorial rápido en ' + total + ' pasos para conectar tu nube</div>' +
+      '</div>' +
+      '<button type="button" class="icon-btn" data-action="close-modal" aria-label="Cerrar">✕</button>' +
+      '</div>' +
+      '<div class="oauth-tabs" role="tablist" aria-label="Pasos de configuración OAuth">' +
+      tabsHtml +
+      '</div>' +
+      '<div class="oauth-step-panel" role="tabpanel">' +
+      '<div class="oauth-step-panel__head">' +
+      '<span class="pill pill--id">Paso ' + (stepIdx + 1) + ' de ' + total + '</span>' +
+      '<a class="btn btn--outline btn--sm" href="' + esc(step.consoleUrl) + '" target="_blank" rel="noopener noreferrer">' +
+      esc(step.consoleLabel) +
+      '</a>' +
+      '</div>' +
+      '<h4 class="oauth-step-panel__title">' + esc(step.title) + '</h4>' +
+      '<div class="oauth-route-box">' +
+      '<span class="small muted">Ruta:</span> <strong>' + esc(step.route) + '</strong> ' +
+      '<code class="mono">' + esc(step.urlPath) + '</code>' +
+      '</div>' +
+      '<ol class="oauth-step-list">' +
+      bulletsHtml +
+      '</ol>' +
+      '<div class="oauth-step-tip small">' + esc(step.tip) + '</div>' +
+      '</div>' +
+      '<div class="oauth-modal__foot">' +
+      '<a class="btn btn--outline btn--sm" href="' + esc(OAUTH_GUIDE_GITHUB_URL) + '" target="_blank" rel="noopener noreferrer">Ver guía detallada en GitHub ↗</a>' +
+      '<div class="oauth-modal__nav">' +
+      '<button type="button" class="btn btn--outline btn--sm" data-action="oauth-tutorial-prev"' +
+      (stepIdx === 0 ? ' disabled' : '') +
+      '>← Anterior</button>' +
+      navNextBtn +
+      '</div>' +
+      '</div>'
+    );
+  }
+
+  function openOauthTutorialModal(stepIdx) {
+    if (typeof stepIdx === 'number') {
+      ui.oauthTutorialStep = stepIdx;
+    }
+    var card = document.getElementById('modal-card');
+    openModal(renderOauthTutorialModalHtml(), 'modal-card--wide');
+    if (card) card.scrollTop = 0;
+  }
+
   function openDeepLinkConnectModal(folderId) {
     openModal(
       '<div class="modal-head"><h3>Vincular inventario compartido</h3><button type="button" class="icon-btn" data-action="close-modal">✕</button></div>' +
@@ -2264,6 +2433,22 @@
       Data.connectDriveFolder('1PickerNuevaCarpeta2026', 'Inventario Casa (Google Drive)');
       showToast('Carpeta de Google Drive actualizada.', 'ok');
       render();
+      return;
+    }
+    if (act === 'open-oauth-tutorial') {
+      openOauthTutorialModal(0);
+      return;
+    }
+    if (act === 'oauth-tutorial-tab') {
+      openOauthTutorialModal(Number(actionBtn.getAttribute('data-step')));
+      return;
+    }
+    if (act === 'oauth-tutorial-prev') {
+      openOauthTutorialModal((Number(ui.oauthTutorialStep) || 0) - 1);
+      return;
+    }
+    if (act === 'oauth-tutorial-next') {
+      openOauthTutorialModal((Number(ui.oauthTutorialStep) || 0) + 1);
     }
   });
 
@@ -2562,6 +2747,9 @@
   }
   function iconExpand() {
     return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>';
+  }
+  function iconBook() {
+    return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>';
   }
   function iconSettings() {
     return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>';
