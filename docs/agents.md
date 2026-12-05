@@ -31,7 +31,7 @@ control-almacen/
 
 1. **No comitear en `main`:** `main` representa producción. Todo desarrollo se realiza en `develop` o en ramas derivadas (`feat/*`, `fix/*`, `docs/*`). Ver [git_workflow.md](git_workflow.md).
 2. **No modificar ni versionar `especificacion_base/`:** Si existe localmente en el entorno de trabajo, es únicamente referencia de origen y debe permanecer intacta e ignorada por `.gitignore`.
-3. **Mantener sincronizada la documentación:** Cualquier cambio en esquema SQLite, flujo de bloqueo, deep links o estado de avance debe reflejarse en [base_de_datos.md](base_de_datos.md), [arquitectura.md](arquitectura.md) y [status.md](status.md).
+3. **Mantener sincronizada la documentación:** Cualquier cambio en esquema SQLite, flujo de bloqueo, configuración de Google Drive OAuth, deep links o estado de avance debe reflejarse en [base_de_datos.md](base_de_datos.md), [arquitectura.md](arquitectura.md), [google_drive_oauth.md](google_drive_oauth.md) y [status.md](status.md).
 4. **Cero secretos en el código:** Nunca incluir API keys, tokens OAuth ni archivos `.db` personales en commits.
 
 ---

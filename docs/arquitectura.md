@@ -19,7 +19,7 @@
   * `inventario.db.lock` (archivo de bloqueo único y persistente)
   * `/fotos/` (subcarpeta con imágenes JPEG)
   Todos los dispositivos vinculados trabajan contra esa misma carpeta.
-* **Autenticación OAuth apta para público general:** Para evitar solicitar permisos invasivos sobre todo el Drive del usuario (y no depender de auditorías de seguridad pagas frente a Google), la app se apoya en el permiso no restringido `drive.file`:
+* **Autenticación OAuth apta para público general:** Para evitar solicitar permisos invasivos sobre todo el Drive del usuario (y no depender de auditorías de seguridad pagas frente a Google), la app se apoya en el permiso no restringido `drive.file` (el procedimiento completo paso a paso en Google Cloud Console está documentado en [google_drive_oauth.md](google_drive_oauth.md)):
   * Si los dispositivos del hogar utilizan la misma cuenta de Google, acceden automáticamente a todos los archivos creados por BoxHome.
   * Si se vinculan cuentas de Google distintas sobre la carpeta compartida, el usuario autoriza el acceso inicial a los recursos compartidos mediante el selector oficial (*Google Picker*) y las fotos se referencian de forma directa por su `fileId`.
 * **Vinculación rápida por QR o enlace:** Para sumar a otra persona o dispositivo al inventario, se genera desde la app un **código QR** o **enlace compartible** (`boxhome://conectar?folder=<ID_CARPETA_DRIVE>`).

@@ -7,6 +7,7 @@ Bienvenido a la documentación del proyecto **BoxHome** (`control-almacen`), una
 | Documento | Contenido |
 | :--- | :--- |
 | [arquitectura.md](arquitectura.md) | Arquitectura general, modelo sin cuentas (`drive.file` + Google Picker), protocolo de bloqueo (`If-Match` / `ETag`), gestión de fotos, stack tecnológico, navegación tipo navegador web, IA (BYOK), distribución y deep links. |
+| [google_drive_oauth.md](google_drive_oauth.md) | Guía paso a paso con rutas y capturas reales de Google Cloud Console / Google Auth Platform para configurar `Google Drive API`, `Google Picker API`, alcances (`drive.file`), publicación y clientes OAuth (Android, Desktop, Web). |
 | [base_de_datos.md](base_de_datos.md) | Modelo Entidad-Relación, diccionario completo de datos (`tbl_almacen`, `tbl_caja`, `tbl_catalogo`, `tbl_producto_x_caja`), borrado lógico/papelera, integridad, versionado (`PRAGMA user_version`) e índice `FTS5`. |
 | [requerimientos.md](requerimientos.md) | Propósito, objetivos, requerimientos funcionales (`RF-01`–`RF-10`) y no funcionales (`RNF-01`–`RNF-06`), flujo QR/PDF, compartición de carpeta y ejemplo completo de uso. |
 | [status.md](status.md) | Estado actual del repositorio, avance por módulo y plataformas objetivo. |
@@ -21,6 +22,10 @@ Bienvenido a la documentación del proyecto **BoxHome** (`control-almacen`), una
 * [imgs/protocolo_bloqueo.png](imgs/protocolo_bloqueo.png) — Secuencia del protocolo de bloqueo optimista sobre `inventario.db.lock`.
 * [imgs/ejemplo_1_registro.png](imgs/ejemplo_1_registro.png) — Ejemplo de alta de almacén, caja y etiqueta PDF.
 * [imgs/ejemplo_2_uso.png](imgs/ejemplo_2_uso.png) — Ejemplo de búsqueda `FTS5`, apertura por QR/manual y actualización segura.
+* [imgs/gcp_1_biblioteca_drive.png](imgs/gcp_1_biblioteca_drive.png) — Biblioteca de APIs de Google Cloud Console (`Google Drive API`).
+* [imgs/gcp_2_oauth_alcances.png](imgs/gcp_2_oauth_alcances.png) — Google Auth Platform (`Acceso a los datos`: comparación entre `drive.file` no sensible y `drive` restringido).
+* [imgs/gcp_3_oauth_publico.png](imgs/gcp_3_oauth_publico.png) — Google Auth Platform (`Público`: usuarios externos, estado y límite de usuarios).
+* [imgs/gcp_4_oauth_cliente_android.png](imgs/gcp_4_oauth_cliente_android.png) — Creación de cliente OAuth 2.0 para Android (paquete y SHA-1).
 
 ## Identidad y Estructura Proyectada del Repositorio
 
