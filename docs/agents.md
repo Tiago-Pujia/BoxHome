@@ -55,6 +55,9 @@ control-almacen/
   * Al purgar definitivamente desde **Archivados / Papelera**, eliminar también los `.jpg` correspondientes en Google Drive.
 * **OAuth restringido a `drive.file` + Google Picker:** No solicitar alcances amplios sobre todo el Drive del usuario.
 * **IA estrictamente BYOK (última fase):** La clave de Gemini API se solicita al usuario, se almacena en `flutter_secure_storage` y jamás se guarda en `inventario.db`, en Drive ni en el código fuente.
+* **Fidelidad visual estricta respecto al prototipo (`prototipo/`):**
+  * La aplicación final en Flutter (`app/`) **debe seguir muy fielmente el diseño y los estilos definidos en `prototipo/`** (`prototipo/index.html`, `prototipo/css/styles.css`, `prototipo/js/app.js`) junto con los tokens de [branding/tokens.json](../branding/tokens.json).
+  * Respetar con precisión cada margen, relleno (*padding*), separación entre tarjetas, borde, radio, sombra, jerarquía tipográfica, color, ubicación y estilo de botones (incluyendo su disposición en vista escritorio y móvil), miniaturas, estados vacíos y modales validados en el prototipo. No rediseñar ni improvisar estilos alternativos al trasladar la UI a Flutter.
 * **Deep Links oficiales:**
   * `boxhome://caja/<id_caja>`
   * `boxhome://conectar?folder=<id_carpeta_drive>`

@@ -24,7 +24,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ## Fase 2 — Núcleo Flutter, SQLite y Sincronización Google Drive *(Siguiente)*
 
-* Inicialización de la aplicación **Flutter** en `app/`.
+* Inicialización de la aplicación **Flutter** en `app/`, trasladando con fidelidad estricta los estilos, márgenes, botones, tokens (`branding/tokens.json`) y layouts escritorio/móvil validados en `prototipo/`.
 * Implementación de base de datos local SQLite (`sqlite3` + `sqlite3_flutter_libs` / `drift`) con:
   * Esquema de 4 tablas (`tbl_almacen`, `tbl_caja`, `tbl_catalogo`, `tbl_producto_x_caja`), `snake_case`, fechas **ISO-8601 UTC** y `PRAGMA foreign_keys = ON`.
   * Índice virtual `FTS5` (`fts_inventario`) con triggers automáticos.

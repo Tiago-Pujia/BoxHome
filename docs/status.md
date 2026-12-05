@@ -40,6 +40,6 @@ El proyecto **BoxHome** completó la **Fase 0** (documentación técnica, licenc
 
 ## Próximos Pasos Inmediatos
 
-1. Inicializar el proyecto Flutter en `app/` consumiendo los tokens definidos en [branding/tokens.json](../branding/tokens.json) y respetando las invariantes de [arquitectura.md](arquitectura.md), [base_de_datos.md](base_de_datos.md) y [agents.md](agents.md).
+1. Inicializar el proyecto Flutter en `app/` replicando fielmente cada estilo, margen, botón, componente y layout del prototipo en `prototipo/`, consumiendo los tokens definidos en [branding/tokens.json](../branding/tokens.json) y respetando las invariantes de [arquitectura.md](arquitectura.md), [base_de_datos.md](base_de_datos.md) y [agents.md](agents.md).
 2. Implementar el esquema SQLite de 4 tablas con `FTS5`, `PRAGMA foreign_keys = ON` y `PRAGMA user_version`.
 3. Integrar autenticación `drive.file` + *Google Picker* y protocolo optimista sobre `inventario.db.lock` (`If-Match` / `ETag`).
