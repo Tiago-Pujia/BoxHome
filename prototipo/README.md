@@ -2,7 +2,7 @@
 
 Este directorio implementa el **prototipo navegable e interactivo** de la **Fase 1** del [roadmap](../docs/roadmap.md), diseñado para validar la identidad visual (`branding/`), la jerarquía de pantallas y los flujos funcionales críticos antes de comenzar el desarrollo en Flutter (`app/`).
 
-> **Autocontenido:** No requiere compilación ni dependencias externas y cuenta con sus propios recursos gráficos en `prototipo/assets/`.
+> **Autocontenido y referencia visual oficial:** No requiere compilación ni dependencias externas y cuenta con sus propios recursos gráficos en `prototipo/assets/`. La aplicación final en Flutter (`app/`) deberá seguir muy fielmente cada estilo, margen, espaciado, botón y disposición definidos en este prototipo.
 
 ---
 

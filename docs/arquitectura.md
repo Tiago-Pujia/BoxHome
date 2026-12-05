@@ -19,7 +19,7 @@
   * `inventario.db.lock` (archivo de bloqueo único y persistente)
   * `/fotos/` (subcarpeta con imágenes JPEG)
   Todos los dispositivos vinculados trabajan contra esa misma carpeta.
-* **Autenticación OAuth apta para público general:** Para evitar solicitar permisos invasivos sobre todo el Drive del usuario (y no depender de auditorías de seguridad pagas frente a Google), la app se apoya en el permiso no restringido `drive.file`:
+* **Autenticación OAuth apta para público general:** Para evitar solicitar permisos invasivos sobre todo el Drive del usuario (y no depender de auditorías de seguridad pagas frente a Google), la app se apoya en el permiso no restringido `drive.file` (el procedimiento completo paso a paso en Google Cloud Console está documentado en [google_drive_oauth.md](google_drive_oauth.md)):
   * Si los dispositivos del hogar utilizan la misma cuenta de Google, acceden automáticamente a todos los archivos creados por BoxHome.
   * Si se vinculan cuentas de Google distintas sobre la carpeta compartida, el usuario autoriza el acceso inicial a los recursos compartidos mediante el selector oficial (*Google Picker*) y las fotos se referencian de forma directa por su `fileId`.
 * **Vinculación rápida por QR o enlace:** Para sumar a otra persona o dispositivo al inventario, se genera desde la app un **código QR** o **enlace compartible** (`boxhome://conectar?folder=<ID_CARPETA_DRIVE>`).
@@ -75,7 +75,7 @@ Dado que el inventario reside en una carpeta compartida de Google Drive y múlti
 
 | Capa / Responsabilidad | Tecnología / Estrategia | Detalle |
 | :--- | :--- | :--- |
-| **Framework UI & App** | **Flutter (Dart)** | Base de código única para móvil y escritorio. |
+| **Framework UI & App** | **Flutter (Dart)** | Base de código única para móvil y escritorio, implementando fielmente los estilos, márgenes, botones, componentes y flujos definidos en `prototipo/` y [branding/tokens.json](../branding/tokens.json). |
 | **Base de Datos** | **SQLite** (`sqlite3` + `sqlite3_flutter_libs` / `drift`) | Empaqueta la misma versión compilada de SQLite con `FTS5`, `JSON1` y `PRAGMA user_version` en todo sistema. |
 | **Sincronización Nube** | **Google Drive REST API v3** (`drive.file` + Google Picker) | Carpeta compartida con `.db`, `.lock` persistente (`If-Match` / `etag`) y fotos JPEG (`1600 px`, `80%`). |
 | **QR, PDF & Deep Links** | Generación QR + PDF A4/Carta (grilla e individual) + Escáner + `app_links` | Etiquetas listas para imprimir y apertura directa por URI. |
@@ -84,6 +84,19 @@ Dado que el inventario reside en una carpeta compartida de Google Drive y múlti
 | **Windows** | Instalador / Portable `.exe` | Gestión de inventario e impresión de etiquetas PDF desde escritorio. |
 | **Linux** | **AppImage**, `.deb` (Debian/Ubuntu), paquetes **Arch** y **Fedora** (`.rpm` / PKGBUILD) | Empaquetado nativo y portable para las principales distribuciones. |
 | **iOS (iPhone) y macOS** | **Documentado — Implementación a futuro** | Sujeto a restricciones de Apple para instalación sin tienda oficial paga. |
+
+### Fidelidad Visual y de Interacción respecto al Prototipo
+
+La interfaz de producción en Flutter (`app/`) deberá **replicar con la mayor fidelidad posible** la especificación visual validada en `prototipo/` (`index.html`, `css/styles.css`, `js/app.js`) y en `branding/tokens.json`:
+* Conservar exactamente la paleta, tipografías (`Fira Sans` / `DejaVu Sans Mono`), radios, elevaciones, márgenes, paddings, grillas y disposición de botones tanto en escritorio como en móvil.
+* Mantener la ubicación fija de controles en filas/tarjetas, los marcos de miniatura (incluido el estado vacío *"No hay ninguna foto"*), los modales y el comportamiento responsivo definido en el prototipo.
+
+### Navegación y Experiencia tipo Navegador Web (Ventana Única)
+
+Complementando la fidelidad visual con `prototipo/`, el shell en Flutter incorporará navegación ergonómica de navegador web en **ventana única** (planificada en la **Fase 5** de [roadmap.md](roadmap.md)):
+* **Historial unificado en memoria (`NavigationHistoryController`) y restauración sin red redundante:** Cada entrada encapsula la vista activa, pestaña de inicio, filtros/búsquedas y posición vertical (`scrollOffset`) en un historial lineal acotado (~80 entradas deduplicadas). Navegar atrás/adelante restaura desde la sesión/SQLite local sin disparar descargas ocultas ni tomar `inventario.db.lock`, y la pila se limpia al cambiar o desvincular la carpeta de Google Drive.
+* **Ratón, teclado y Android `PopScope`:** Soporte global en escritorio para `Mouse 4` / `Mouse 5` (con detección por bitmask y anti-rebote), `Alt + ←/→`, `Alt + Home`, `F5` / `Ctrl + R` (recarga/resincronización contextual desde Google Drive bajo `RNF-04`), `Ctrl + Shift + R` / `Ctrl + F5` (recarga forzada), `Ctrl + K` / `Ctrl + F` (búsqueda global y en página), zoom persistente (`80%`–`150%` con `Ctrl + +/-/0` o `Ctrl + Rueda` mediante `BrowserZoomViewport`), desplazamiento (`Home`/`End`/`PageUp`/`PageDown` solo fuera de inputs enfocados), menús contextuales (`Clic derecho` / copia de enlace `boxhome://caja/<id>`) y orden estricto de retroceso en `PopScope`/`Esc` (visor fullscreen → modal → barra de búsqueda inline → historial → salida).
+* **Controles visuales opcionales y guardas:** Para no alterar la estética aprobada en `prototipo/`, los botones de barra superior (`←`, `→`, `↻`) y la barra lineal de progreso durante recargas estarán **ocultos por defecto** y podrán activarse desde **Compartir y Ajustes**. Además, cualquier navegación destructiva o recarga interceptará formularios abiertos con cambios sin guardar (`DraftDirtyRegistry`) y protegerá el foco en `EditableText`/`TextField`.
 
 ### Aclaración sobre Distribución sin Tiendas Pagas e iOS / macOS
 
