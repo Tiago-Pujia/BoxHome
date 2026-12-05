@@ -522,6 +522,7 @@
   }
 
   function renderAlmacenesDefaultBody() {
+    var st = Data.getState();
     var almacenes = Data.getActiveAlmacenes();
     var cajas = Data.getActiveCajas();
     var catalog = Data.getActiveCatalogo();
@@ -531,6 +532,10 @@
       .map(function (alm) {
         var boxCount = Data.countActiveBoxesInAlmacen(alm.id_almacen);
         var itemCount = Data.countActiveItemsInAlmacen(alm.id_almacen);
+        var almPhotoFid = alm.fotos.length && st.photosCatalog[alm.fotos[0]] ? alm.fotos[0] : null;
+        var almPhotoBtn = almPhotoFid
+          ? '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' + esc(almPhotoFid) + '">' + iconPhoto() + '<span>Ver foto</span></button>'
+          : '<button type="button" class="btn btn--outline btn--sm" disabled title="Este almacén no tiene foto">' + iconPhoto() + '<span>Ver foto</span></button>';
 
         return (
           '<article class="card entity-card">' +
@@ -545,8 +550,9 @@
           '<span class="pill pill--slate">' + boxCount + (boxCount === 1 ? ' caja' : ' cajas') + '</span>' +
           '<span class="pill pill--slate">' + itemCount + (itemCount === 1 ? ' artículo' : ' artículos') + '</span>' +
           '</div>' +
-          '<div class="entity-card__actions">' +
+          '<div class="entity-card__actions box-card-actions">' +
           '<button type="button" class="btn btn--dark btn--sm" data-action="open-almacen" data-id="' + alm.id_almacen + '">Ver cajas →</button>' +
+          almPhotoBtn +
           '<button type="button" class="btn btn--outline btn--sm" data-action="edit-almacen" data-id="' + alm.id_almacen + '">Editar</button>' +
           '<button type="button" class="btn btn--danger-outline btn--sm" data-action="archive-almacen" data-id="' + alm.id_almacen + '">Papelera</button>' +
           '</div>' +
@@ -1750,6 +1756,13 @@
     );
   }
 
+  function renderPhotoMediaHtml(ph, fullScreen) {
+    if (ph.dataUrl) {
+      return '<img src="' + esc(ph.dataUrl) + '" alt="' + esc(ph.caption) + '" class="' + (fullScreen ? 'photo-lightbox__media' : 'photo-modal__media') + '">';
+    }
+    return buildPhotoSceneSvg(ph.scene, ph.caption);
+  }
+
   function openPhotoModal(fileId) {
     var res = Data.downloadPhotoOnDemand(fileId);
     if (!res.ok) {
@@ -1760,18 +1773,42 @@
     renderChrome();
     renderSyncDrawer();
 
-    var mediaHtml = ph.dataUrl
-      ? '<img src="' + esc(ph.dataUrl) + '" alt="' + esc(ph.caption) + '" style="display:block;width:100%;max-height:360px;object-fit:contain;background:#F8FAFC">'
-      : buildPhotoSceneSvg(ph.scene, ph.caption);
-
     openModal(
       '<div class="modal-head"><h3>Foto</h3><button type="button" class="icon-btn" data-action="close-modal">✕</button></div>' +
-        '<div style="border-radius:14px;overflow:hidden;border:1px solid var(--slate-200);margin-bottom:12px">' +
-        mediaHtml +
+        '<div class="photo-modal__frame">' +
+        renderPhotoMediaHtml(ph, false) +
         '</div>' +
-        '<div class="small muted">' + esc(ph.caption) + '</div>' +
-        '<div class="modal-foot"><button type="button" class="btn btn--dark" data-action="close-modal">Cerrar</button></div>'
+        '<div class="small muted photo-modal__caption">' + esc(ph.caption) + '</div>' +
+        '<div class="modal-foot">' +
+        '<button type="button" class="btn btn--outline" data-action="fullscreen-photo" data-fid="' + esc(ph.fileId) + '">' + iconExpand() + '<span>Pantalla completa</span></button>' +
+        '<button type="button" class="btn btn--dark" data-action="close-modal">Cerrar</button>' +
+        '</div>'
     );
+  }
+
+  function openPhotoFullscreen(fileId) {
+    var ph = Data.getState().photosCatalog[fileId];
+    if (!ph) return;
+    var box = document.getElementById('photo-lightbox');
+    if (!box) return;
+    box.innerHTML =
+      '<div class="photo-lightbox__bar">' +
+      '<div class="photo-lightbox__caption">' + esc(ph.caption || ph.filename || 'Foto') + '</div>' +
+      '<button type="button" class="btn btn--outline btn--sm" data-action="close-fullscreen-photo">Salir de pantalla completa ✕</button>' +
+      '</div>' +
+      '<div class="photo-lightbox__stage" data-action="close-fullscreen-photo">' +
+      '<div class="photo-lightbox__content">' +
+      renderPhotoMediaHtml(ph, true) +
+      '</div>' +
+      '</div>';
+    box.classList.remove('hidden');
+  }
+
+  function closePhotoFullscreen() {
+    var box = document.getElementById('photo-lightbox');
+    if (!box) return;
+    box.classList.add('hidden');
+    box.innerHTML = '';
   }
 
   function buildPhotoSceneSvg(scene, title) {
@@ -2006,6 +2043,8 @@
     }
 
     if (act === 'view-photo') return openPhotoModal(actionBtn.getAttribute('data-fid'));
+    if (act === 'fullscreen-photo') return openPhotoFullscreen(actionBtn.getAttribute('data-fid'));
+    if (act === 'close-fullscreen-photo') return closePhotoFullscreen();
 
     if (act === 'clear-search') {
       ui.searchQuery = '';
@@ -2376,6 +2415,18 @@
       renderSyncDrawer();
     });
     document.getElementById('modal-backdrop').addEventListener('click', closeModal);
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape') return;
+      var lb = document.getElementById('photo-lightbox');
+      if (lb && !lb.classList.contains('hidden')) {
+        closePhotoFullscreen();
+        return;
+      }
+      var mr = document.getElementById('modal-root');
+      if (mr && !mr.classList.contains('hidden')) {
+        closeModal();
+      }
+    });
     document.getElementById('reset-demo-btn').addEventListener('click', function () {
       Data.resetAll();
       ui.selectedAlmacenId = 1;
