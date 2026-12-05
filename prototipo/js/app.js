@@ -736,6 +736,12 @@
             iconExpand() +
             '<span>Expandir foto</span>' +
             '</button>';
+        } else {
+          itemThumbHtml =
+            '<div class="item-row__thumb item-row__thumb--empty" aria-label="No hay ninguna foto">' +
+            iconPhoto() +
+            '<span>No hay ninguna foto</span>' +
+            '</div>';
         }
         var qtyStepperHtml = it.mostrar_cantidad
           ? '<div class="qty-stepper" aria-label="Ajustar cantidad de ' + esc(it.nombre) + '">' +
