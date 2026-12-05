@@ -54,10 +54,16 @@ html, body {
   margin: 0;
   padding: 0;
   height: 100%;
+  overflow: hidden;
   font-family: var(--font-sans);
   background: #E2E8F0;
   color: var(--slate-900);
   -webkit-font-smoothing: antialiased;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
 }
 
 button, input, select, textarea {
@@ -87,8 +93,8 @@ button {
 
 /* Barra superior de simulación del prototipo */
 .proto-bar {
-  position: sticky;
-  top: 0;
+  flex-shrink: 0;
+  position: relative;
   z-index: 60;
   background: var(--slate-900);
   color: #FFFFFF;
@@ -125,6 +131,10 @@ button {
 .proto-route {
   color: var(--slate-300);
   font-weight: 500;
+  max-width: 260px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sim-chip {
@@ -211,7 +221,9 @@ button {
 
 /* Stage Wrapper & App Frame */
 .stage-wrapper {
-  min-height: calc(100vh - 49px);
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   justify-content: center;
   align-items: stretch;
@@ -223,24 +235,27 @@ button {
 
 .stage-wrapper.mode-desktop .app-frame {
   width: 100%;
-  min-height: calc(100vh - 49px);
+  height: 100%;
+  min-height: 0;
   display: grid;
   grid-template-columns: 264px 1fr;
   background: var(--slate-50);
   position: relative;
+  overflow: hidden;
 }
 
 .stage-wrapper.mode-mobile {
-  padding: 20px 12px 32px;
-  align-items: flex-start;
+  padding: 16px 12px 24px;
+  align-items: center;
+  overflow-y: auto;
   background: radial-gradient(circle at top, #CBD5E1 0%, #94A3B8 100%);
 }
 
 .stage-wrapper.mode-mobile .app-frame {
   width: 400px;
   max-width: 100%;
-  height: 810px;
-  max-height: calc(100vh - 88px);
+  height: min(810px, 100%);
+  max-height: 100%;
   border-radius: 34px;
   border: 9px solid var(--slate-900);
   box-shadow: 0 28px 60px rgba(15, 23, 42, 0.35);
@@ -257,6 +272,9 @@ button {
   border-right: 1px solid var(--slate-200);
   display: flex;
   flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
   padding: 18px 14px;
   gap: 16px;
 }
@@ -416,11 +434,14 @@ button {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
   height: 100%;
+  overflow: hidden;
   position: relative;
 }
 
 .app-header {
+  flex-shrink: 0;
   background: #FFFFFF;
   border-bottom: 1px solid var(--slate-200);
   padding: 12px 22px;
@@ -428,8 +449,6 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  position: sticky;
-  top: 0;
   z-index: 20;
 }
 
@@ -545,12 +564,17 @@ button {
 }
 
 .app-main {
-  flex: 1;
+  flex: 1 1 0;
+  min-height: 0;
   overflow-y: auto;
   padding: 22px;
-  max-width: 1180px;
   width: 100%;
-  margin: 0 auto;
+}
+
+.app-main > * {
+  max-width: 1140px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .mode-mobile .app-main {
