@@ -32,7 +32,9 @@
       paper: 'a4', // a4 | letter | thermal57
       template: '2x4', // 2x4 | 3x7 | 1x1
       selectedBoxIds: [14, 15, 7],
-      boxCopies: { 14: 1, 15: 1, 7: 1 }
+      boxCopies: { 14: 1, 15: 1, 7: 1 },
+      filterAlmacen: '',
+      filterQuery: ''
     }
   };
 
@@ -994,19 +996,106 @@
     }
   }
 
+  function filterBoxes(boxes, almFilter, rawQuery) {
+    var q = Data.stripDiacritics(rawQuery || '').trim();
+    var qNum = q.replace(/^#/, '');
+
+    return boxes.filter(function (b) {
+      if (almFilter && String(b.id_almacen) !== String(almFilter)) return false;
+      if (!q) return true;
+      var alm = Data.getAlmacenById(b.id_almacen);
+      return (
+        Data.stripDiacritics(b.nombre).indexOf(q) !== -1 ||
+        (alm && Data.stripDiacritics(alm.ubicacion).indexOf(q) !== -1) ||
+        ('#' + b.id_caja).indexOf(q) !== -1 ||
+        (/^\d+$/.test(qNum) && String(b.id_caja).indexOf(qNum) !== -1)
+      );
+    });
+  }
+
+  function buildAlmacenFilterOptionsHtml(almacenes, selectedId) {
+    return ['<option value="">Todos los almacenes</option>']
+      .concat(
+        almacenes.map(function (a) {
+          var sel = String(selectedId || '') === String(a.id_almacen) ? ' selected' : '';
+          return '<option value="' + a.id_almacen + '"' + sel + '>' + esc(a.ubicacion) + '</option>';
+        })
+      )
+      .join('');
+  }
+
+  function getFilteredPdfBoxes() {
+    return filterBoxes(Data.getActiveCajas(), ui.pdf.filterAlmacen, ui.pdf.filterQuery);
+  }
+
+  function hasPdfBoxFilter() {
+    return Boolean(ui.pdf.filterAlmacen || (ui.pdf.filterQuery && ui.pdf.filterQuery.trim()));
+  }
+
   function getPdfSelectionSummaryText() {
     var selectedBoxes = getSelectedActivePdfBoxes();
     var totalLabels = selectedBoxes.reduce(function (acc, b) {
       return acc + getPdfCopies(b.id_caja);
     }, 0);
-    if (!selectedBoxes.length) return 'Ninguna caja seleccionada';
-    return (
-      selectedBoxes.length +
-      (selectedBoxes.length === 1 ? ' caja' : ' cajas') +
-      ' · ' +
-      totalLabels +
-      (totalLabels === 1 ? ' etiqueta a imprimir' : ' etiquetas a imprimir')
-    );
+    var base = !selectedBoxes.length
+      ? 'Ninguna caja seleccionada'
+      : selectedBoxes.length +
+        (selectedBoxes.length === 1 ? ' caja' : ' cajas') +
+        ' · ' +
+        totalLabels +
+        (totalLabels === 1 ? ' etiqueta a imprimir' : ' etiquetas a imprimir');
+    if (hasPdfBoxFilter()) {
+      var visibleCount = getFilteredPdfBoxes().length;
+      base += ' · ' + visibleCount + (visibleCount === 1 ? ' visible' : ' visibles');
+    }
+    return base;
+  }
+
+  function renderPdfBoxListHtml() {
+    var filteredBoxes = getFilteredPdfBoxes();
+    if (!filteredBoxes.length) {
+      return '<div class="small muted move-box-empty">No hay cajas que coincidan con ese filtro.</div>';
+    }
+
+    return filteredBoxes
+      .map(function (b) {
+        var checked = ui.pdf.selectedBoxIds.indexOf(b.id_caja) !== -1;
+        var copies = getPdfCopies(b.id_caja);
+        var alm = Data.getAlmacenById(b.id_almacen);
+        return (
+          '<div class="pdf-box-row' + (checked ? ' is-selected' : '') + '">' +
+          '<label class="pdf-box-row__check">' +
+          '<input type="checkbox" data-pdf-box="' + b.id_caja + '"' + (checked ? ' checked' : '') + '>' +
+          '<span class="pill pill--id">#' + b.id_caja + '</span>' +
+          '<span class="pdf-box-row__text">' +
+          '<strong>' + esc(b.nombre) + '</strong>' +
+          '<span class="small muted">' + esc(alm ? alm.ubicacion : '') + '</span>' +
+          '</span>' +
+          '</label>' +
+          (checked
+            ? '<div class="pdf-qty-stepper" aria-label="Copias para Caja #' + b.id_caja + '">' +
+              '<button type="button" class="pdf-qty-btn" data-action="pdf-qty-dec" data-id="' + b.id_caja + '" title="Quitar una copia"' + (copies <= 1 ? ' disabled' : '') + '>−</button>' +
+              '<input type="number" class="pdf-qty-input mono" data-pdf-qty="' + b.id_caja + '" min="1" max="50" value="' + copies + '" aria-label="Cantidad de etiquetas para Caja #' + b.id_caja + '">' +
+              '<button type="button" class="pdf-qty-btn" data-action="pdf-qty-inc" data-id="' + b.id_caja + '" title="Agregar otra copia"' + (copies >= 50 ? ' disabled' : '') + '>+</button>' +
+              '</div>'
+            : '') +
+          '</div>'
+        );
+      })
+      .join('');
+  }
+
+  function refreshPdfBoxList() {
+    var list = document.getElementById('pdf-box-list');
+    if (list) {
+      var prevScroll = list.scrollTop;
+      list.innerHTML = renderPdfBoxListHtml();
+      list.scrollTop = prevScroll;
+    }
+    var summary = document.getElementById('pdf-selection-summary');
+    if (summary) {
+      summary.textContent = getPdfSelectionSummaryText();
+    }
   }
 
   function refreshPdfPreview() {
@@ -1023,29 +1112,11 @@
 
   function viewPdfLabels() {
     var activeBoxes = Data.getActiveCajas();
+    var availableAlms = Data.getActiveAlmacenes().filter(function (a) {
+      return activeBoxes.some(function (b) { return b.id_almacen === a.id_almacen; });
+    });
+    var almOpts = buildAlmacenFilterOptionsHtml(availableAlms, ui.pdf.filterAlmacen);
     var isThermal = ui.pdf.paper === 'thermal57';
-
-    var boxChecks = activeBoxes
-      .map(function (b) {
-        var checked = ui.pdf.selectedBoxIds.indexOf(b.id_caja) !== -1;
-        var copies = getPdfCopies(b.id_caja);
-        return (
-          '<div class="pdf-box-row' + (checked ? ' is-selected' : '') + '">' +
-          '<label class="pdf-box-row__check">' +
-          '<input type="checkbox" data-pdf-box="' + b.id_caja + '"' + (checked ? ' checked' : '') + '>' +
-          '<span class="pdf-box-row__title"><strong class="mono">#' + b.id_caja + '</strong> ' + esc(b.nombre) + '</span>' +
-          '</label>' +
-          (checked
-            ? '<div class="pdf-qty-stepper" aria-label="Copias para Caja #' + b.id_caja + '">' +
-              '<button type="button" class="pdf-qty-btn" data-action="pdf-qty-dec" data-id="' + b.id_caja + '" title="Quitar una copia"' + (copies <= 1 ? ' disabled' : '') + '>−</button>' +
-              '<input type="number" class="pdf-qty-input mono" data-pdf-qty="' + b.id_caja + '" min="1" max="50" value="' + copies + '" aria-label="Cantidad de etiquetas para Caja #' + b.id_caja + '">' +
-              '<button type="button" class="pdf-qty-btn" data-action="pdf-qty-inc" data-id="' + b.id_caja + '" title="Agregar otra copia"' + (copies >= 50 ? ' disabled' : '') + '>+</button>' +
-              '</div>'
-            : '') +
-          '</div>'
-        );
-      })
-      .join('');
 
     var templateControl = isThermal
       ? '<div class="small muted" style="background:var(--slate-100);padding:9px 11px;border-radius:10px">Rollo térmico portátil de <strong>57 mm</strong> (compatible con rollos estándar 57/58 mm): imprime etiquetas continuas según la cantidad elegida por caja.</div>'
@@ -1079,8 +1150,14 @@
       '<button type="button" class="btn btn--outline btn--sm" data-action="pdf-select-none">Ninguna</button>' +
       '</div>' +
       '</div>' +
-      '<div class="pdf-box-list">' +
-      boxChecks +
+      '<div class="field pdf-filter-field">' +
+      '<div class="box-filter-row">' +
+      '<select id="pdf-filter-almacen" aria-label="Filtrar cajas por almacén">' + almOpts + '</select>' +
+      '<input type="text" id="pdf-filter-query" placeholder="Buscar por #ID o nombre..." value="' + esc(ui.pdf.filterQuery || '') + '" aria-label="Filtrar caja por ID o nombre" autocomplete="off">' +
+      '</div>' +
+      '</div>' +
+      '<div id="pdf-box-list" class="pdf-box-list">' +
+      renderPdfBoxListHtml() +
       '</div>' +
       '<div id="pdf-selection-summary" class="small muted" style="margin-top:8px">' +
       esc(getPdfSelectionSummaryText()) +
@@ -1622,22 +1699,10 @@
   function getFilteredMoveBoxes() {
     var it = ui.moveModal.itemId ? Data.getItemById(ui.moveModal.itemId) : null;
     if (!it) return [];
-    var almFilter = ui.moveModal.filterAlmacen;
-    var q = Data.stripDiacritics(ui.moveModal.filterQuery || '');
-    var qNum = q.replace(/^#/, '');
-
-    return Data.getActiveCajas().filter(function (b) {
-      if (b.id_caja === it.id_caja) return false;
-      if (almFilter && String(b.id_almacen) !== String(almFilter)) return false;
-      if (!q) return true;
-      var alm = Data.getAlmacenById(b.id_almacen);
-      return (
-        Data.stripDiacritics(b.nombre).indexOf(q) !== -1 ||
-        (alm && Data.stripDiacritics(alm.ubicacion).indexOf(q) !== -1) ||
-        ('#' + b.id_caja).indexOf(q) !== -1 ||
-        (/^\d+$/.test(qNum) && String(b.id_caja).indexOf(qNum) !== -1)
-      );
+    var candidates = Data.getActiveCajas().filter(function (b) {
+      return b.id_caja !== it.id_caja;
     });
+    return filterBoxes(candidates, ui.moveModal.filterAlmacen, ui.moveModal.filterQuery);
   }
 
   function renderMoveBoxListHtml() {
@@ -1718,13 +1783,7 @@
     var availableAlms = Data.getActiveAlmacenes().filter(function (a) {
       return otherBoxes.some(function (b) { return b.id_almacen === a.id_almacen; });
     });
-    var almOpts = ['<option value="">Todos los almacenes</option>']
-      .concat(
-        availableAlms.map(function (a) {
-          return '<option value="' + a.id_almacen + '">' + esc(a.ubicacion) + '</option>';
-        })
-      )
-      .join('');
+    var almOpts = buildAlmacenFilterOptionsHtml(availableAlms, '');
 
     var askQty = Boolean(it.mostrar_cantidad && it.cantidad > 1);
     var productLabel = it.mostrar_cantidad ? it.nombre + ' (actual: ' + it.cantidad + ' unid.)' : it.nombre;
@@ -1739,7 +1798,7 @@
         '<div class="field"><label>Producto</label><input type="text" disabled value="' + esc(productLabel) + '"></div>' +
         '<div class="field">' +
         '<label>Filtrar caja destino</label>' +
-        '<div class="move-filter-row">' +
+        '<div class="box-filter-row">' +
         '<select id="move-filter-almacen" aria-label="Filtrar por almacén">' + almOpts + '</select>' +
         '<input type="text" id="move-filter-query" placeholder="Buscar por #ID o nombre..." aria-label="Filtrar caja por ID o nombre" autocomplete="off">' +
         '</div>' +
@@ -2069,32 +2128,43 @@
     if (act === 'print-single-pdf') {
       var singleBoxId = Number(actionBtn.getAttribute('data-id'));
       ui.pdf.selectedBoxIds = [singleBoxId];
+      ui.pdf.filterAlmacen = '';
+      ui.pdf.filterQuery = '';
       setPdfCopies(singleBoxId, 1);
       if (ui.pdf.paper !== 'thermal57') ui.pdf.template = '1x1';
       navigate('pdf_labels');
       return;
     }
     if (act === 'pdf-select-all') {
-      ui.pdf.selectedBoxIds = Data.getActiveCajas().map(function (c) {
+      getFilteredPdfBoxes().forEach(function (c) {
+        if (ui.pdf.selectedBoxIds.indexOf(c.id_caja) === -1) {
+          ui.pdf.selectedBoxIds.push(c.id_caja);
+        }
         if (!ui.pdf.boxCopies || !ui.pdf.boxCopies[c.id_caja]) setPdfCopies(c.id_caja, 1);
-        return c.id_caja;
       });
-      renderMain();
-      syncPrintSheet();
+      refreshPdfBoxList();
+      refreshPdfPreview();
       return;
     }
     if (act === 'pdf-select-none') {
-      ui.pdf.selectedBoxIds = [];
-      renderMain();
-      syncPrintSheet();
+      if (hasPdfBoxFilter()) {
+        var visibleSet = getFilteredPdfBoxes().map(function (c) { return c.id_caja; });
+        ui.pdf.selectedBoxIds = ui.pdf.selectedBoxIds.filter(function (id) {
+          return visibleSet.indexOf(id) === -1;
+        });
+      } else {
+        ui.pdf.selectedBoxIds = [];
+      }
+      refreshPdfBoxList();
+      refreshPdfPreview();
       return;
     }
     if (act === 'pdf-qty-inc' || act === 'pdf-qty-dec') {
       var qtyBoxId = Number(actionBtn.getAttribute('data-id'));
       var delta = act === 'pdf-qty-inc' ? 1 : -1;
       setPdfCopies(qtyBoxId, getPdfCopies(qtyBoxId) + delta);
-      renderMain();
-      syncPrintSheet();
+      refreshPdfBoxList();
+      refreshPdfPreview();
       return;
     }
     if (act === 'print-pdf') {
@@ -2304,6 +2374,11 @@
       refreshMoveBoxList();
       return;
     }
+    if (ev.target.id === 'pdf-filter-query') {
+      ui.pdf.filterQuery = ev.target.value;
+      refreshPdfBoxList();
+      return;
+    }
     var pdfQtyAttr = ev.target.getAttribute('data-pdf-qty');
     if (pdfQtyAttr) {
       var parsedQty = parseInt(ev.target.value, 10);
@@ -2339,6 +2414,11 @@
       refreshMoveBoxList();
       return;
     }
+    if (t.id === 'pdf-filter-almacen') {
+      ui.pdf.filterAlmacen = t.value;
+      refreshPdfBoxList();
+      return;
+    }
     if (t.id === 'modal-photo-input' && t.files && t.files[0]) {
       compressImageFile(t.files[0], function (compressed) {
         ui.modalPhoto = { mode: 'custom', fileId: null, data: compressed };
@@ -2357,15 +2437,15 @@
         if (!ui.pdf.boxCopies || !ui.pdf.boxCopies[bid]) setPdfCopies(bid, 1);
       }
       if (!t.checked && idx !== -1) ui.pdf.selectedBoxIds.splice(idx, 1);
-      renderMain();
-      syncPrintSheet();
+      refreshPdfBoxList();
+      refreshPdfPreview();
       return;
     }
     var pdfQtyChangeAttr = t.getAttribute('data-pdf-qty');
     if (pdfQtyChangeAttr) {
       setPdfCopies(Number(pdfQtyChangeAttr), t.value);
-      renderMain();
-      syncPrintSheet();
+      refreshPdfBoxList();
+      refreshPdfPreview();
     }
   });
 

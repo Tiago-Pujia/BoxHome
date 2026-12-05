@@ -1649,7 +1649,7 @@ button {
 /* Etiquetas PDF Builder */
 .pdf-workspace {
   display: grid;
-  grid-template-columns: clamp(350px, 34%, 430px) minmax(0, 1fr);
+  grid-template-columns: clamp(370px, 36%, 440px) minmax(0, 1fr);
   gap: 18px;
   align-items: start;
 }
@@ -1684,13 +1684,24 @@ button {
   gap: 6px;
 }
 
+.pdf-filter-field {
+  margin-bottom: 8px;
+}
+
+.pdf-filter-field .box-filter-row {
+  grid-template-columns: 1fr;
+}
+
 .pdf-box-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 460px;
+  max-height: 380px;
   overflow-y: auto;
-  padding-right: 2px;
+  padding: 6px;
+  border: 1px solid var(--slate-200);
+  border-radius: 10px;
+  background: var(--slate-50);
 }
 
 .mode-mobile .pdf-box-list {
@@ -1702,17 +1713,22 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 36px;
-  padding: 5px 8px;
-  border-radius: 10px;
+  min-height: 48px;
+  padding: 7px 9px;
+  border-radius: 9px;
   border: 1px solid var(--slate-200);
+  background: #FFFFFF;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.pdf-box-row:hover {
+  border-color: var(--slate-300);
   background: var(--slate-50);
-  transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
 .pdf-box-row.is-selected {
   background: var(--amber-50);
-  border-color: rgba(217, 119, 6, 0.45);
+  border-color: var(--amber-600);
 }
 
 .pdf-box-row__check {
@@ -1721,8 +1737,6 @@ button {
   gap: 8px;
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 13px;
-  color: var(--slate-700);
   cursor: pointer;
 }
 
@@ -1731,10 +1745,23 @@ button {
   margin: 0;
 }
 
-.pdf-box-row__title {
+.pdf-box-row__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.pdf-box-row__text strong,
+.pdf-box-row__text span {
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.pdf-box-row__text strong {
+  font-size: 13.5px;
+  color: var(--slate-900);
 }
 
 .pdf-qty-stepper {
@@ -2265,15 +2292,19 @@ button {
   color: var(--slate-900);
 }
 
-/* Move Item Box Filter & Picker */
-.move-filter-row {
+/* Shared Box Filter & Move Item Picker */
+.box-filter-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
 }
 
+.mode-mobile .box-filter-row {
+  grid-template-columns: 1fr;
+}
+
 @media (max-width: 540px) {
-  .move-filter-row {
+  .box-filter-row {
     grid-template-columns: 1fr;
   }
 }
