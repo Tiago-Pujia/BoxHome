@@ -560,10 +560,14 @@
           '<span class="pill pill--slate">' + itemCount + (itemCount === 1 ? ' artículo' : ' artículos') + '</span>' +
           '</div>' +
           '<div class="entity-card__actions box-card-actions">' +
+          '<div class="box-card-actions__row">' +
           '<button type="button" class="btn btn--dark btn--sm" data-action="open-almacen" data-id="' + alm.id_almacen + '">Ver cajas →</button>' +
           almPhotoBtn +
+          '</div>' +
+          '<div class="box-card-actions__row box-card-actions__row--edit-trash">' +
           '<button type="button" class="btn btn--outline btn--sm" data-action="edit-almacen" data-id="' + alm.id_almacen + '">Editar</button>' +
-          '<button type="button" class="btn btn--danger-outline btn--sm" data-action="archive-almacen" data-id="' + alm.id_almacen + '">Papelera</button>' +
+          '<button type="button" class="btn btn--danger-outline btn--sm box-card-actions__trash" data-action="archive-almacen" data-id="' + alm.id_almacen + '" title="Enviar almacén a papelera" aria-label="Enviar almacén a papelera">' + iconTrash() + '</button>' +
+          '</div>' +
           '</div>' +
           '</article>'
         );
@@ -660,7 +664,7 @@
           '<div class="entity-card__meta">' +
           '<span class="pill pill--slate">' + itemsCount + (itemsCount === 1 ? ' artículo' : ' artículos') + '</span>' +
           '</div>' +
-          '<div class="entity-card__actions box-card-actions--caja">' +
+          '<div class="entity-card__actions box-card-actions">' +
           '<div class="box-card-actions__row">' +
           '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + box.id_caja + '">Abrir caja →</button>' +
           boxPhotoBtn +

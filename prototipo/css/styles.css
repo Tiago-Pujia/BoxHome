@@ -1180,16 +1180,6 @@ button {
 }
 
 .box-card-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.box-card-actions .btn {
-  width: 100%;
-}
-
-.box-card-actions--caja {
   display: flex;
   flex-direction: column;
   flex-wrap: nowrap;
@@ -1214,6 +1204,11 @@ button {
 
 .box-card-actions__row--3 .btn--sm:not(.box-card-actions__trash) {
   padding: 6px 8px;
+}
+
+.box-card-actions__row--edit-trash {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
 }
 
 .box-card-actions__trash {
