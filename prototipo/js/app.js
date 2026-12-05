@@ -666,8 +666,8 @@
           boxPhotoBtn +
           '</div>' +
           '<div class="box-card-actions__row box-card-actions__row--3">' +
-          '<button type="button" class="btn btn--outline btn--sm" data-action="print-single-pdf" data-id="' + box.id_caja + '">Etiqueta PDF</button>' +
           '<button type="button" class="btn btn--outline btn--sm" data-action="edit-caja" data-id="' + box.id_caja + '">Editar / Mover</button>' +
+          '<button type="button" class="btn btn--outline btn--sm" data-action="print-single-pdf" data-id="' + box.id_caja + '">Etiqueta PDF</button>' +
           '<button type="button" class="btn btn--danger-outline btn--sm box-card-actions__trash" data-action="archive-caja" data-id="' + box.id_caja + '" title="Enviar caja a papelera" aria-label="Enviar caja a papelera">' + iconTrash() + '</button>' +
           '</div>' +
           '</div>' +
