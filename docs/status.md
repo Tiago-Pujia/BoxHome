@@ -1,7 +1,7 @@
 # Estado del Proyecto (Status)
 
-**Última actualización:** 2026-12-02  
-**Rama de trabajo actual:** `develop`  
+**Última actualización:** 2026-12-05  
+**Rama de trabajo actual:** `feat/prototipo-ux-mejoras` (derivada de `develop`)  
 **Versión publicada en producción (`main`):** Ninguna todavía (Fase 1 completada; código Flutter en preparación).
 
 ---
@@ -22,7 +22,7 @@ El proyecto **BoxHome** completó la **Fase 0** (documentación técnica, licenc
 | **Documentación (`docs/`)** | Completado | Documentación técnica, requerimientos, base de datos, diagramas (`imgs/`), roadmap, workflow y guía para agentes. |
 | **Identidad visual (`branding/`)** | Completado | Logotipos SVG/PNG (horizontal claro/oscuro, vertical, isotipo y monocromo), ícono de app + capas adaptativas Android, tokens (`tokens.json`) y hoja de identidad (`paleta-identidad.png`). |
 | **Prototipo UI (`prototipo/`)** | Completado | Prototipo web temporal interactivo y autocontenido (desktop y móvil) con generador QR real, vista previa e impresión PDF A4/Carta/térmica 57 mm, buscador instantáneo, carga de fotos y papelera. |
-| **Aplicación Flutter (`app/`)** | Pendiente | Próxima etapa (Fase 2): implementación del núcleo SQLite, sincronización Google Drive, UI, QR/PDF e IA. |
+| **Aplicación Flutter (`app/`)** | Pendiente | Próxima etapa (Fase 2 en adelante): núcleo SQLite, sincronización Google Drive, UI fiel a `prototipo/`, QR/PDF, navegación tipo navegador web e IA. |
 | **Distribución y Releases** | Pendiente | Pipelines para GitHub Releases y sitio informativo en GitHub Pages. |
 
 ---

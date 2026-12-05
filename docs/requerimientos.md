@@ -38,6 +38,7 @@ En un hogar es habitual guardar artículos, herramientas o cables en cajas cerra
 * **RNF-03 Eficiencia de red y almacenamiento:** Archivo `.db` compacto, compresión automática de fotos (`máx. 1600 px`, JPEG `80%`) referenciadas por `fileId` y descarga únicamente bajo demanda.
 * **RNF-04 Conectividad obligatoria (sin interacción offline):** La aplicación exige conexión activa a Internet para interactuar; ante falta de red, bloquea las acciones de interfaz e informa al usuario para garantizar que nunca se consulte ni modifique un estado desincronizado.
 * **RNF-05 Licencia libre y distribución sin costo:** Código publicado bajo licencia **GPL** y distribuido gratuitamente de forma directa en GitHub Releases, sin publicar en tiendas comerciales pagas.
+* **RNF-06 Ergonomía y navegación tipo navegador web en ventana única:** En el producto final (`app/`), soportar historial unificado Back/Forward (`Mouse 4/5`, `Alt + ←/→`, `Cmd + [/]` y botón/gesto Atrás nativo vía `PopScope`), restauración instantánea de vista/scroll desde sesión local, recarga contextual (`F5` / `Ctrl + R` / `Ctrl + Shift + R`), búsqueda en página (`Ctrl + F`), zoom persistido (`80%`–`150%`), navegación por teclado sin interferir en campos de texto enfocados, menús contextuales (`boxhome://caja/<id>`), protección de formularios con cambios sin guardar y controles opcionales en la barra superior (`←`, `→`, `↻`) ocultos por defecto para preservar la estética de `prototipo/`.
 
 ---
 

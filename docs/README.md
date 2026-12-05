@@ -6,9 +6,9 @@ Bienvenido a la documentación del proyecto **BoxHome** (`control-almacen`), una
 
 | Documento | Contenido |
 | :--- | :--- |
-| [arquitectura.md](arquitectura.md) | Arquitectura general, modelo sin cuentas (`drive.file` + Google Picker), protocolo de bloqueo (`If-Match` / `ETag`), gestión de fotos, stack tecnológico, IA (BYOK), distribución y deep links. |
+| [arquitectura.md](arquitectura.md) | Arquitectura general, modelo sin cuentas (`drive.file` + Google Picker), protocolo de bloqueo (`If-Match` / `ETag`), gestión de fotos, stack tecnológico, navegación tipo navegador web, IA (BYOK), distribución y deep links. |
 | [base_de_datos.md](base_de_datos.md) | Modelo Entidad-Relación, diccionario completo de datos (`tbl_almacen`, `tbl_caja`, `tbl_catalogo`, `tbl_producto_x_caja`), borrado lógico/papelera, integridad, versionado (`PRAGMA user_version`) e índice `FTS5`. |
-| [requerimientos.md](requerimientos.md) | Propósito, objetivos, requerimientos funcionales (`RF-01`–`RF-10`) y no funcionales (`RNF-01`–`RNF-05`), flujo QR/PDF, compartición de carpeta y ejemplo completo de uso. |
+| [requerimientos.md](requerimientos.md) | Propósito, objetivos, requerimientos funcionales (`RF-01`–`RF-10`) y no funcionales (`RNF-01`–`RNF-06`), flujo QR/PDF, compartición de carpeta y ejemplo completo de uso. |
 | [status.md](status.md) | Estado actual del repositorio, avance por módulo y plataformas objetivo. |
 | [roadmap.md](roadmap.md) | Planificación por etapas del proyecto desde la base documental hasta la integración de IA y alcance futuro en Apple. |
 | [git_workflow.md](git_workflow.md) | Estrategia de ramas (`main` producción, `develop` integración), flujo de cambios, `.gitignore` y publicación de releases. |

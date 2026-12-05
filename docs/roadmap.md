@@ -55,7 +55,33 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Fase 5 — Empaquetado Multiplataforma, Releases y Sitio Informativo
+## Fase 5 — Navegación y Experiencia tipo Navegador Web
+
+**Objetivo:** Dotar al cliente final en Flutter (`app/`) de la ergonomía, atajos y flujo de navegación propios de un navegador web moderno manteniendo arquitectura de **ventana única**, fidelidad visual estricta respecto a `prototipo/` y respeto total por la conectividad obligatoria (`RNF-04`) y el protocolo de bloqueo en Google Drive:
+
+* **Historial unificado Back / Forward y *bfcache* de sesión:**
+  * Controlador lineal único de historial en memoria (`NavigationHistoryController`, deduplicación consecutiva y límite acotado de ~80 entradas) unificando la ubicación interna: vista activa (`almacenes`, `qr_scanner`, `pdf_labels`, `trash`, `settings`), pestaña en inicio (`almacenes` / `catalogo`), filtros/búsqueda activos, `id_almacen`, `id_caja` y desplazamiento vertical (`scrollOffset`).
+  * **Restauración instantánea:** Al retroceder o avanzar dentro de la sesión, restaurar vista y posición de scroll desde el estado ya cargado en memoria/SQLite local (y caché local de miniaturas/fotos ya descargadas) sin disparar descargas redundantes ni adquirir `inventario.db.lock`.
+  * **Limpieza de sesión:** Vaciar inmediatamente la pila Back/Forward al cambiar o desvincular la carpeta compartida de Google Drive.
+* **Entradas de ratón, teclado y gestos móviles:**
+  * **Botones laterales del ratón (`Mouse 4` y `Mouse 5`):** Captura global mediante `Listener` (`kBackMouseButton` / `kForwardMouseButton`) con bitmask y control anti-rebote (*debounce*) para evitar dobles saltos entre *pointer down* y *pointer up* en escritorio (Windows y Linux).
+  * **Botón / gesto Atrás en Android (`PopScope`):** En lugar de salir de la app de inmediato, consumir el retroceso por orden de prioridad (cerrar visor fullscreen → modal abierto → barra inline de búsqueda → verificación de formulario con cambios sin guardar → paso anterior del historial), delegando al sistema operativo únicamente en la raíz sin historial previo.
+  * **Recarga de vista activa (`F5`, `Ctrl + R` / `Cmd + R`, `Ctrl + Shift + R` / `Ctrl + F5`):** Respetando `RNF-04`, sincroniza y refresca la copia SQLite desde Google Drive verificando `PRAGMA user_version` y recarga la vista actual; la variante forzada (`Ctrl + Shift + R` / `Ctrl + F5`) fuerza descarga fresca desde Drive evitando caché de sesión y muestra una barra de progreso sutil.
+  * **Atajos de navegación, búsqueda, zoom y lectura:**
+    * Navegación por teclado: `Alt + ←` / `Alt + →` (Windows/Linux), `Cmd + [` / `Cmd + ]` o `Cmd + ←` / `Cmd + →` (macOS futuro) y `Alt + Home` para volver a la raíz **Almacenes**.
+    * Búsqueda rápida y en página: `Ctrl + K` para abrir/enfocar búsqueda global `FTS5`, y `Ctrl + F` / `Cmd + F` para enfocar el buscador/filtro nativo de la pantalla activa (`#home-quick-search` en Almacenes, filtro de cajas en **Etiquetas PDF**) o abrir una barra rápida de filtrado inline (`BrowserFindBar`) en detalle de almacén, caja o papelera.
+    * Zoom de interfaz y lectura (`Ctrl + +`, `Ctrl + -`, `Ctrl + 0`, `Ctrl + Rueda del ratón`): escala persistida en ajustes (`80%`–`150%`, `0.8x`–`1.5x`) adaptando `MediaQuery` / viewport (`BrowserZoomViewport`) para mantener *hit-testing* preciso y breakpoints responsivos sin desbordes.
+    * Desplazamiento y cierre: `Home`, `End`, `PageUp`, `PageDown` para recorrer listados extensos cuando no haya un campo enfocado; `Esc` para cerrar por prioridad lightbox fullscreen, diálogos modales y barra de búsqueda inline.
+    * Menú contextual en tarjetas y enlaces (`Clic derecho` y `Middle Click`): en tarjetas de almacenes y cajas, opciones como *Abrir*, *Copiar enlace `boxhome://caja/<id>`* / *Copiar `#ID`*, *Ver foto* y *Generar etiqueta PDF*, manteniendo siempre ventana única.
+* **Ergonomía visual opcional y guardas de seguridad:**
+  * **Controles opcionales en barra superior (`.app-header`):** Para preservar por defecto la estética exacta de `prototipo/`, los botones discretos de navegador (`←`, `→`, `↻`) e indicador lineal de recarga permanecen ocultos por defecto y se habilitan mediante un interruptor en **Compartir y Ajustes**.
+  * **Protección de foco en inputs (`EditableText` / `TextField`):** Ningún atajo sin modificador (`Home`, `End`, `PageUp`, `PageDown`, `Backspace`, `Space`) intercepta texto mientras el usuario escribe en un campo o buscador.
+  * **Protección de formularios/cambios sin guardar:** Interceptar navegación atrás/adelante, `F5` o `PopScope` con confirmación explícita si hay un formulario de alta/edición o movimiento con cambios pendientes sin guardar.
+  * **Alcance de ventana única:** Evita múltiples ventanas/pestañas concurrentes para impedir estados divergentes o carreras sobre `inventario.db.lock`.
+
+---
+
+## Fase 6 — Empaquetado Multiplataforma, Releases y Sitio Informativo
 
 * Automatización de compilación y publicación gratuita en **GitHub Releases** para:
   * **Android** (`.apk`)
@@ -66,7 +92,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Fase 6 — Integración de Inteligencia Artificial (Última Fase)
+## Fase 7 — Integración de Inteligencia Artificial (Última Fase)
 
 * Asistente de **búsqueda en lenguaje natural** usando **Gemini API** sobre el esquema SQLite (**RF-10**).
 * Modelo **BYOK (*Bring Your Own Key*)**: clave propia ingresada por el usuario y almacenada exclusivamente en `flutter_secure_storage` (nunca dentro de `inventario.db` ni embebida en el binario).
