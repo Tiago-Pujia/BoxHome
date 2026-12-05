@@ -1390,6 +1390,7 @@ button {
 }
 
 .item-row__thumb {
+  position: relative;
   width: 68px;
   height: 60px;
   padding: 0;
@@ -1400,6 +1401,21 @@ button {
   flex-shrink: 0;
   cursor: pointer;
   transition: border-color 0.12s ease;
+}
+
+.item-row__thumb-badge {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  background: rgba(15, 23, 42, 0.84);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 1px 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  pointer-events: none;
 }
 
 .item-row__thumb:hover {
@@ -2494,6 +2510,10 @@ button {
   word-break: break-word;
 }
 
+.modal-card--wide {
+  max-width: 720px;
+}
+
 .modal-head {
   display: flex;
   align-items: center;
@@ -2536,6 +2556,59 @@ button {
 .photo-modal__caption {
   overflow-wrap: anywhere;
   word-break: break-word;
+  min-width: 0;
+  flex: 1;
+}
+
+.photo-modal__meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.photo-modal__nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.photo-modal__thumbs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 10px 2px 2px;
+}
+
+.photo-modal__thumb {
+  width: 64px;
+  height: 50px;
+  padding: 0;
+  border-radius: 9px;
+  border: 2px solid var(--slate-200);
+  background: var(--slate-50);
+  overflow: hidden;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: border-color 0.12s ease, transform 0.12s ease;
+}
+
+.photo-modal__thumb:hover {
+  border-color: var(--slate-400);
+}
+
+.photo-modal__thumb.is-active {
+  border-color: var(--amber-600);
+}
+
+.photo-modal__thumb img,
+.photo-modal__thumb > svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
 }
 
 .photo-lightbox {
@@ -2549,12 +2622,20 @@ button {
 
 .photo-lightbox__bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 14px 20px;
   background: rgba(15, 23, 42, 0.85);
   border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.photo-lightbox__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .photo-lightbox__caption {
@@ -2738,14 +2819,38 @@ button {
   gap: 10px;
 }
 
+.photo-upload-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+
 .photo-upload-box__preview {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px 12px;
   background: #FFFFFF;
   border: 1px solid var(--slate-200);
   border-radius: 10px;
   padding: 8px;
+}
+
+.photo-upload-box__title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.photo-upload-box__row-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .photo-upload-box__preview img,
@@ -2769,6 +2874,12 @@ button {
 .file-input-btn {
   position: relative;
   overflow: hidden;
+}
+
+.file-input-btn.is-disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 .file-input-btn input[type="file"] {
@@ -2869,6 +2980,173 @@ button {
   color: var(--slate-900);
   text-align: right;
   word-break: break-word;
+}
+
+.settings-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Modal Tutorial OAuth por pasos */
+.oauth-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  background: var(--slate-100);
+  border: 1px solid var(--slate-200);
+  border-radius: 12px;
+  padding: 4px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 640px) {
+  .modal-card--wide {
+    padding: 16px;
+  }
+
+  .oauth-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+
+  .oauth-tab {
+    flex: 1 1 120px;
+    font-size: 11.5px;
+    padding: 6px;
+  }
+
+  .oauth-step-panel {
+    padding: 12px;
+  }
+
+  .oauth-modal__foot {
+    margin-top: 12px;
+  }
+}
+
+.oauth-tab {
+  border: none;
+  background: transparent;
+  color: var(--slate-600);
+  padding: 7px 8px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.oauth-tab:hover {
+  color: var(--slate-900);
+}
+
+.oauth-tab.is-active {
+  background: #FFFFFF;
+  color: var(--slate-900);
+  box-shadow: var(--shadow-card);
+}
+
+.oauth-step-panel {
+  background: var(--slate-50);
+  border: 1px solid var(--slate-200);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.oauth-step-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.oauth-step-panel__title {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--slate-900);
+}
+
+.oauth-route-box {
+  background: #FFFFFF;
+  border: 1px solid var(--slate-200);
+  border-radius: 10px;
+  padding: 8px 11px;
+  font-size: 12.5px;
+  color: var(--slate-700);
+  margin-bottom: 12px;
+  line-height: 1.45;
+}
+
+.oauth-route-box code {
+  margin-left: 4px;
+  background: var(--slate-100);
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--slate-800);
+}
+
+.oauth-step-list {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--slate-800);
+  line-height: 1.5;
+}
+
+.oauth-step-list code {
+  background: #FFFFFF;
+  border: 1px solid var(--slate-200);
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+
+.oauth-inline-link {
+  color: var(--amber-700);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.oauth-inline-link:hover {
+  color: var(--slate-900);
+}
+
+.oauth-step-tip {
+  background: var(--amber-50);
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  color: var(--amber-700);
+  border-radius: 10px;
+  padding: 9px 12px;
+  line-height: 1.45;
+}
+
+.oauth-modal__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.oauth-modal__nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* Impresión real A4 / Carta */

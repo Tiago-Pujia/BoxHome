@@ -5,7 +5,7 @@
 (function (global) {
   'use strict';
 
-  var STORAGE_KEY = 'boxhome_proto_state_v6';
+  var STORAGE_KEY = 'boxhome_proto_state_v7';
   var APP_SUPPORTED_USER_VERSION = 1;
 
   function nowIso() {
@@ -65,6 +65,24 @@
           caption: 'Guirnaldas LED cálidas de 10m probadas',
           cached: false,
           scene: 'lights'
+        },
+        '1gHiLucesLed02': {
+          fileId: '1gHiLucesLed02',
+          filename: 'luces_led_enchufe.jpg',
+          sizeKb: 144,
+          dimensions: '1600×1200 · JPEG 80%',
+          caption: 'Ficha 220V y controlador de 8 modos',
+          cached: false,
+          scene: 'tools'
+        },
+        '1gHiLucesLed03': {
+          fileId: '1gHiLucesLed03',
+          filename: 'luces_led_etiqueta.jpg',
+          sizeKb: 158,
+          dimensions: '1600×1200 · JPEG 80%',
+          caption: 'Etiqueta de caja con tono blanco cálido 3000K',
+          cached: false,
+          scene: 'christmas_box'
         },
         '1jKlTaladro01': {
           fileId: '1jKlTaladro01',
@@ -485,7 +503,7 @@
           id_producto_x_caja: 2,
           nombre: 'Luces LED cálidas',
           descripcion: 'Guirnaldas de 10m, todas probadas.',
-          fotos: ['1gHiLucesLed01'],
+          fotos: ['1gHiLucesLed01', '1gHiLucesLed02', '1gHiLucesLed03'],
           mostrar_cantidad: true,
           cantidad: 3,
           fecha_alta: '2026-11-20T17:06:00Z',
@@ -1323,15 +1341,35 @@
   }
 
   function applyPhotoMutation(currentFotos, label, scene, photoAction, photoInput) {
+    var existing = Array.isArray(currentFotos) ? currentFotos.slice() : [];
+    if (photoAction === 'sync' && Array.isArray(photoInput)) {
+      var nextIds = [];
+      var keptSet = {};
+      photoInput.forEach(function (entry) {
+        if (!entry) return;
+        if (entry.mode === 'existing' && entry.fileId && state.photosCatalog[entry.fileId]) {
+          if (!keptSet[entry.fileId]) {
+            keptSet[entry.fileId] = true;
+            nextIds.push(entry.fileId);
+          }
+        } else if (entry.data) {
+          var targetScene = (entry.data && entry.data.scene) || scene;
+          nextIds.push(registerCompressedPhoto(label, targetScene, entry.data));
+        }
+      });
+      var removed = existing.filter(function (fid) { return !keptSet[fid]; });
+      deletePhotosFromDrive(removed);
+      return nextIds;
+    }
     if (photoAction === 'remove') {
-      deletePhotosFromDrive(currentFotos);
+      deletePhotosFromDrive(existing);
       return [];
     }
     if (photoAction === 'replace' && photoInput) {
-      deletePhotosFromDrive(currentFotos);
+      deletePhotosFromDrive(existing);
       return [registerCompressedPhoto(label, scene, photoInput)];
     }
-    return currentFotos;
+    return existing;
   }
 
   function createAlmacen(ubicacion, descripcion, photoInput) {
@@ -1514,9 +1552,13 @@
         catalogId = createCatalogEntryInternal(payload.nombre, payload.descripcion, ts).id_catalogo;
       }
       var fotos = [];
-      var photoPayload = payload.photoInput || payload.addPhoto;
-      if (photoPayload) {
-        fotos.push(registerCompressedPhoto(payload.nombre, 'lights', photoPayload));
+      if (Array.isArray(payload.photos) && payload.photos.length) {
+        fotos = applyPhotoMutation([], payload.nombre, 'lights', 'sync', payload.photos);
+      } else {
+        var photoPayload = payload.photoInput || payload.addPhoto;
+        if (photoPayload) {
+          fotos.push(registerCompressedPhoto(payload.nombre, 'lights', photoPayload));
+        }
       }
       var showQty = Boolean(payload.mostrar_cantidad);
       var item = {

@@ -23,10 +23,11 @@
       filterQuery: '',
       selectedCajaId: null
     },
-    modalPhoto: {
-      mode: 'none', // none | existing | custom | sample
-      fileId: null,
-      data: null
+    modalPhotos: [], // [{ mode: 'existing' | 'custom' | 'sample', fileId, data }]
+    modalPhotoMultiple: false,
+    photoGallery: {
+      ids: [],
+      index: 0
     },
     pdf: {
       paper: 'a4', // a4 | letter | thermal57
@@ -35,7 +36,8 @@
       boxCopies: { 14: 1, 15: 1, 7: 1 },
       filterAlmacen: '',
       filterQuery: ''
-    }
+    },
+    oauthTutorialStep: 0
   };
 
   function esc(val) {
@@ -745,21 +747,44 @@
 
     var itemsHtml = items
       .map(function (it) {
-        var itemPhoto = it.fotos.length && st.photosCatalog[it.fotos[0]] ? st.photosCatalog[it.fotos[0]] : null;
+        var validPhotoIds = (it.fotos || []).filter(function (fid) {
+          return Boolean(st.photosCatalog[fid]);
+        });
+        var firstPhotoId = validPhotoIds[0] || null;
+        var itemPhoto = firstPhotoId ? st.photosCatalog[firstPhotoId] : null;
+        var fidsAttr = validPhotoIds.join(',');
         var itemThumbHtml = '';
         var itemPhotoBtn = '';
         if (itemPhoto) {
           var thumbMedia = itemPhoto.dataUrl
             ? '<img src="' + esc(itemPhoto.dataUrl) + '" alt="' + esc(it.nombre) + '">'
             : buildPhotoSceneSvg(itemPhoto.scene, '');
+          var multiBadge =
+            validPhotoIds.length > 1
+              ? '<span class="item-row__thumb-badge" aria-hidden="true">+' + (validPhotoIds.length - 1) + '</span>'
+              : '';
+          var expandLabel = validPhotoIds.length > 1 ? 'Expandir fotos (' + validPhotoIds.length + ')' : 'Expandir foto';
           itemThumbHtml =
-            '<button type="button" class="item-row__thumb" data-action="view-photo" data-fid="' + esc(itemPhoto.fileId) + '" title="Expandir foto">' +
+            '<button type="button" class="item-row__thumb" data-action="view-photo" data-fid="' +
+            esc(itemPhoto.fileId) +
+            '" data-fids="' +
+            esc(fidsAttr) +
+            '" title="' +
+            esc(expandLabel) +
+            '">' +
             thumbMedia +
+            multiBadge +
             '</button>';
           itemPhotoBtn =
-            '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' + esc(itemPhoto.fileId) + '">' +
+            '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' +
+            esc(itemPhoto.fileId) +
+            '" data-fids="' +
+            esc(fidsAttr) +
+            '">' +
             iconExpand() +
-            '<span>Expandir foto</span>' +
+            '<span>' +
+            esc(expandLabel) +
+            '</span>' +
             '</button>';
         } else {
           itemThumbHtml =
@@ -1346,7 +1371,13 @@
       '<div class="settings-kv-row"><span class="settings-kv-row__label">Última actualización</span><span class="settings-kv-row__val">' + esc(formatShortDate(st.drive.lastSyncAt)) + '</span></div>' +
       '</div>' +
       '</div>' +
+      '<div class="settings-actions">' +
       '<button type="button" class="btn btn--outline" style="width:100%" data-action="open-picker-sim">Cambiar carpeta de Google Drive</button>' +
+      '<button type="button" class="btn btn--outline" style="width:100%" data-action="open-oauth-tutorial">' +
+      iconBook() +
+      '<span>Tutorial: Configurar OAuth Google Drive</span>' +
+      '</button>' +
+      '</div>' +
       '</section>' +
       '</div>'
     );
@@ -1388,49 +1419,115 @@
 
   /* ================= MODALES & CARGA DE FOTOS ================= */
 
-  function initModalPhotoFromIds(fotos) {
-    if (fotos && fotos.length) {
-      var fid = fotos[0];
-      var ph = Data.getState().photosCatalog[fid];
+  var MAX_ITEM_PHOTOS = 8;
+
+  var SAMPLE_PHOTO_VARIANTS = [
+    { scene: 'lights', caption: 'Foto principal de ejemplo' },
+    { scene: 'tools', caption: 'Detalle / vista alternativa' },
+    { scene: 'christmas_box', caption: 'Etiqueta o accesorios' },
+    { scene: 'warehouse', caption: 'Vista general en caja' }
+  ];
+
+  function initModalPhotoFromIds(fotos, allowMultiple) {
+    ui.modalPhotoMultiple = Boolean(allowMultiple);
+    ui.modalPhotos = [];
+    var stCatalog = Data.getState().photosCatalog;
+    var limit = ui.modalPhotoMultiple ? MAX_ITEM_PHOTOS : 1;
+    (fotos || []).forEach(function (fid) {
+      if (ui.modalPhotos.length >= limit) return;
+      var ph = stCatalog[fid];
       if (ph) {
-        ui.modalPhoto = { mode: 'existing', fileId: fid, data: ph };
-        return;
+        ui.modalPhotos.push({ mode: 'existing', fileId: fid, data: ph });
       }
-    }
-    ui.modalPhoto = { mode: 'none', fileId: null, data: null };
+    });
   }
 
-  function renderPhotoPickerHtml(labelText, sampleScene) {
-    var st = ui.modalPhoto;
-    var previewHtml = '';
+  function renderPhotoPickerHtml(labelText, sampleScene, allowMultiple) {
+    var isMulti = allowMultiple !== undefined ? Boolean(allowMultiple) : ui.modalPhotoMultiple;
+    ui.modalPhotoMultiple = isMulti;
+    var list = ui.modalPhotos || [];
+    var atLimit = isMulti && list.length >= MAX_ITEM_PHOTOS;
 
-    if (st.mode !== 'none' && st.data) {
-      var thumb = st.data.dataUrl
-        ? '<img src="' + esc(st.data.dataUrl) + '" alt="Vista previa de foto">'
-        : '<div class="photo-upload-box__svg">' + buildPhotoSceneSvg(st.data.scene || sampleScene, '') + '</div>';
-      previewHtml =
-        '<div class="photo-upload-box__preview">' +
-        thumb +
-        '<div style="min-width:0;flex:1">' +
-        '<div class="small" style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(st.data.caption || st.data.filename || 'Foto adjunta') + '</div>' +
-        '<div class="small muted">Lista para guardar</div>' +
-        '</div>' +
-        '<button type="button" class="btn btn--outline btn--sm" data-action="modal-remove-photo">Quitar</button>' +
-        '</div>';
-    }
+    var previewsHtml = list.length
+      ? '<div class="photo-upload-list">' +
+        list
+          .map(function (entry, idx) {
+            var ph = entry.data || {};
+            var thumb = ph.dataUrl
+              ? '<img src="' + esc(ph.dataUrl) + '" alt="Vista previa de foto ' + (idx + 1) + '">'
+              : '<div class="photo-upload-box__svg">' + buildPhotoSceneSvg(ph.scene || sampleScene, '') + '</div>';
+            var primaryBadge =
+              isMulti && idx === 0
+                ? '<span class="pill pill--id" title="Esta foto se muestra primero en la caja">Portada</span>'
+                : '';
+            var setPrimaryBtn =
+              isMulti && idx > 0
+                ? '<button type="button" class="btn btn--outline btn--sm" data-action="modal-primary-photo" data-idx="' +
+                  idx +
+                  '" title="Mostrar esta foto primero en la caja">Usar portada</button>'
+                : '';
+            return (
+              '<div class="photo-upload-box__preview">' +
+              thumb +
+              '<div style="min-width:0;flex:1">' +
+              '<div class="photo-upload-box__title-row">' +
+              primaryBadge +
+              '<span class="small" style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
+              esc(ph.caption || ph.filename || 'Foto adjunta') +
+              '</span>' +
+              '</div>' +
+              '<div class="small muted">Lista para guardar</div>' +
+              '</div>' +
+              '<div class="photo-upload-box__row-btns">' +
+              setPrimaryBtn +
+              '<button type="button" class="btn btn--outline btn--sm" data-action="modal-remove-photo" data-idx="' +
+              idx +
+              '">Quitar</button>' +
+              '</div>' +
+              '</div>'
+            );
+          })
+          .join('') +
+        '</div>'
+      : '';
+
+    var labelSuffix = isMulti ? ' · ' + list.length + '/' + MAX_ITEM_PHOTOS : '';
+    var multiHint = isMulti
+      ? '<div class="small muted">Podés adjuntar varias fotos. En la vista predeterminada de la caja se muestra solo la primera.</div>'
+      : '';
+    var fileBtnLabel = isMulti ? (list.length ? 'Agregar más fotos' : 'Elegir fotos') : 'Elegir foto';
 
     return (
       '<div class="field">' +
-      '<label>' + esc(labelText) + '</label>' +
-      '<div class="photo-upload-box" id="modal-photo-box" data-scene="' + esc(sampleScene) + '">' +
-      previewHtml +
-      '<div class="photo-upload-box__actions">' +
-      '<label class="btn btn--outline btn--sm file-input-btn">' +
-      iconPhoto() + '<span>Elegir foto</span>' +
-      '<input type="file" id="modal-photo-input" accept="image/*">' +
+      '<label>' +
+      esc(labelText + labelSuffix) +
       '</label>' +
-      '<button type="button" class="btn btn--outline btn--sm" data-action="modal-sample-photo" data-scene="' + esc(sampleScene) + '">Usar foto de ejemplo</button>' +
+      '<div class="photo-upload-box" id="modal-photo-box" data-scene="' +
+      esc(sampleScene) +
+      '" data-multi="' +
+      (isMulti ? '1' : '0') +
+      '">' +
+      previewsHtml +
+      '<div class="photo-upload-box__actions">' +
+      '<label class="btn btn--outline btn--sm file-input-btn' +
+      (atLimit ? ' is-disabled' : '') +
+      '">' +
+      iconPhoto() +
+      '<span>' +
+      esc(fileBtnLabel) +
+      '</span>' +
+      '<input type="file" id="modal-photo-input" accept="image/*"' +
+      (isMulti ? ' multiple' : '') +
+      (atLimit ? ' disabled' : '') +
+      '>' +
+      '</label>' +
+      '<button type="button" class="btn btn--outline btn--sm" data-action="modal-sample-photo" data-scene="' +
+      esc(sampleScene) +
+      '"' +
+      (atLimit ? ' disabled' : '') +
+      '>Usar foto de ejemplo</button>' +
       '</div>' +
+      multiHint +
       '</div>' +
       '</div>'
     );
@@ -1440,9 +1537,10 @@
     var box = document.getElementById('modal-photo-box');
     if (!box) return;
     var scene = box.getAttribute('data-scene') || 'generic';
+    var isMulti = box.getAttribute('data-multi') === '1';
     var field = box.parentNode;
-    var lbl = field.querySelector('label').textContent;
-    field.outerHTML = renderPhotoPickerHtml(lbl, scene);
+    var rawLbl = field.querySelector('label').textContent.replace(/\s*·\s*\d+\/\d+$/, '');
+    field.outerHTML = renderPhotoPickerHtml(rawLbl, scene, isMulti);
   }
 
   function compressImageFile(file, callback) {
@@ -1481,20 +1579,29 @@
   }
 
   function resolveModalPhotoSubmitArgs() {
-    if (ui.modalPhoto.mode === 'existing') return { action: 'keep', data: null };
-    if (ui.modalPhoto.mode === 'none') return { action: 'remove', data: null };
-    return { action: 'replace', data: ui.modalPhoto.data };
+    var list = (ui.modalPhotos || []).slice();
+    return {
+      action: 'sync',
+      photos: list,
+      firstData: list[0] && list[0].data ? list[0].data : null
+    };
   }
 
-  function openModal(html) {
-    document.getElementById('modal-card').innerHTML = html;
+  function openModal(html, cardClass) {
+    var card = document.getElementById('modal-card');
+    card.className = 'modal-card' + (cardClass ? ' ' + cardClass : '');
+    card.innerHTML = html;
     document.getElementById('modal-root').classList.remove('hidden');
   }
 
   function closeModal() {
     document.getElementById('modal-root').classList.add('hidden');
-    document.getElementById('modal-card').innerHTML = '';
-    ui.modalPhoto = { mode: 'none', fileId: null, data: null };
+    var card = document.getElementById('modal-card');
+    card.className = 'modal-card';
+    card.innerHTML = '';
+    ui.modalPhotos = [];
+    ui.modalPhotoMultiple = false;
+    ui.photoGallery = { ids: [], index: 0 };
     ui.itemCatalogBrowse = false;
     ui.moveModal = { itemId: null, filterAlmacen: '', filterQuery: '', selectedCajaId: null };
   }
@@ -1623,7 +1730,7 @@
 
   function openItemModal(idCaja, idItem) {
     var it = idItem ? Data.getItemById(idItem) : null;
-    initModalPhotoFromIds(it ? it.fotos : []);
+    initModalPhotoFromIds(it ? it.fotos : [], true);
     ui.itemCatalogBrowse = false;
 
     var activeCatCount = Data.getActiveCatalogo().length;
@@ -1649,7 +1756,7 @@
         '</div>' +
         '<div class="field" id="item-qty-field"><label for="item-qty-input">Cantidad</label><input type="number" name="cantidad" id="item-qty-input" min="0" value="' + esc(initialQtyVal) + '" placeholder="Opcional (ej: 3 unidades)"></div>' +
         '<div class="field"><label>Notas o detalles en esta caja</label><textarea name="descripcion" id="item-desc-input" rows="2" placeholder="Medidas, estado, color...">' + esc(it ? it.descripcion : '') + '</textarea></div>' +
-        renderPhotoPickerHtml('Foto del producto (opcional)', 'lights') +
+        renderPhotoPickerHtml('Fotos del producto (opcional)', 'lights', true) +
         '<label class="checkbox-row checkbox-row--card' + (initialCatalogId ? ' hidden' : '') + '" id="item-save-catalog-wrap">' +
         '<input type="checkbox" name="saveToCatalog" id="item-save-catalog-check">' +
         '<span><strong>Guardar en el catálogo reutilizable</strong><span class="small muted" style="display:block;font-weight:400">Opcional: para cosas que repetís en varias cajas y querés ver su total.</span></span>' +
@@ -1839,8 +1946,45 @@
     return buildPhotoSceneSvg(ph.scene, ph.caption);
   }
 
-  function openPhotoModal(fileId) {
-    var res = Data.downloadPhotoOnDemand(fileId);
+  function renderPhotoGalleryThumbsHtml(ids, activeIdx) {
+    if (!ids || ids.length <= 1) return '';
+    var catalog = Data.getState().photosCatalog;
+    return (
+      '<div class="photo-modal__thumbs" role="list" aria-label="Fotos adjuntas">' +
+      ids
+        .map(function (fid, idx) {
+          var ph = catalog[fid];
+          if (!ph) return '';
+          var media = ph.dataUrl
+            ? '<img src="' + esc(ph.dataUrl) + '" alt="Miniatura ' + (idx + 1) + '">'
+            : buildPhotoSceneSvg(ph.scene, '');
+          return (
+            '<button type="button" class="photo-modal__thumb' +
+            (idx === activeIdx ? ' is-active' : '') +
+            '" data-action="gallery-select" data-idx="' +
+            idx +
+            '" title="Ver foto ' +
+            (idx + 1) +
+            ' de ' +
+            ids.length +
+            '">' +
+            media +
+            '</button>'
+          );
+        })
+        .join('') +
+      '</div>'
+    );
+  }
+
+  function renderCurrentPhotoModal() {
+    var gallery = ui.photoGallery || { ids: [], index: 0 };
+    if (!gallery.ids.length) return;
+    var idx = Math.max(0, Math.min(gallery.ids.length - 1, gallery.index || 0));
+    gallery.index = idx;
+    var fid = gallery.ids[idx];
+
+    var res = Data.downloadPhotoOnDemand(fid);
     if (!res.ok) {
       showToast(res.message, 'error');
       return;
@@ -1849,17 +1993,79 @@
     renderChrome();
     renderSyncDrawer();
 
+    var total = gallery.ids.length;
+    var titleText = total > 1 ? 'Fotos (' + (idx + 1) + ' de ' + total + ')' : 'Foto';
+    var navBtnsHtml =
+      total > 1
+        ? '<div class="photo-modal__nav">' +
+          '<button type="button" class="btn btn--outline btn--sm" data-action="gallery-step" data-delta="-1" aria-label="Foto anterior">← Anterior</button>' +
+          '<button type="button" class="btn btn--outline btn--sm" data-action="gallery-step" data-delta="1" aria-label="Siguiente foto">Siguiente →</button>' +
+          '</div>'
+        : '';
+
     openModal(
-      '<div class="modal-head"><h3>Foto</h3><button type="button" class="icon-btn" data-action="close-modal">✕</button></div>' +
+      '<div class="modal-head"><h3>' +
+        esc(titleText) +
+        '</h3><button type="button" class="icon-btn" data-action="close-modal">✕</button></div>' +
         '<div class="photo-modal__frame">' +
         renderPhotoMediaHtml(ph, false) +
         '</div>' +
-        '<div class="small muted photo-modal__caption">' + esc(ph.caption) + '</div>' +
+        '<div class="photo-modal__meta-row">' +
+        '<div class="small muted photo-modal__caption">' +
+        esc(ph.caption) +
+        '</div>' +
+        navBtnsHtml +
+        '</div>' +
+        renderPhotoGalleryThumbsHtml(gallery.ids, idx) +
         '<div class="modal-foot">' +
-        '<button type="button" class="btn btn--outline" data-action="fullscreen-photo" data-fid="' + esc(ph.fileId) + '">' + iconExpand() + '<span>Pantalla completa</span></button>' +
+        '<button type="button" class="btn btn--outline" data-action="fullscreen-photo" data-fid="' +
+        esc(ph.fileId) +
+        '">' +
+        iconExpand() +
+        '<span>Pantalla completa</span></button>' +
         '<button type="button" class="btn btn--dark" data-action="close-modal">Cerrar</button>' +
         '</div>'
     );
+  }
+
+  function openPhotoModal(fileId, galleryIds) {
+    var catalog = Data.getState().photosCatalog;
+    var validList = Array.isArray(galleryIds) && galleryIds.length ? galleryIds.slice() : [fileId];
+    validList = validList.filter(function (id) {
+      return Boolean(catalog[id]);
+    });
+    if (!validList.length) {
+      showToast('Foto no disponible.', 'error');
+      return;
+    }
+    var startIdx = validList.indexOf(fileId);
+    ui.photoGallery = {
+      ids: validList,
+      index: startIdx !== -1 ? startIdx : 0
+    };
+    renderCurrentPhotoModal();
+  }
+
+  function stepPhotoGallery(delta, updateFullscreen) {
+    var gallery = ui.photoGallery;
+    if (!gallery || gallery.ids.length <= 1) return;
+    var total = gallery.ids.length;
+    gallery.index = ((gallery.index + delta) % total + total) % total;
+    var nextFid = gallery.ids[gallery.index];
+    if (updateFullscreen) {
+      var res = Data.downloadPhotoOnDemand(nextFid);
+      if (res.ok) {
+        renderChrome();
+        renderSyncDrawer();
+        openPhotoFullscreen(nextFid);
+      }
+      var mr = document.getElementById('modal-root');
+      if (mr && !mr.classList.contains('hidden')) {
+        renderCurrentPhotoModal();
+      }
+    } else {
+      renderCurrentPhotoModal();
+    }
   }
 
   function openPhotoFullscreen(fileId) {
@@ -1867,10 +2073,25 @@
     if (!ph) return;
     var box = document.getElementById('photo-lightbox');
     if (!box) return;
+    var gallery = ui.photoGallery;
+    var hasMulti = gallery && gallery.ids.length > 1;
+    var idx = hasMulti ? gallery.ids.indexOf(fileId) : -1;
+    if (hasMulti && idx !== -1) gallery.index = idx;
+    var counter = hasMulti && idx !== -1 ? 'Foto ' + (idx + 1) + ' de ' + gallery.ids.length + ' · ' : '';
+    var navHtml = hasMulti
+      ? '<button type="button" class="btn btn--outline btn--sm" data-action="fullscreen-step" data-delta="-1" aria-label="Foto anterior">←</button>' +
+        '<button type="button" class="btn btn--outline btn--sm" data-action="fullscreen-step" data-delta="1" aria-label="Siguiente foto">→</button>'
+      : '';
+
     box.innerHTML =
       '<div class="photo-lightbox__bar">' +
-      '<div class="photo-lightbox__caption">' + esc(ph.caption || ph.filename || 'Foto') + '</div>' +
+      '<div class="photo-lightbox__caption">' +
+      esc(counter + (ph.caption || ph.filename || 'Foto')) +
+      '</div>' +
+      '<div class="photo-lightbox__actions">' +
+      navHtml +
       '<button type="button" class="btn btn--outline btn--sm" data-action="close-fullscreen-photo">Salir de pantalla completa ✕</button>' +
+      '</div>' +
       '</div>' +
       '<div class="photo-lightbox__stage" data-action="close-fullscreen-photo">' +
       '<div class="photo-lightbox__content">' +
@@ -1946,6 +2167,174 @@
     );
   }
 
+  var OAUTH_GUIDE_GITHUB_URL = 'https://github.com/Tiago-Pujia/BoxHome/blob/develop/docs/google_drive_oauth.md';
+
+  function oauthConsoleLink(url, label) {
+    return (
+      '<a class="oauth-inline-link" href="' +
+      esc(url) +
+      '" target="_blank" rel="noopener noreferrer">' +
+      esc(label) +
+      ' ↗</a>'
+    );
+  }
+
+  var OAUTH_TUTORIAL_STEPS = [
+    {
+      tab: '1. Proyecto y APIs',
+      title: 'Crear proyecto y habilitar Drive + Picker',
+      route: 'Menú (☰) → Productos → APIs y servicios → Biblioteca',
+      urlPath: '/apis/library',
+      consoleUrl: 'https://console.cloud.google.com/apis/library',
+      consoleLabel: 'Abrir Biblioteca de APIs ↗',
+      bullets: [
+        'Ingresá a ' + oauthConsoleLink('https://console.cloud.google.com/', 'Google Cloud Console') + ' y creá o elegí un proyecto (ej. <code>BoxHome</code>).',
+        'Buscá ' + oauthConsoleLink('https://console.cloud.google.com/apis/library/drive.googleapis.com', 'Google Drive API') + ' y presioná <strong>Habilitar</strong>.',
+        'Buscá ' + oauthConsoleLink('https://console.cloud.google.com/apis/library/picker.googleapis.com', 'Google Picker API') + ' y presioná <strong>Habilitar</strong> (permite autorizar carpetas compartidas entre cuentas Google distintas).'
+      ],
+      tip: 'Si una API ya estaba activa, vas a ver el estado "API habilitada" en lugar del botón Habilitar.'
+    },
+    {
+      tab: '2. Marca',
+      title: 'Configurar Información de la marca',
+      route: 'APIs y servicios → Pantalla de consentimiento de OAuth → Información de la marca',
+      urlPath: '/auth/branding',
+      consoleUrl: 'https://console.cloud.google.com/auth/branding',
+      consoleLabel: 'Abrir Información de la marca ↗',
+      bullets: [
+        'Completá <strong>Nombre de la aplicación</strong> (<code>BoxHome</code>), <strong>Correo electrónico de asistencia al usuario</strong> y subí el <strong>Logotipo de la app</strong>.',
+        'En <strong>Dominio de la app</strong>, cargá la página principal, <strong>Política de Privacidad</strong>, <strong>Condiciones del Servicio</strong> y los <strong>Dominios autorizados</strong>.',
+        'Agregá tu correo en <strong>Información de contacto del desarrollador</strong> y tocá <strong>Guardar</strong>.'
+      ],
+      tip: 'La entrada clásica "Pantalla de consentimiento de OAuth" redirige directo a ' + oauthConsoleLink('https://console.cloud.google.com/auth/overview', 'Google Auth Platform') + '.'
+    },
+    {
+      tab: '3. Permisos',
+      title: 'Elegir el permiso no sensible drive.file',
+      route: 'Google Auth Platform → Acceso a los datos → Agregar o quitar permisos',
+      urlPath: '/auth/scopes',
+      consoleUrl: 'https://console.cloud.google.com/auth/scopes',
+      consoleLabel: 'Abrir Acceso a los datos ↗',
+      bullets: [
+        'Tocá <strong>Agregar o quitar permisos</strong> y filtrá la tabla por ' + oauthConsoleLink('https://console.cloud.google.com/apis/library/drive.googleapis.com', 'Google Drive API') + '.',
+        'Marcá únicamente <code>.../auth/drive.file</code> (aparece sin ícono de candado, bajo <strong>Tus permisos no sensibles</strong>).',
+        'Si querés mostrar el correo conectado, sumá <code>openid</code> / <code>email</code> y guardá con <strong>Actualizar</strong> → <strong>Save</strong>.'
+      ],
+      tip: 'Nunca marques .../auth/drive (con candado): es un alcance restringido que exige auditoría paga de seguridad.'
+    },
+    {
+      tab: '4. Público',
+      title: 'Elegir modo Prueba o En producción',
+      route: 'Google Auth Platform → Público y Centro de verificación',
+      urlPath: '/auth/audience',
+      consoleUrl: 'https://console.cloud.google.com/auth/audience',
+      consoleLabel: 'Abrir Público ↗',
+      bullets: [
+        'Dejá <strong>Tipo de usuario</strong> configurado en <strong>Usuarios externos</strong>.',
+        'En modo <strong>Prueba</strong> (uso personal/familiar), agregá los correos en <em>Usuarios de prueba</em> (límite 100; los tokens caducan cada <strong>7 días</strong>).',
+        'Para uso general en GitHub Releases, pasá a <strong>En producción</strong> y completá el ' + oauthConsoleLink('https://console.cloud.google.com/auth/verification', 'Centro de verificación') + ' (<em>Branding</em> + <em>Data access</em>).'
+      ],
+      tip: 'Como drive.file es no sensible, pasar a producción es gratuito y no requiere auditoría CASA.'
+    },
+    {
+      tab: '5. Clientes',
+      title: 'Crear IDs de cliente OAuth por plataforma',
+      route: 'Google Auth Platform → Clientes → + Crear cliente',
+      urlPath: '/auth/clients/create',
+      consoleUrl: 'https://console.cloud.google.com/auth/clients/create',
+      consoleLabel: 'Abrir Crear cliente ↗',
+      bullets: [
+        '<strong>Android:</strong> elegí tipo <strong>Android</strong>, cargá tu <em>Nombre del paquete</em> (<code>applicationId</code>) y la huella <strong>SHA-1</strong> (<code>keytool -list -v</code>).',
+        '<strong>Windows / Linux:</strong> elegí <strong>App de escritorio</strong> (flujo OAuth 2.0 + PKCE con loopback <code>127.0.0.1</code>).',
+        '<strong>Google Picker web:</strong> creá un cliente <strong>Aplicación web</strong> y una <strong>Clave de API</strong> en ' + oauthConsoleLink('https://console.cloud.google.com/apis/credentials', 'Credenciales') + ' restringida a <em>Google Picker API</em>.'
+      ],
+      tip: 'No subas client_secret, API keys ni archivos .jks/.keystore al repositorio Git.'
+    }
+  ];
+
+  function renderOauthTutorialModalHtml() {
+    var total = OAUTH_TUTORIAL_STEPS.length;
+    var stepIdx = Math.max(0, Math.min(total - 1, Number(ui.oauthTutorialStep) || 0));
+    ui.oauthTutorialStep = stepIdx;
+    var step = OAUTH_TUTORIAL_STEPS[stepIdx];
+
+    var tabsHtml = OAUTH_TUTORIAL_STEPS
+      .map(function (s, idx) {
+        var active = idx === stepIdx;
+        return (
+          '<button type="button" role="tab" aria-selected="' +
+          (active ? 'true' : 'false') +
+          '" class="oauth-tab' +
+          (active ? ' is-active' : '') +
+          '" data-action="oauth-tutorial-tab" data-step="' +
+          idx +
+          '">' +
+          esc(s.tab) +
+          '</button>'
+        );
+      })
+      .join('');
+
+    var bulletsHtml = step.bullets
+      .map(function (item) {
+        return '<li>' + item + '</li>';
+      })
+      .join('');
+
+    var navNextBtn =
+      stepIdx < total - 1
+        ? '<button type="button" class="btn btn--primary btn--sm" data-action="oauth-tutorial-next">Siguiente →</button>'
+        : '<button type="button" class="btn btn--dark btn--sm" data-action="close-modal">Finalizar</button>';
+
+    return (
+      '<div class="modal-head">' +
+      '<div>' +
+      '<h3>Configurar OAuth en Google Drive</h3>' +
+      '<div class="small muted" style="margin-top:2px">Tutorial rápido en ' + total + ' pasos para conectar tu nube</div>' +
+      '</div>' +
+      '<button type="button" class="icon-btn" data-action="close-modal" aria-label="Cerrar">✕</button>' +
+      '</div>' +
+      '<div class="oauth-tabs" role="tablist" aria-label="Pasos de configuración OAuth">' +
+      tabsHtml +
+      '</div>' +
+      '<div class="oauth-step-panel" role="tabpanel">' +
+      '<div class="oauth-step-panel__head">' +
+      '<span class="pill pill--id">Paso ' + (stepIdx + 1) + ' de ' + total + '</span>' +
+      '<a class="btn btn--outline btn--sm" href="' + esc(step.consoleUrl) + '" target="_blank" rel="noopener noreferrer">' +
+      esc(step.consoleLabel) +
+      '</a>' +
+      '</div>' +
+      '<h4 class="oauth-step-panel__title">' + esc(step.title) + '</h4>' +
+      '<div class="oauth-route-box">' +
+      '<span class="small muted">Ruta:</span> <strong>' + esc(step.route) + '</strong> ' +
+      '<code class="mono">' + esc(step.urlPath) + '</code>' +
+      '</div>' +
+      '<ol class="oauth-step-list">' +
+      bulletsHtml +
+      '</ol>' +
+      '<div class="oauth-step-tip small">' + step.tip + '</div>' +
+      '</div>' +
+      '<div class="oauth-modal__foot">' +
+      '<a class="btn btn--outline btn--sm" href="' + esc(OAUTH_GUIDE_GITHUB_URL) + '" target="_blank" rel="noopener noreferrer">Ver guía detallada en GitHub ↗</a>' +
+      '<div class="oauth-modal__nav">' +
+      '<button type="button" class="btn btn--outline btn--sm" data-action="oauth-tutorial-prev"' +
+      (stepIdx === 0 ? ' disabled' : '') +
+      '>← Anterior</button>' +
+      navNextBtn +
+      '</div>' +
+      '</div>'
+    );
+  }
+
+  function openOauthTutorialModal(stepIdx) {
+    if (typeof stepIdx === 'number') {
+      ui.oauthTutorialStep = stepIdx;
+    }
+    var card = document.getElementById('modal-card');
+    openModal(renderOauthTutorialModalHtml(), 'modal-card--wide');
+    if (card) card.scrollTop = 0;
+  }
+
   function openDeepLinkConnectModal(folderId) {
     openModal(
       '<div class="modal-head"><h3>Vincular inventario compartido</h3><button type="button" class="icon-btn" data-action="close-modal">✕</button></div>' +
@@ -1995,17 +2384,49 @@
 
     if (act === 'close-modal') return closeModal();
     if (act === 'modal-remove-photo') {
-      ui.modalPhoto = { mode: 'none', fileId: null, data: null };
+      var rmIdx = Number(actionBtn.getAttribute('data-idx'));
+      if (Number.isFinite(rmIdx) && rmIdx >= 0 && rmIdx < ui.modalPhotos.length) {
+        ui.modalPhotos.splice(rmIdx, 1);
+      } else {
+        ui.modalPhotos = [];
+      }
       refreshModalPhotoBox();
+      return;
+    }
+    if (act === 'modal-primary-photo') {
+      var pIdx = Number(actionBtn.getAttribute('data-idx'));
+      if (Number.isFinite(pIdx) && pIdx > 0 && pIdx < ui.modalPhotos.length) {
+        var picked = ui.modalPhotos.splice(pIdx, 1)[0];
+        ui.modalPhotos.unshift(picked);
+        refreshModalPhotoBox();
+      }
       return;
     }
     if (act === 'modal-sample-photo') {
       var scene = actionBtn.getAttribute('data-scene') || 'generic';
-      ui.modalPhoto = {
-        mode: 'sample',
-        fileId: null,
-        data: { scene: scene, caption: 'Foto de ejemplo adjunta' }
-      };
+      if (ui.modalPhotoMultiple) {
+        if (ui.modalPhotos.length >= MAX_ITEM_PHOTOS) {
+          showToast('Máximo ' + MAX_ITEM_PHOTOS + ' fotos por producto.', 'error');
+          return;
+        }
+        var variant = SAMPLE_PHOTO_VARIANTS[ui.modalPhotos.length % SAMPLE_PHOTO_VARIANTS.length];
+        ui.modalPhotos.push({
+          mode: 'sample',
+          fileId: null,
+          data: {
+            scene: variant.scene,
+            caption: variant.caption + ' (#' + (ui.modalPhotos.length + 1) + ')'
+          }
+        });
+      } else {
+        ui.modalPhotos = [
+          {
+            mode: 'sample',
+            fileId: null,
+            data: { scene: scene, caption: 'Foto de ejemplo adjunta' }
+          }
+        ];
+      }
       refreshModalPhotoBox();
       return;
     }
@@ -2118,7 +2539,26 @@
       return;
     }
 
-    if (act === 'view-photo') return openPhotoModal(actionBtn.getAttribute('data-fid'));
+    if (act === 'view-photo') {
+      var fid = actionBtn.getAttribute('data-fid');
+      var fidsAttr = actionBtn.getAttribute('data-fids');
+      var fids = fidsAttr ? fidsAttr.split(',').filter(Boolean) : [fid];
+      return openPhotoModal(fid, fids);
+    }
+    if (act === 'gallery-step') {
+      return stepPhotoGallery(Number(actionBtn.getAttribute('data-delta')) || 1, false);
+    }
+    if (act === 'gallery-select') {
+      var selIdx = Number(actionBtn.getAttribute('data-idx'));
+      if (Number.isFinite(selIdx) && ui.photoGallery.ids[selIdx]) {
+        ui.photoGallery.index = selIdx;
+        renderCurrentPhotoModal();
+      }
+      return;
+    }
+    if (act === 'fullscreen-step') {
+      return stepPhotoGallery(Number(actionBtn.getAttribute('data-delta')) || 1, true);
+    }
     if (act === 'fullscreen-photo') return openPhotoFullscreen(actionBtn.getAttribute('data-fid'));
     if (act === 'close-fullscreen-photo') return closePhotoFullscreen();
 
@@ -2264,6 +2704,22 @@
       Data.connectDriveFolder('1PickerNuevaCarpeta2026', 'Inventario Casa (Google Drive)');
       showToast('Carpeta de Google Drive actualizada.', 'ok');
       render();
+      return;
+    }
+    if (act === 'open-oauth-tutorial') {
+      openOauthTutorialModal(0);
+      return;
+    }
+    if (act === 'oauth-tutorial-tab') {
+      openOauthTutorialModal(Number(actionBtn.getAttribute('data-step')));
+      return;
+    }
+    if (act === 'oauth-tutorial-prev') {
+      openOauthTutorialModal((Number(ui.oauthTutorialStep) || 0) - 1);
+      return;
+    }
+    if (act === 'oauth-tutorial-next') {
+      openOauthTutorialModal((Number(ui.oauthTutorialStep) || 0) + 1);
     }
   });
 
@@ -2294,8 +2750,8 @@
       var ubic = form.ubicacion.value;
       var desc = form.descripcion.value;
       var resAlm = idAlm
-        ? Data.updateAlmacen(idAlm, ubic, desc, photoArgs.action, photoArgs.data)
-        : Data.createAlmacen(ubic, desc, photoArgs.data);
+        ? Data.updateAlmacen(idAlm, ubic, desc, photoArgs.action, photoArgs.photos)
+        : Data.createAlmacen(ubic, desc, photoArgs.firstData);
       closeModal();
       if (handleWriteResult(resAlm, idAlm ? 'Almacén actualizado.' : 'Almacén guardado.')) render();
       return;
@@ -2307,8 +2763,8 @@
       var nombre = form.nombre.value;
       var descCaja = form.descripcion.value;
       var resCaja = idCaja
-        ? Data.updateCaja(idCaja, nombre, descCaja, almId, photoArgs.action, photoArgs.data)
-        : Data.createCaja(almId, nombre, descCaja, photoArgs.data);
+        ? Data.updateCaja(idCaja, nombre, descCaja, almId, photoArgs.action, photoArgs.photos)
+        : Data.createCaja(almId, nombre, descCaja, photoArgs.firstData);
       closeModal();
       if (handleWriteResult(resCaja, idCaja ? 'Caja actualizada.' : 'Caja #' + resCaja.data.id_caja + ' creada.')) {
         render();
@@ -2339,7 +2795,7 @@
       var itemDesc = form.descripcion.value;
       var saveToCatalog = form.saveToCatalog ? form.saveToCatalog.checked : false;
       var resIt = idItem
-        ? Data.updateItem(idItem, itemName, itemDesc, qty, idCatalogo, photoArgs.action, photoArgs.data, showQtyChecked, saveToCatalog)
+        ? Data.updateItem(idItem, itemName, itemDesc, qty, idCatalogo, photoArgs.action, photoArgs.photos, showQtyChecked, saveToCatalog)
         : Data.addItemToCaja({
             id_caja: cajaId,
             id_catalogo: idCatalogo,
@@ -2348,7 +2804,7 @@
             mostrar_cantidad: showQtyChecked,
             descripcion: itemDesc,
             saveToCatalog: saveToCatalog,
-            photoInput: photoArgs.data
+            photos: photoArgs.photos
           });
       closeModal();
       if (handleWriteResult(resIt, idItem ? 'Producto actualizado.' : 'Producto guardado en la caja.')) render();
@@ -2436,11 +2892,35 @@
       refreshPdfBoxList();
       return;
     }
-    if (t.id === 'modal-photo-input' && t.files && t.files[0]) {
-      compressImageFile(t.files[0], function (compressed) {
-        ui.modalPhoto = { mode: 'custom', fileId: null, data: compressed };
-        refreshModalPhotoBox();
+    if (t.id === 'modal-photo-input' && t.files && t.files.length) {
+      var pickedFiles = Array.prototype.slice.call(t.files);
+      if (ui.modalPhotoMultiple) {
+        var remaining = MAX_ITEM_PHOTOS - ui.modalPhotos.length;
+        if (remaining <= 0) {
+          showToast('Máximo ' + MAX_ITEM_PHOTOS + ' fotos por producto.', 'error');
+          t.value = '';
+          return;
+        }
+        if (pickedFiles.length > remaining) {
+          showToast('Solo se agregaron las primeras ' + remaining + ' fotos (máx. ' + MAX_ITEM_PHOTOS + ').', 'error');
+          pickedFiles = pickedFiles.slice(0, remaining);
+        }
+      } else {
+        pickedFiles = [pickedFiles[0]];
+      }
+      pickedFiles.forEach(function (file) {
+        compressImageFile(file, function (compressed) {
+          if (ui.modalPhotoMultiple) {
+            if (ui.modalPhotos.length < MAX_ITEM_PHOTOS) {
+              ui.modalPhotos.push({ mode: 'custom', fileId: null, data: compressed });
+            }
+          } else {
+            ui.modalPhotos = [{ mode: 'custom', fileId: null, data: compressed }];
+          }
+          refreshModalPhotoBox();
+        });
       });
+      t.value = '';
       return;
     }
     if (t.id === 'pdf-paper-select') { ui.pdf.paper = t.value; renderMain(); syncPrintSheet(); }
@@ -2513,14 +2993,29 @@
     });
     document.getElementById('modal-backdrop').addEventListener('click', closeModal);
     document.addEventListener('keydown', function (ev) {
-      if (ev.key !== 'Escape') return;
       var lb = document.getElementById('photo-lightbox');
-      if (lb && !lb.classList.contains('hidden')) {
+      var lbOpen = Boolean(lb && !lb.classList.contains('hidden'));
+      var mr = document.getElementById('modal-root');
+      var modalOpen = Boolean(mr && !mr.classList.contains('hidden'));
+
+      if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+        var delta = ev.key === 'ArrowRight' ? 1 : -1;
+        if (lbOpen && ui.photoGallery.ids.length > 1) {
+          stepPhotoGallery(delta, true);
+          return;
+        }
+        if (modalOpen && document.querySelector('.photo-modal__thumbs') && ui.photoGallery.ids.length > 1) {
+          stepPhotoGallery(delta, false);
+          return;
+        }
+      }
+
+      if (ev.key !== 'Escape') return;
+      if (lbOpen) {
         closePhotoFullscreen();
         return;
       }
-      var mr = document.getElementById('modal-root');
-      if (mr && !mr.classList.contains('hidden')) {
+      if (modalOpen) {
         closeModal();
       }
     });
@@ -2562,6 +3057,9 @@
   }
   function iconExpand() {
     return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>';
+  }
+  function iconBook() {
+    return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>';
   }
   function iconSettings() {
     return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>';
