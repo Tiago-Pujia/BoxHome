@@ -421,7 +421,7 @@
             '<strong>' + esc(box.nombre) + '</strong>' +
             '<div class="small muted" style="margin-top:3px">' + esc(alm ? alm.ubicacion : '') + ' · ' + count + (count === 1 ? ' artículo' : ' artículos') + '</div>' +
             '</div>' +
-            '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + box.id_caja + '">Abrir ficha →</button>' +
+            '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + box.id_caja + '">Abrir caja →</button>' +
             '</div>'
           );
         })
@@ -523,6 +523,16 @@
     );
   }
 
+  function renderEntityPhotoButton(entity, st, emptyTitle) {
+    var photoFid = entity.fotos && entity.fotos.length && st.photosCatalog[entity.fotos[0]]
+      ? entity.fotos[0]
+      : null;
+    if (photoFid) {
+      return '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' + esc(photoFid) + '">' + iconPhoto() + '<span>Ver foto</span></button>';
+    }
+    return '<button type="button" class="btn btn--outline btn--sm" disabled title="' + esc(emptyTitle) + '">' + iconPhoto() + '<span>Ver foto</span></button>';
+  }
+
   function renderAlmacenesDefaultBody() {
     var st = Data.getState();
     var almacenes = Data.getActiveAlmacenes();
@@ -534,10 +544,7 @@
       .map(function (alm) {
         var boxCount = Data.countActiveBoxesInAlmacen(alm.id_almacen);
         var itemCount = Data.countActiveItemsInAlmacen(alm.id_almacen);
-        var almPhotoFid = alm.fotos.length && st.photosCatalog[alm.fotos[0]] ? alm.fotos[0] : null;
-        var almPhotoBtn = almPhotoFid
-          ? '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' + esc(almPhotoFid) + '">' + iconPhoto() + '<span>Ver foto</span></button>'
-          : '<button type="button" class="btn btn--outline btn--sm" disabled title="Este almacén no tiene foto">' + iconPhoto() + '<span>Ver foto</span></button>';
+        var almPhotoBtn = renderEntityPhotoButton(alm, st, 'Este almacén no tiene foto');
 
         return (
           '<article class="card entity-card">' +
@@ -639,6 +646,7 @@
       .map(function (box) {
         var itemsCount = Data.getActiveItemsInCaja(box.id_caja).length;
         var qrThumb = QR.toSvg('boxhome://caja/' + box.id_caja, { margin: 1 });
+        var boxPhotoBtn = renderEntityPhotoButton(box, st, 'Esta caja no tiene foto');
         return (
           '<article class="card entity-card">' +
           '<div class="entity-card__head">' +
@@ -652,11 +660,16 @@
           '<div class="entity-card__meta">' +
           '<span class="pill pill--slate">' + itemsCount + (itemsCount === 1 ? ' artículo' : ' artículos') + '</span>' +
           '</div>' +
-          '<div class="entity-card__actions box-card-actions">' +
-          '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + box.id_caja + '">Abrir ficha →</button>' +
+          '<div class="entity-card__actions box-card-actions--caja">' +
+          '<div class="box-card-actions__row">' +
+          '<button type="button" class="btn btn--dark btn--sm" data-action="open-caja" data-id="' + box.id_caja + '">Abrir caja →</button>' +
+          boxPhotoBtn +
+          '</div>' +
+          '<div class="box-card-actions__row box-card-actions__row--3">' +
           '<button type="button" class="btn btn--outline btn--sm" data-action="print-single-pdf" data-id="' + box.id_caja + '">Etiqueta PDF</button>' +
           '<button type="button" class="btn btn--outline btn--sm" data-action="edit-caja" data-id="' + box.id_caja + '">Editar / Mover</button>' +
-          '<button type="button" class="btn btn--danger-outline btn--sm" data-action="archive-caja" data-id="' + box.id_caja + '">Papelera</button>' +
+          '<button type="button" class="btn btn--danger-outline btn--sm box-card-actions__trash" data-action="archive-caja" data-id="' + box.id_caja + '" title="Enviar caja a papelera" aria-label="Enviar caja a papelera">' + iconTrash() + '</button>' +
+          '</div>' +
           '</div>' +
           '</article>'
         );
