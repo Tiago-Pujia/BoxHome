@@ -1809,6 +1809,7 @@
 
   global.BoxHomeData = {
     getState: function () { return state; },
+    stripDiacritics: stripDiacritics,
     getAlmacenById: getAlmacenById,
     getCajaById: getCajaById,
     getItemById: getItemById,

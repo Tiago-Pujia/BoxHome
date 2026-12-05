@@ -17,6 +17,12 @@
     viewportMode: 'desktop',
     syncDrawerOpen: false,
     itemCatalogBrowse: false,
+    moveModal: {
+      itemId: null,
+      filterAlmacen: '',
+      filterQuery: '',
+      selectedCajaId: null
+    },
     modalPhoto: {
       mode: 'none', // none | existing | custom | sample
       fileId: null,
@@ -714,9 +720,23 @@
 
     var itemsHtml = items
       .map(function (it) {
-        var itemPhotoBtn = it.fotos.length && st.photosCatalog[it.fotos[0]]
-          ? '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' + esc(it.fotos[0]) + '">' + iconPhoto() + '<span>Ver foto</span></button>'
-          : '';
+        var itemPhoto = it.fotos.length && st.photosCatalog[it.fotos[0]] ? st.photosCatalog[it.fotos[0]] : null;
+        var itemThumbHtml = '';
+        var itemPhotoBtn = '';
+        if (itemPhoto) {
+          var thumbMedia = itemPhoto.dataUrl
+            ? '<img src="' + esc(itemPhoto.dataUrl) + '" alt="' + esc(it.nombre) + '">'
+            : buildPhotoSceneSvg(itemPhoto.scene, '');
+          itemThumbHtml =
+            '<button type="button" class="item-row__thumb" data-action="view-photo" data-fid="' + esc(itemPhoto.fileId) + '" title="Expandir foto">' +
+            thumbMedia +
+            '</button>';
+          itemPhotoBtn =
+            '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' + esc(itemPhoto.fileId) + '">' +
+            iconExpand() +
+            '<span>Expandir foto</span>' +
+            '</button>';
+        }
         var qtyStepperHtml = it.mostrar_cantidad
           ? '<div class="qty-stepper" aria-label="Ajustar cantidad de ' + esc(it.nombre) + '">' +
             '<button type="button" data-action="qty-dec" data-id="' + it.id_producto_x_caja + '" title="Restar 1 unidad">−</button>' +
@@ -744,6 +764,8 @@
 
         return (
           '<div class="item-row">' +
+          '<div class="item-row__lead">' +
+          itemThumbHtml +
           '<div class="item-row__info">' +
           '<div class="item-row__top">' +
           '<span class="item-row__name">' + esc(it.nombre) + '</span>' +
@@ -751,6 +773,7 @@
           '</div>' +
           '<p class="entity-card__desc" style="margin-top:4px">' + esc(it.descripcion || 'Sin notas adicionales.') + '</p>' +
           '<div class="small muted" style="margin-top:4px">Actualizado: ' + esc(formatShortDate(it.fecha_modificacion)) + '</div>' +
+          '</div>' +
           '</div>' +
           '<div class="item-row__controls">' +
           '<div class="item-row__actions">' +
@@ -1367,6 +1390,7 @@
     document.getElementById('modal-card').innerHTML = '';
     ui.modalPhoto = { mode: 'none', fileId: null, data: null };
     ui.itemCatalogBrowse = false;
+    ui.moveModal = { itemId: null, filterAlmacen: '', filterQuery: '', selectedCajaId: null };
   }
 
   function openAlmacenModal(idAlmacen) {
@@ -1499,8 +1523,7 @@
     var activeCatCount = Data.getActiveCatalogo().length;
     var linkedCat = it && it.id_catalogo ? Data.getCatalogoById(it.id_catalogo) : null;
     var initialCatalogId = linkedCat && linkedCat.fecha_baja === null ? String(linkedCat.id_catalogo) : '';
-    var showQty = Boolean(it && it.mostrar_cantidad);
-    var qtyVal = it && it.mostrar_cantidad ? it.cantidad : 1;
+    var initialQtyVal = it && it.mostrar_cantidad ? String(it.cantidad) : '';
 
     openModal(
       '<div class="modal-head"><h3>' +
@@ -1518,8 +1541,7 @@
         '<input type="text" name="nombre" id="item-name-input" required autocomplete="off" value="' + esc(it ? it.nombre : '') + '" placeholder="Ej: Árbol de Navidad, Cable HDMI, Pilas AA...">' +
         '<div id="item-catalog-assistant">' + renderItemCatalogAssistantHtml(initialCatalogId, it ? it.nombre : '') + '</div>' +
         '</div>' +
-        '<label class="checkbox-row"><input type="checkbox" name="mostrar_cantidad" id="item-show-qty-toggle"' + (showQty ? ' checked' : '') + '> Especificar cantidad exacta</label>' +
-        '<div class="field' + (showQty ? '' : ' hidden') + '" id="item-qty-field"><label>Cantidad *</label><input type="number" name="cantidad" id="item-qty-input" min="0" value="' + qtyVal + '"' + (showQty ? ' required' : '') + '></div>' +
+        '<div class="field" id="item-qty-field"><label for="item-qty-input">Cantidad</label><input type="number" name="cantidad" id="item-qty-input" min="0" value="' + esc(initialQtyVal) + '" placeholder="Opcional (ej: 3 unidades)"></div>' +
         '<div class="field"><label>Notas o detalles en esta caja</label><textarea name="descripcion" id="item-desc-input" rows="2" placeholder="Medidas, estado, color...">' + esc(it ? it.descripcion : '') + '</textarea></div>' +
         renderPhotoPickerHtml('Foto del producto (opcional)', 'lights') +
         '<label class="checkbox-row checkbox-row--card' + (initialCatalogId ? ' hidden' : '') + '" id="item-save-catalog-wrap">' +
@@ -1585,6 +1607,86 @@
     );
   }
 
+  function getFilteredMoveBoxes() {
+    var it = ui.moveModal.itemId ? Data.getItemById(ui.moveModal.itemId) : null;
+    if (!it) return [];
+    var almFilter = ui.moveModal.filterAlmacen;
+    var q = Data.stripDiacritics(ui.moveModal.filterQuery || '');
+    var qNum = q.replace(/^#/, '');
+
+    return Data.getActiveCajas().filter(function (b) {
+      if (b.id_caja === it.id_caja) return false;
+      if (almFilter && String(b.id_almacen) !== String(almFilter)) return false;
+      if (!q) return true;
+      var alm = Data.getAlmacenById(b.id_almacen);
+      return (
+        Data.stripDiacritics(b.nombre).indexOf(q) !== -1 ||
+        (alm && Data.stripDiacritics(alm.ubicacion).indexOf(q) !== -1) ||
+        ('#' + b.id_caja).indexOf(q) !== -1 ||
+        (/^\d+$/.test(qNum) && String(b.id_caja).indexOf(qNum) !== -1)
+      );
+    });
+  }
+
+  function renderMoveBoxListHtml() {
+    var filtered = getFilteredMoveBoxes();
+    var hasSelected = filtered.some(function (b) {
+      return Number(b.id_caja) === Number(ui.moveModal.selectedCajaId);
+    });
+    if (!hasSelected) {
+      ui.moveModal.selectedCajaId = filtered.length ? filtered[0].id_caja : null;
+    }
+
+    var targetInput = document.getElementById('move-target-input');
+    if (targetInput) {
+      targetInput.value = ui.moveModal.selectedCajaId ? String(ui.moveModal.selectedCajaId) : '';
+    }
+    var submitBtn = document.getElementById('move-submit-btn');
+    if (submitBtn) {
+      submitBtn.disabled = !ui.moveModal.selectedCajaId;
+    }
+
+    if (!filtered.length) {
+      return '<div class="small muted move-box-empty">No hay cajas destino que coincidan con ese filtro.</div>';
+    }
+
+    return filtered
+      .map(function (b) {
+        var alm = Data.getAlmacenById(b.id_almacen);
+        var selected = Number(b.id_caja) === Number(ui.moveModal.selectedCajaId);
+        return (
+          '<button type="button" class="move-box-option' +
+          (selected ? ' is-selected' : '') +
+          '" data-action="select-move-box" data-id="' +
+          b.id_caja +
+          '">' +
+          '<div class="move-box-option__main">' +
+          '<span class="pill pill--id">#' +
+          b.id_caja +
+          '</span>' +
+          '<div class="move-box-option__text">' +
+          '<strong>' +
+          esc(b.nombre) +
+          '</strong>' +
+          '<span class="small muted">' +
+          esc(alm ? alm.ubicacion : '') +
+          '</span>' +
+          '</div>' +
+          '</div>' +
+          (selected ? '<span class="move-box-option__check" aria-hidden="true">✓</span>' : '') +
+          '</button>'
+        );
+      })
+      .join('');
+  }
+
+  function refreshMoveBoxList() {
+    var mount = document.getElementById('move-box-list');
+    if (mount) {
+      mount.innerHTML = renderMoveBoxListHtml();
+    }
+  }
+
   function openMoveItemModal(idItem) {
     var it = Data.getItemById(idItem);
     if (!it) return;
@@ -1593,11 +1695,23 @@
       showToast('Creá otra caja activa primero para poder mover este producto.', 'error');
       return;
     }
-    var opts = otherBoxes
-      .map(function (b) {
-        var alm = Data.getAlmacenById(b.id_almacen);
-        return '<option value="' + b.id_caja + '">Caja #' + b.id_caja + ' · ' + esc(b.nombre) + ' (' + esc(alm ? alm.ubicacion : '') + ')</option>';
-      })
+
+    ui.moveModal = {
+      itemId: it.id_producto_x_caja,
+      filterAlmacen: '',
+      filterQuery: '',
+      selectedCajaId: otherBoxes[0].id_caja
+    };
+
+    var availableAlms = Data.getActiveAlmacenes().filter(function (a) {
+      return otherBoxes.some(function (b) { return b.id_almacen === a.id_almacen; });
+    });
+    var almOpts = ['<option value="">Todos los almacenes</option>']
+      .concat(
+        availableAlms.map(function (a) {
+          return '<option value="' + a.id_almacen + '">' + esc(a.ubicacion) + '</option>';
+        })
+      )
       .join('');
 
     var askQty = Boolean(it.mostrar_cantidad && it.cantidad > 1);
@@ -1609,12 +1723,23 @@
     openModal(
       '<div class="modal-head"><h3>' + (askQty ? 'Mover unidades a otra caja' : 'Mover producto a otra caja') + '</h3><button type="button" class="icon-btn" data-action="close-modal">✕</button></div>' +
         '<form data-form="move-item" data-id="' + it.id_producto_x_caja + '">' +
+        '<input type="hidden" name="target_caja" id="move-target-input" value="' + esc(ui.moveModal.selectedCajaId) + '">' +
         '<div class="field"><label>Producto</label><input type="text" disabled value="' + esc(productLabel) + '"></div>' +
-        '<div class="field"><label>Caja destino *</label><select name="target_caja" required>' + opts + '</select></div>' +
+        '<div class="field">' +
+        '<label>Filtrar caja destino</label>' +
+        '<div class="move-filter-row">' +
+        '<select id="move-filter-almacen" aria-label="Filtrar por almacén">' + almOpts + '</select>' +
+        '<input type="text" id="move-filter-query" placeholder="Buscar por #ID o nombre..." aria-label="Filtrar caja por ID o nombre" autocomplete="off">' +
+        '</div>' +
+        '</div>' +
+        '<div class="field">' +
+        '<label>Caja destino *</label>' +
+        '<div id="move-box-list" class="move-box-list">' + renderMoveBoxListHtml() + '</div>' +
+        '</div>' +
         qtyControlHtml +
         '<div class="modal-foot">' +
         '<button type="button" class="btn btn--outline" data-action="close-modal">Cancelar</button>' +
-        '<button type="submit" class="btn btn--primary">' + (askQty ? 'Mover unidades' : 'Mover producto') + '</button>' +
+        '<button type="submit" id="move-submit-btn" class="btn btn--primary">' + (askQty ? 'Mover unidades' : 'Mover producto') + '</button>' +
         '</div></form>'
     );
   }
@@ -1820,6 +1945,11 @@
       if (unlinkInput) unlinkInput.value = '';
       ui.itemCatalogBrowse = false;
       refreshItemCatalogAssistant();
+      return;
+    }
+    if (act === 'select-move-box') {
+      ui.moveModal.selectedCajaId = Number(actionBtn.getAttribute('data-id'));
+      refreshMoveBoxList();
       return;
     }
 
@@ -2071,8 +2201,9 @@
       var cajaId = form.getAttribute('data-caja');
       var idCatalogo = form.id_catalogo.value || null;
       var itemName = form.nombre.value;
-      var showQtyChecked = form.mostrar_cantidad ? form.mostrar_cantidad.checked : false;
-      var qty = showQtyChecked ? form.cantidad.value : 1;
+      var rawQty = form.cantidad ? String(form.cantidad.value || '').trim() : '';
+      var showQtyChecked = rawQty !== '';
+      var qty = showQtyChecked ? Math.max(0, Number(rawQty)) : 1;
       var itemDesc = form.descripcion.value;
       var saveToCatalog = form.saveToCatalog ? form.saveToCatalog.checked : false;
       var resIt = idItem
@@ -2095,7 +2226,11 @@
     if (fType === 'move-item') {
       var mId = form.getAttribute('data-id');
       var movedSrc = Data.getItemById(mId);
-      var target = form.target_caja.value;
+      var target = form.target_caja ? form.target_caja.value : '';
+      if (!target) {
+        showToast('Elegí una caja destino válida.', 'error');
+        return;
+      }
       var moveQty = form.qty.value;
       var mRes = Data.moveItemUnits(mId, target, moveQty);
       closeModal();
@@ -2117,6 +2252,11 @@
     }
     if (ev.target.id === 'item-desc-input') {
       delete ev.target.dataset.autofilled;
+      return;
+    }
+    if (ev.target.id === 'move-filter-query') {
+      ui.moveModal.filterQuery = ev.target.value;
+      refreshMoveBoxList();
       return;
     }
     var pdfQtyAttr = ev.target.getAttribute('data-pdf-qty');
@@ -2149,17 +2289,9 @@
 
   document.addEventListener('change', function (ev) {
     var t = ev.target;
-    if (t.id === 'item-show-qty-toggle') {
-      var qtyField = document.getElementById('item-qty-field');
-      var qtyInput = document.getElementById('item-qty-input');
-      if (qtyField && qtyInput) {
-        qtyField.classList.toggle('hidden', !t.checked);
-        qtyInput.required = t.checked;
-        if (t.checked) {
-          if (!qtyInput.value || Number(qtyInput.value) < 1) qtyInput.value = 1;
-          qtyInput.focus();
-        }
-      }
+    if (t.id === 'move-filter-almacen') {
+      ui.moveModal.filterAlmacen = t.value;
+      refreshMoveBoxList();
       return;
     }
     if (t.id === 'modal-photo-input' && t.files && t.files[0]) {
@@ -2273,6 +2405,9 @@
   }
   function iconPhoto() {
     return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>';
+  }
+  function iconExpand() {
+    return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>';
   }
   function iconSettings() {
     return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>';

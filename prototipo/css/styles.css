@@ -1268,8 +1268,41 @@ button {
   gap: 12px;
 }
 
-.item-row__info {
+.item-row__lead {
   flex: 1 1 250px;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.item-row__thumb {
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid var(--slate-200);
+  background: var(--slate-50);
+  overflow: hidden;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: border-color 0.12s ease;
+}
+
+.item-row__thumb:hover {
+  border-color: var(--amber-600);
+}
+
+.item-row__thumb img,
+.item-row__thumb svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.item-row__info {
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -2099,6 +2132,90 @@ button {
   gap: 8px;
   font-size: 13.5px;
   color: var(--slate-900);
+}
+
+/* Move Item Box Filter & Picker */
+.move-filter-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+@media (max-width: 540px) {
+  .move-filter-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.move-box-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 196px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--slate-200);
+  border-radius: 10px;
+  background: var(--slate-50);
+}
+
+.move-box-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--slate-200);
+  border-radius: 9px;
+  background: #FFFFFF;
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.move-box-option:hover {
+  border-color: var(--slate-300);
+  background: var(--slate-50);
+}
+
+.move-box-option.is-selected {
+  border-color: var(--amber-600);
+  background: var(--amber-50);
+}
+
+.move-box-option__main {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+
+.move-box-option__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.move-box-option__text strong {
+  font-size: 13.5px;
+  color: var(--slate-900);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.move-box-option__check {
+  color: var(--amber-700);
+  font-weight: 700;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.move-box-empty {
+  padding: 14px 10px;
+  text-align: center;
 }
 
 /* Overlays RNF-04 & user_version */
