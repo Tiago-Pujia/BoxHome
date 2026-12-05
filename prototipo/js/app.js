@@ -23,10 +23,11 @@
       filterQuery: '',
       selectedCajaId: null
     },
-    modalPhoto: {
-      mode: 'none', // none | existing | custom | sample
-      fileId: null,
-      data: null
+    modalPhotos: [], // [{ mode: 'existing' | 'custom' | 'sample', fileId, data }]
+    modalPhotoMultiple: false,
+    photoGallery: {
+      ids: [],
+      index: 0
     },
     pdf: {
       paper: 'a4', // a4 | letter | thermal57
@@ -746,21 +747,44 @@
 
     var itemsHtml = items
       .map(function (it) {
-        var itemPhoto = it.fotos.length && st.photosCatalog[it.fotos[0]] ? st.photosCatalog[it.fotos[0]] : null;
+        var validPhotoIds = (it.fotos || []).filter(function (fid) {
+          return Boolean(st.photosCatalog[fid]);
+        });
+        var firstPhotoId = validPhotoIds[0] || null;
+        var itemPhoto = firstPhotoId ? st.photosCatalog[firstPhotoId] : null;
+        var fidsAttr = validPhotoIds.join(',');
         var itemThumbHtml = '';
         var itemPhotoBtn = '';
         if (itemPhoto) {
           var thumbMedia = itemPhoto.dataUrl
             ? '<img src="' + esc(itemPhoto.dataUrl) + '" alt="' + esc(it.nombre) + '">'
             : buildPhotoSceneSvg(itemPhoto.scene, '');
+          var multiBadge =
+            validPhotoIds.length > 1
+              ? '<span class="item-row__thumb-badge" aria-hidden="true">+' + (validPhotoIds.length - 1) + '</span>'
+              : '';
+          var expandLabel = validPhotoIds.length > 1 ? 'Expandir fotos (' + validPhotoIds.length + ')' : 'Expandir foto';
           itemThumbHtml =
-            '<button type="button" class="item-row__thumb" data-action="view-photo" data-fid="' + esc(itemPhoto.fileId) + '" title="Expandir foto">' +
+            '<button type="button" class="item-row__thumb" data-action="view-photo" data-fid="' +
+            esc(itemPhoto.fileId) +
+            '" data-fids="' +
+            esc(fidsAttr) +
+            '" title="' +
+            esc(expandLabel) +
+            '">' +
             thumbMedia +
+            multiBadge +
             '</button>';
           itemPhotoBtn =
-            '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' + esc(itemPhoto.fileId) + '">' +
+            '<button type="button" class="btn btn--outline btn--sm" data-action="view-photo" data-fid="' +
+            esc(itemPhoto.fileId) +
+            '" data-fids="' +
+            esc(fidsAttr) +
+            '">' +
             iconExpand() +
-            '<span>Expandir foto</span>' +
+            '<span>' +
+            esc(expandLabel) +
+            '</span>' +
             '</button>';
         } else {
           itemThumbHtml =
@@ -1395,49 +1419,115 @@
 
   /* ================= MODALES & CARGA DE FOTOS ================= */
 
-  function initModalPhotoFromIds(fotos) {
-    if (fotos && fotos.length) {
-      var fid = fotos[0];
-      var ph = Data.getState().photosCatalog[fid];
+  var MAX_ITEM_PHOTOS = 8;
+
+  var SAMPLE_PHOTO_VARIANTS = [
+    { scene: 'lights', caption: 'Foto principal de ejemplo' },
+    { scene: 'tools', caption: 'Detalle / vista alternativa' },
+    { scene: 'christmas_box', caption: 'Etiqueta o accesorios' },
+    { scene: 'warehouse', caption: 'Vista general en caja' }
+  ];
+
+  function initModalPhotoFromIds(fotos, allowMultiple) {
+    ui.modalPhotoMultiple = Boolean(allowMultiple);
+    ui.modalPhotos = [];
+    var stCatalog = Data.getState().photosCatalog;
+    var limit = ui.modalPhotoMultiple ? MAX_ITEM_PHOTOS : 1;
+    (fotos || []).forEach(function (fid) {
+      if (ui.modalPhotos.length >= limit) return;
+      var ph = stCatalog[fid];
       if (ph) {
-        ui.modalPhoto = { mode: 'existing', fileId: fid, data: ph };
-        return;
+        ui.modalPhotos.push({ mode: 'existing', fileId: fid, data: ph });
       }
-    }
-    ui.modalPhoto = { mode: 'none', fileId: null, data: null };
+    });
   }
 
-  function renderPhotoPickerHtml(labelText, sampleScene) {
-    var st = ui.modalPhoto;
-    var previewHtml = '';
+  function renderPhotoPickerHtml(labelText, sampleScene, allowMultiple) {
+    var isMulti = allowMultiple !== undefined ? Boolean(allowMultiple) : ui.modalPhotoMultiple;
+    ui.modalPhotoMultiple = isMulti;
+    var list = ui.modalPhotos || [];
+    var atLimit = isMulti && list.length >= MAX_ITEM_PHOTOS;
 
-    if (st.mode !== 'none' && st.data) {
-      var thumb = st.data.dataUrl
-        ? '<img src="' + esc(st.data.dataUrl) + '" alt="Vista previa de foto">'
-        : '<div class="photo-upload-box__svg">' + buildPhotoSceneSvg(st.data.scene || sampleScene, '') + '</div>';
-      previewHtml =
-        '<div class="photo-upload-box__preview">' +
-        thumb +
-        '<div style="min-width:0;flex:1">' +
-        '<div class="small" style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(st.data.caption || st.data.filename || 'Foto adjunta') + '</div>' +
-        '<div class="small muted">Lista para guardar</div>' +
-        '</div>' +
-        '<button type="button" class="btn btn--outline btn--sm" data-action="modal-remove-photo">Quitar</button>' +
-        '</div>';
-    }
+    var previewsHtml = list.length
+      ? '<div class="photo-upload-list">' +
+        list
+          .map(function (entry, idx) {
+            var ph = entry.data || {};
+            var thumb = ph.dataUrl
+              ? '<img src="' + esc(ph.dataUrl) + '" alt="Vista previa de foto ' + (idx + 1) + '">'
+              : '<div class="photo-upload-box__svg">' + buildPhotoSceneSvg(ph.scene || sampleScene, '') + '</div>';
+            var primaryBadge =
+              isMulti && idx === 0
+                ? '<span class="pill pill--id" title="Esta foto se muestra primero en la caja">Portada</span>'
+                : '';
+            var setPrimaryBtn =
+              isMulti && idx > 0
+                ? '<button type="button" class="btn btn--outline btn--sm" data-action="modal-primary-photo" data-idx="' +
+                  idx +
+                  '" title="Mostrar esta foto primero en la caja">Usar portada</button>'
+                : '';
+            return (
+              '<div class="photo-upload-box__preview">' +
+              thumb +
+              '<div style="min-width:0;flex:1">' +
+              '<div class="photo-upload-box__title-row">' +
+              primaryBadge +
+              '<span class="small" style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
+              esc(ph.caption || ph.filename || 'Foto adjunta') +
+              '</span>' +
+              '</div>' +
+              '<div class="small muted">Lista para guardar</div>' +
+              '</div>' +
+              '<div class="photo-upload-box__row-btns">' +
+              setPrimaryBtn +
+              '<button type="button" class="btn btn--outline btn--sm" data-action="modal-remove-photo" data-idx="' +
+              idx +
+              '">Quitar</button>' +
+              '</div>' +
+              '</div>'
+            );
+          })
+          .join('') +
+        '</div>'
+      : '';
+
+    var labelSuffix = isMulti ? ' · ' + list.length + '/' + MAX_ITEM_PHOTOS : '';
+    var multiHint = isMulti
+      ? '<div class="small muted">Podés adjuntar varias fotos. En la vista predeterminada de la caja se muestra solo la primera.</div>'
+      : '';
+    var fileBtnLabel = isMulti ? (list.length ? 'Agregar más fotos' : 'Elegir fotos') : 'Elegir foto';
 
     return (
       '<div class="field">' +
-      '<label>' + esc(labelText) + '</label>' +
-      '<div class="photo-upload-box" id="modal-photo-box" data-scene="' + esc(sampleScene) + '">' +
-      previewHtml +
-      '<div class="photo-upload-box__actions">' +
-      '<label class="btn btn--outline btn--sm file-input-btn">' +
-      iconPhoto() + '<span>Elegir foto</span>' +
-      '<input type="file" id="modal-photo-input" accept="image/*">' +
+      '<label>' +
+      esc(labelText + labelSuffix) +
       '</label>' +
-      '<button type="button" class="btn btn--outline btn--sm" data-action="modal-sample-photo" data-scene="' + esc(sampleScene) + '">Usar foto de ejemplo</button>' +
+      '<div class="photo-upload-box" id="modal-photo-box" data-scene="' +
+      esc(sampleScene) +
+      '" data-multi="' +
+      (isMulti ? '1' : '0') +
+      '">' +
+      previewsHtml +
+      '<div class="photo-upload-box__actions">' +
+      '<label class="btn btn--outline btn--sm file-input-btn' +
+      (atLimit ? ' is-disabled' : '') +
+      '">' +
+      iconPhoto() +
+      '<span>' +
+      esc(fileBtnLabel) +
+      '</span>' +
+      '<input type="file" id="modal-photo-input" accept="image/*"' +
+      (isMulti ? ' multiple' : '') +
+      (atLimit ? ' disabled' : '') +
+      '>' +
+      '</label>' +
+      '<button type="button" class="btn btn--outline btn--sm" data-action="modal-sample-photo" data-scene="' +
+      esc(sampleScene) +
+      '"' +
+      (atLimit ? ' disabled' : '') +
+      '>Usar foto de ejemplo</button>' +
       '</div>' +
+      multiHint +
       '</div>' +
       '</div>'
     );
@@ -1447,9 +1537,10 @@
     var box = document.getElementById('modal-photo-box');
     if (!box) return;
     var scene = box.getAttribute('data-scene') || 'generic';
+    var isMulti = box.getAttribute('data-multi') === '1';
     var field = box.parentNode;
-    var lbl = field.querySelector('label').textContent;
-    field.outerHTML = renderPhotoPickerHtml(lbl, scene);
+    var rawLbl = field.querySelector('label').textContent.replace(/\s*·\s*\d+\/\d+$/, '');
+    field.outerHTML = renderPhotoPickerHtml(rawLbl, scene, isMulti);
   }
 
   function compressImageFile(file, callback) {
@@ -1488,9 +1579,12 @@
   }
 
   function resolveModalPhotoSubmitArgs() {
-    if (ui.modalPhoto.mode === 'existing') return { action: 'keep', data: null };
-    if (ui.modalPhoto.mode === 'none') return { action: 'remove', data: null };
-    return { action: 'replace', data: ui.modalPhoto.data };
+    var list = (ui.modalPhotos || []).slice();
+    return {
+      action: 'sync',
+      photos: list,
+      firstData: list[0] && list[0].data ? list[0].data : null
+    };
   }
 
   function openModal(html, cardClass) {
@@ -1505,7 +1599,9 @@
     var card = document.getElementById('modal-card');
     card.className = 'modal-card';
     card.innerHTML = '';
-    ui.modalPhoto = { mode: 'none', fileId: null, data: null };
+    ui.modalPhotos = [];
+    ui.modalPhotoMultiple = false;
+    ui.photoGallery = { ids: [], index: 0 };
     ui.itemCatalogBrowse = false;
     ui.moveModal = { itemId: null, filterAlmacen: '', filterQuery: '', selectedCajaId: null };
   }
@@ -1634,7 +1730,7 @@
 
   function openItemModal(idCaja, idItem) {
     var it = idItem ? Data.getItemById(idItem) : null;
-    initModalPhotoFromIds(it ? it.fotos : []);
+    initModalPhotoFromIds(it ? it.fotos : [], true);
     ui.itemCatalogBrowse = false;
 
     var activeCatCount = Data.getActiveCatalogo().length;
@@ -1660,7 +1756,7 @@
         '</div>' +
         '<div class="field" id="item-qty-field"><label for="item-qty-input">Cantidad</label><input type="number" name="cantidad" id="item-qty-input" min="0" value="' + esc(initialQtyVal) + '" placeholder="Opcional (ej: 3 unidades)"></div>' +
         '<div class="field"><label>Notas o detalles en esta caja</label><textarea name="descripcion" id="item-desc-input" rows="2" placeholder="Medidas, estado, color...">' + esc(it ? it.descripcion : '') + '</textarea></div>' +
-        renderPhotoPickerHtml('Foto del producto (opcional)', 'lights') +
+        renderPhotoPickerHtml('Fotos del producto (opcional)', 'lights', true) +
         '<label class="checkbox-row checkbox-row--card' + (initialCatalogId ? ' hidden' : '') + '" id="item-save-catalog-wrap">' +
         '<input type="checkbox" name="saveToCatalog" id="item-save-catalog-check">' +
         '<span><strong>Guardar en el catálogo reutilizable</strong><span class="small muted" style="display:block;font-weight:400">Opcional: para cosas que repetís en varias cajas y querés ver su total.</span></span>' +
@@ -1850,8 +1946,45 @@
     return buildPhotoSceneSvg(ph.scene, ph.caption);
   }
 
-  function openPhotoModal(fileId) {
-    var res = Data.downloadPhotoOnDemand(fileId);
+  function renderPhotoGalleryThumbsHtml(ids, activeIdx) {
+    if (!ids || ids.length <= 1) return '';
+    var catalog = Data.getState().photosCatalog;
+    return (
+      '<div class="photo-modal__thumbs" role="list" aria-label="Fotos adjuntas">' +
+      ids
+        .map(function (fid, idx) {
+          var ph = catalog[fid];
+          if (!ph) return '';
+          var media = ph.dataUrl
+            ? '<img src="' + esc(ph.dataUrl) + '" alt="Miniatura ' + (idx + 1) + '">'
+            : buildPhotoSceneSvg(ph.scene, '');
+          return (
+            '<button type="button" class="photo-modal__thumb' +
+            (idx === activeIdx ? ' is-active' : '') +
+            '" data-action="gallery-select" data-idx="' +
+            idx +
+            '" title="Ver foto ' +
+            (idx + 1) +
+            ' de ' +
+            ids.length +
+            '">' +
+            media +
+            '</button>'
+          );
+        })
+        .join('') +
+      '</div>'
+    );
+  }
+
+  function renderCurrentPhotoModal() {
+    var gallery = ui.photoGallery || { ids: [], index: 0 };
+    if (!gallery.ids.length) return;
+    var idx = Math.max(0, Math.min(gallery.ids.length - 1, gallery.index || 0));
+    gallery.index = idx;
+    var fid = gallery.ids[idx];
+
+    var res = Data.downloadPhotoOnDemand(fid);
     if (!res.ok) {
       showToast(res.message, 'error');
       return;
@@ -1860,17 +1993,79 @@
     renderChrome();
     renderSyncDrawer();
 
+    var total = gallery.ids.length;
+    var titleText = total > 1 ? 'Fotos (' + (idx + 1) + ' de ' + total + ')' : 'Foto';
+    var navBtnsHtml =
+      total > 1
+        ? '<div class="photo-modal__nav">' +
+          '<button type="button" class="btn btn--outline btn--sm" data-action="gallery-step" data-delta="-1" aria-label="Foto anterior">← Anterior</button>' +
+          '<button type="button" class="btn btn--outline btn--sm" data-action="gallery-step" data-delta="1" aria-label="Siguiente foto">Siguiente →</button>' +
+          '</div>'
+        : '';
+
     openModal(
-      '<div class="modal-head"><h3>Foto</h3><button type="button" class="icon-btn" data-action="close-modal">✕</button></div>' +
+      '<div class="modal-head"><h3>' +
+        esc(titleText) +
+        '</h3><button type="button" class="icon-btn" data-action="close-modal">✕</button></div>' +
         '<div class="photo-modal__frame">' +
         renderPhotoMediaHtml(ph, false) +
         '</div>' +
-        '<div class="small muted photo-modal__caption">' + esc(ph.caption) + '</div>' +
+        '<div class="photo-modal__meta-row">' +
+        '<div class="small muted photo-modal__caption">' +
+        esc(ph.caption) +
+        '</div>' +
+        navBtnsHtml +
+        '</div>' +
+        renderPhotoGalleryThumbsHtml(gallery.ids, idx) +
         '<div class="modal-foot">' +
-        '<button type="button" class="btn btn--outline" data-action="fullscreen-photo" data-fid="' + esc(ph.fileId) + '">' + iconExpand() + '<span>Pantalla completa</span></button>' +
+        '<button type="button" class="btn btn--outline" data-action="fullscreen-photo" data-fid="' +
+        esc(ph.fileId) +
+        '">' +
+        iconExpand() +
+        '<span>Pantalla completa</span></button>' +
         '<button type="button" class="btn btn--dark" data-action="close-modal">Cerrar</button>' +
         '</div>'
     );
+  }
+
+  function openPhotoModal(fileId, galleryIds) {
+    var catalog = Data.getState().photosCatalog;
+    var validList = Array.isArray(galleryIds) && galleryIds.length ? galleryIds.slice() : [fileId];
+    validList = validList.filter(function (id) {
+      return Boolean(catalog[id]);
+    });
+    if (!validList.length) {
+      showToast('Foto no disponible.', 'error');
+      return;
+    }
+    var startIdx = validList.indexOf(fileId);
+    ui.photoGallery = {
+      ids: validList,
+      index: startIdx !== -1 ? startIdx : 0
+    };
+    renderCurrentPhotoModal();
+  }
+
+  function stepPhotoGallery(delta, updateFullscreen) {
+    var gallery = ui.photoGallery;
+    if (!gallery || gallery.ids.length <= 1) return;
+    var total = gallery.ids.length;
+    gallery.index = ((gallery.index + delta) % total + total) % total;
+    var nextFid = gallery.ids[gallery.index];
+    if (updateFullscreen) {
+      var res = Data.downloadPhotoOnDemand(nextFid);
+      if (res.ok) {
+        renderChrome();
+        renderSyncDrawer();
+        openPhotoFullscreen(nextFid);
+      }
+      var mr = document.getElementById('modal-root');
+      if (mr && !mr.classList.contains('hidden')) {
+        renderCurrentPhotoModal();
+      }
+    } else {
+      renderCurrentPhotoModal();
+    }
   }
 
   function openPhotoFullscreen(fileId) {
@@ -1878,10 +2073,25 @@
     if (!ph) return;
     var box = document.getElementById('photo-lightbox');
     if (!box) return;
+    var gallery = ui.photoGallery;
+    var hasMulti = gallery && gallery.ids.length > 1;
+    var idx = hasMulti ? gallery.ids.indexOf(fileId) : -1;
+    if (hasMulti && idx !== -1) gallery.index = idx;
+    var counter = hasMulti && idx !== -1 ? 'Foto ' + (idx + 1) + ' de ' + gallery.ids.length + ' · ' : '';
+    var navHtml = hasMulti
+      ? '<button type="button" class="btn btn--outline btn--sm" data-action="fullscreen-step" data-delta="-1" aria-label="Foto anterior">←</button>' +
+        '<button type="button" class="btn btn--outline btn--sm" data-action="fullscreen-step" data-delta="1" aria-label="Siguiente foto">→</button>'
+      : '';
+
     box.innerHTML =
       '<div class="photo-lightbox__bar">' +
-      '<div class="photo-lightbox__caption">' + esc(ph.caption || ph.filename || 'Foto') + '</div>' +
+      '<div class="photo-lightbox__caption">' +
+      esc(counter + (ph.caption || ph.filename || 'Foto')) +
+      '</div>' +
+      '<div class="photo-lightbox__actions">' +
+      navHtml +
       '<button type="button" class="btn btn--outline btn--sm" data-action="close-fullscreen-photo">Salir de pantalla completa ✕</button>' +
+      '</div>' +
       '</div>' +
       '<div class="photo-lightbox__stage" data-action="close-fullscreen-photo">' +
       '<div class="photo-lightbox__content">' +
@@ -2174,17 +2384,49 @@
 
     if (act === 'close-modal') return closeModal();
     if (act === 'modal-remove-photo') {
-      ui.modalPhoto = { mode: 'none', fileId: null, data: null };
+      var rmIdx = Number(actionBtn.getAttribute('data-idx'));
+      if (Number.isFinite(rmIdx) && rmIdx >= 0 && rmIdx < ui.modalPhotos.length) {
+        ui.modalPhotos.splice(rmIdx, 1);
+      } else {
+        ui.modalPhotos = [];
+      }
       refreshModalPhotoBox();
+      return;
+    }
+    if (act === 'modal-primary-photo') {
+      var pIdx = Number(actionBtn.getAttribute('data-idx'));
+      if (Number.isFinite(pIdx) && pIdx > 0 && pIdx < ui.modalPhotos.length) {
+        var picked = ui.modalPhotos.splice(pIdx, 1)[0];
+        ui.modalPhotos.unshift(picked);
+        refreshModalPhotoBox();
+      }
       return;
     }
     if (act === 'modal-sample-photo') {
       var scene = actionBtn.getAttribute('data-scene') || 'generic';
-      ui.modalPhoto = {
-        mode: 'sample',
-        fileId: null,
-        data: { scene: scene, caption: 'Foto de ejemplo adjunta' }
-      };
+      if (ui.modalPhotoMultiple) {
+        if (ui.modalPhotos.length >= MAX_ITEM_PHOTOS) {
+          showToast('Máximo ' + MAX_ITEM_PHOTOS + ' fotos por producto.', 'error');
+          return;
+        }
+        var variant = SAMPLE_PHOTO_VARIANTS[ui.modalPhotos.length % SAMPLE_PHOTO_VARIANTS.length];
+        ui.modalPhotos.push({
+          mode: 'sample',
+          fileId: null,
+          data: {
+            scene: variant.scene,
+            caption: variant.caption + ' (#' + (ui.modalPhotos.length + 1) + ')'
+          }
+        });
+      } else {
+        ui.modalPhotos = [
+          {
+            mode: 'sample',
+            fileId: null,
+            data: { scene: scene, caption: 'Foto de ejemplo adjunta' }
+          }
+        ];
+      }
       refreshModalPhotoBox();
       return;
     }
@@ -2297,7 +2539,26 @@
       return;
     }
 
-    if (act === 'view-photo') return openPhotoModal(actionBtn.getAttribute('data-fid'));
+    if (act === 'view-photo') {
+      var fid = actionBtn.getAttribute('data-fid');
+      var fidsAttr = actionBtn.getAttribute('data-fids');
+      var fids = fidsAttr ? fidsAttr.split(',').filter(Boolean) : [fid];
+      return openPhotoModal(fid, fids);
+    }
+    if (act === 'gallery-step') {
+      return stepPhotoGallery(Number(actionBtn.getAttribute('data-delta')) || 1, false);
+    }
+    if (act === 'gallery-select') {
+      var selIdx = Number(actionBtn.getAttribute('data-idx'));
+      if (Number.isFinite(selIdx) && ui.photoGallery.ids[selIdx]) {
+        ui.photoGallery.index = selIdx;
+        renderCurrentPhotoModal();
+      }
+      return;
+    }
+    if (act === 'fullscreen-step') {
+      return stepPhotoGallery(Number(actionBtn.getAttribute('data-delta')) || 1, true);
+    }
     if (act === 'fullscreen-photo') return openPhotoFullscreen(actionBtn.getAttribute('data-fid'));
     if (act === 'close-fullscreen-photo') return closePhotoFullscreen();
 
@@ -2489,8 +2750,8 @@
       var ubic = form.ubicacion.value;
       var desc = form.descripcion.value;
       var resAlm = idAlm
-        ? Data.updateAlmacen(idAlm, ubic, desc, photoArgs.action, photoArgs.data)
-        : Data.createAlmacen(ubic, desc, photoArgs.data);
+        ? Data.updateAlmacen(idAlm, ubic, desc, photoArgs.action, photoArgs.photos)
+        : Data.createAlmacen(ubic, desc, photoArgs.firstData);
       closeModal();
       if (handleWriteResult(resAlm, idAlm ? 'Almacén actualizado.' : 'Almacén guardado.')) render();
       return;
@@ -2502,8 +2763,8 @@
       var nombre = form.nombre.value;
       var descCaja = form.descripcion.value;
       var resCaja = idCaja
-        ? Data.updateCaja(idCaja, nombre, descCaja, almId, photoArgs.action, photoArgs.data)
-        : Data.createCaja(almId, nombre, descCaja, photoArgs.data);
+        ? Data.updateCaja(idCaja, nombre, descCaja, almId, photoArgs.action, photoArgs.photos)
+        : Data.createCaja(almId, nombre, descCaja, photoArgs.firstData);
       closeModal();
       if (handleWriteResult(resCaja, idCaja ? 'Caja actualizada.' : 'Caja #' + resCaja.data.id_caja + ' creada.')) {
         render();
@@ -2534,7 +2795,7 @@
       var itemDesc = form.descripcion.value;
       var saveToCatalog = form.saveToCatalog ? form.saveToCatalog.checked : false;
       var resIt = idItem
-        ? Data.updateItem(idItem, itemName, itemDesc, qty, idCatalogo, photoArgs.action, photoArgs.data, showQtyChecked, saveToCatalog)
+        ? Data.updateItem(idItem, itemName, itemDesc, qty, idCatalogo, photoArgs.action, photoArgs.photos, showQtyChecked, saveToCatalog)
         : Data.addItemToCaja({
             id_caja: cajaId,
             id_catalogo: idCatalogo,
@@ -2543,7 +2804,7 @@
             mostrar_cantidad: showQtyChecked,
             descripcion: itemDesc,
             saveToCatalog: saveToCatalog,
-            photoInput: photoArgs.data
+            photos: photoArgs.photos
           });
       closeModal();
       if (handleWriteResult(resIt, idItem ? 'Producto actualizado.' : 'Producto guardado en la caja.')) render();
@@ -2631,11 +2892,35 @@
       refreshPdfBoxList();
       return;
     }
-    if (t.id === 'modal-photo-input' && t.files && t.files[0]) {
-      compressImageFile(t.files[0], function (compressed) {
-        ui.modalPhoto = { mode: 'custom', fileId: null, data: compressed };
-        refreshModalPhotoBox();
+    if (t.id === 'modal-photo-input' && t.files && t.files.length) {
+      var pickedFiles = Array.prototype.slice.call(t.files);
+      if (ui.modalPhotoMultiple) {
+        var remaining = MAX_ITEM_PHOTOS - ui.modalPhotos.length;
+        if (remaining <= 0) {
+          showToast('Máximo ' + MAX_ITEM_PHOTOS + ' fotos por producto.', 'error');
+          t.value = '';
+          return;
+        }
+        if (pickedFiles.length > remaining) {
+          showToast('Solo se agregaron las primeras ' + remaining + ' fotos (máx. ' + MAX_ITEM_PHOTOS + ').', 'error');
+          pickedFiles = pickedFiles.slice(0, remaining);
+        }
+      } else {
+        pickedFiles = [pickedFiles[0]];
+      }
+      pickedFiles.forEach(function (file) {
+        compressImageFile(file, function (compressed) {
+          if (ui.modalPhotoMultiple) {
+            if (ui.modalPhotos.length < MAX_ITEM_PHOTOS) {
+              ui.modalPhotos.push({ mode: 'custom', fileId: null, data: compressed });
+            }
+          } else {
+            ui.modalPhotos = [{ mode: 'custom', fileId: null, data: compressed }];
+          }
+          refreshModalPhotoBox();
+        });
       });
+      t.value = '';
       return;
     }
     if (t.id === 'pdf-paper-select') { ui.pdf.paper = t.value; renderMain(); syncPrintSheet(); }
@@ -2708,14 +2993,29 @@
     });
     document.getElementById('modal-backdrop').addEventListener('click', closeModal);
     document.addEventListener('keydown', function (ev) {
-      if (ev.key !== 'Escape') return;
       var lb = document.getElementById('photo-lightbox');
-      if (lb && !lb.classList.contains('hidden')) {
+      var lbOpen = Boolean(lb && !lb.classList.contains('hidden'));
+      var mr = document.getElementById('modal-root');
+      var modalOpen = Boolean(mr && !mr.classList.contains('hidden'));
+
+      if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+        var delta = ev.key === 'ArrowRight' ? 1 : -1;
+        if (lbOpen && ui.photoGallery.ids.length > 1) {
+          stepPhotoGallery(delta, true);
+          return;
+        }
+        if (modalOpen && document.querySelector('.photo-modal__thumbs') && ui.photoGallery.ids.length > 1) {
+          stepPhotoGallery(delta, false);
+          return;
+        }
+      }
+
+      if (ev.key !== 'Escape') return;
+      if (lbOpen) {
         closePhotoFullscreen();
         return;
       }
-      var mr = document.getElementById('modal-root');
-      if (mr && !mr.classList.contains('hidden')) {
+      if (modalOpen) {
         closeModal();
       }
     });
