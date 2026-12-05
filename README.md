@@ -86,6 +86,7 @@ Para conocer el detalle técnico completo, diagramas, modelo de datos y planific
 * [Índice de Documentación](docs/README.md)
 * [Requerimientos y Ejemplo Completo](docs/requerimientos.md)
 * [Arquitectura y Protocolo de Sincronización](docs/arquitectura.md)
+* [Guía OAuth y Configuración de Google Drive](docs/google_drive_oauth.md)
 * [Esquema y Diccionario de Base de Datos](docs/base_de_datos.md)
 * [Estado Actual del Proyecto](docs/status.md)
 * [Roadmap](docs/roadmap.md)
