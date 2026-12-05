@@ -3007,6 +3007,17 @@ button {
   font-size: 12px;
 }
 
+.oauth-inline-link {
+  color: var(--amber-700);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.oauth-inline-link:hover {
+  color: var(--slate-900);
+}
+
 .oauth-step-tip {
   background: var(--amber-50);
   border: 1px solid rgba(217, 119, 6, 0.35);

@@ -1959,6 +1959,16 @@
 
   var OAUTH_GUIDE_GITHUB_URL = 'https://github.com/Tiago-Pujia/BoxHome/blob/develop/docs/google_drive_oauth.md';
 
+  function oauthConsoleLink(url, label) {
+    return (
+      '<a class="oauth-inline-link" href="' +
+      esc(url) +
+      '" target="_blank" rel="noopener noreferrer">' +
+      esc(label) +
+      ' ↗</a>'
+    );
+  }
+
   var OAUTH_TUTORIAL_STEPS = [
     {
       tab: '1. Proyecto y APIs',
@@ -1968,9 +1978,9 @@
       consoleUrl: 'https://console.cloud.google.com/apis/library',
       consoleLabel: 'Abrir Biblioteca de APIs ↗',
       bullets: [
-        'Ingresá a <strong>Google Cloud Console</strong> y creá o elegí un proyecto (ej. <code>BoxHome</code>).',
-        'Buscá <strong>Google Drive API</strong> y presioná <strong>Habilitar</strong>.',
-        'Buscá <strong>Google Picker API</strong> y presioná <strong>Habilitar</strong> (permite autorizar carpetas compartidas entre cuentas Google distintas).'
+        'Ingresá a ' + oauthConsoleLink('https://console.cloud.google.com/', 'Google Cloud Console') + ' y creá o elegí un proyecto (ej. <code>BoxHome</code>).',
+        'Buscá ' + oauthConsoleLink('https://console.cloud.google.com/apis/library/drive.googleapis.com', 'Google Drive API') + ' y presioná <strong>Habilitar</strong>.',
+        'Buscá ' + oauthConsoleLink('https://console.cloud.google.com/apis/library/picker.googleapis.com', 'Google Picker API') + ' y presioná <strong>Habilitar</strong> (permite autorizar carpetas compartidas entre cuentas Google distintas).'
       ],
       tip: 'Si una API ya estaba activa, vas a ver el estado "API habilitada" en lugar del botón Habilitar.'
     },
@@ -1986,7 +1996,7 @@
         'En <strong>Dominio de la app</strong>, cargá la página principal, <strong>Política de Privacidad</strong>, <strong>Condiciones del Servicio</strong> y los <strong>Dominios autorizados</strong>.',
         'Agregá tu correo en <strong>Información de contacto del desarrollador</strong> y tocá <strong>Guardar</strong>.'
       ],
-      tip: 'La entrada clásica "Pantalla de consentimiento de OAuth" redirige directo a Google Auth Platform.'
+      tip: 'La entrada clásica "Pantalla de consentimiento de OAuth" redirige directo a ' + oauthConsoleLink('https://console.cloud.google.com/auth/overview', 'Google Auth Platform') + '.'
     },
     {
       tab: '3. Permisos',
@@ -1996,7 +2006,7 @@
       consoleUrl: 'https://console.cloud.google.com/auth/scopes',
       consoleLabel: 'Abrir Acceso a los datos ↗',
       bullets: [
-        'Tocá <strong>Agregar o quitar permisos</strong> y filtrá la tabla por <strong>Google Drive API</strong>.',
+        'Tocá <strong>Agregar o quitar permisos</strong> y filtrá la tabla por ' + oauthConsoleLink('https://console.cloud.google.com/apis/library/drive.googleapis.com', 'Google Drive API') + '.',
         'Marcá únicamente <code>.../auth/drive.file</code> (aparece sin ícono de candado, bajo <strong>Tus permisos no sensibles</strong>).',
         'Si querés mostrar el correo conectado, sumá <code>openid</code> / <code>email</code> y guardá con <strong>Actualizar</strong> → <strong>Save</strong>.'
       ],
@@ -2012,7 +2022,7 @@
       bullets: [
         'Dejá <strong>Tipo de usuario</strong> configurado en <strong>Usuarios externos</strong>.',
         'En modo <strong>Prueba</strong> (uso personal/familiar), agregá los correos en <em>Usuarios de prueba</em> (límite 100; los tokens caducan cada <strong>7 días</strong>).',
-        'Para uso general en GitHub Releases, pasá a <strong>En producción</strong> y completá el <strong>Centro de verificación</strong> (<em>Branding</em> + <em>Data access</em>).'
+        'Para uso general en GitHub Releases, pasá a <strong>En producción</strong> y completá el ' + oauthConsoleLink('https://console.cloud.google.com/auth/verification', 'Centro de verificación') + ' (<em>Branding</em> + <em>Data access</em>).'
       ],
       tip: 'Como drive.file es no sensible, pasar a producción es gratuito y no requiere auditoría CASA.'
     },
@@ -2026,7 +2036,7 @@
       bullets: [
         '<strong>Android:</strong> elegí tipo <strong>Android</strong>, cargá tu <em>Nombre del paquete</em> (<code>applicationId</code>) y la huella <strong>SHA-1</strong> (<code>keytool -list -v</code>).',
         '<strong>Windows / Linux:</strong> elegí <strong>App de escritorio</strong> (flujo OAuth 2.0 + PKCE con loopback <code>127.0.0.1</code>).',
-        '<strong>Google Picker web:</strong> creá un cliente <strong>Aplicación web</strong> y una <strong>Clave de API</strong> en <em>Credenciales</em> restringida a <em>Google Picker API</em>.'
+        '<strong>Google Picker web:</strong> creá un cliente <strong>Aplicación web</strong> y una <strong>Clave de API</strong> en ' + oauthConsoleLink('https://console.cloud.google.com/apis/credentials', 'Credenciales') + ' restringida a <em>Google Picker API</em>.'
       ],
       tip: 'No subas client_secret, API keys ni archivos .jks/.keystore al repositorio Git.'
     }
@@ -2092,7 +2102,7 @@
       '<ol class="oauth-step-list">' +
       bulletsHtml +
       '</ol>' +
-      '<div class="oauth-step-tip small">' + esc(step.tip) + '</div>' +
+      '<div class="oauth-step-tip small">' + step.tip + '</div>' +
       '</div>' +
       '<div class="oauth-modal__foot">' +
       '<a class="btn btn--outline btn--sm" href="' + esc(OAUTH_GUIDE_GITHUB_URL) + '" target="_blank" rel="noopener noreferrer">Ver guía detallada en GitHub ↗</a>' +
