@@ -1,7 +1,7 @@
 # Estado del Proyecto (Status)
 
 **Última actualización:** 2026-12-05  
-**Rama de trabajo actual:** `feat/prototipo-ux-mejoras` (derivada de `develop`)  
+**Rama de trabajo actual:** `develop`  
 **Versión publicada en producción (`main`):** Ninguna todavía (Fase 1 completada; código Flutter en preparación).
 
 ---
