@@ -35,7 +35,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Fase 3 — Funcionalidades Core de Inventario, Fotos y Papelera *(Siguiente)*
+## Fase 3 — Funcionalidades Core de Inventario, Fotos y Papelera *(Completada)*
 
 * CRUD completo de **Almacenes**, **Cajas** (incluyendo reubicación) y **Contenido** (carga directa sin catálogo o vínculo opcional a `tbl_catalogo`).
 * Movimiento atómico rápido de unidades entre cajas (**RF-04**).
@@ -44,7 +44,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Fase 4 — Códigos QR, Deep Links y Etiquetas PDF
+## Fase 4 — Códigos QR, Deep Links y Etiquetas PDF *(Siguiente)*
 
 * Implementación de Deep Links (`app_links`):
   * `boxhome://caja/<id_caja>`
