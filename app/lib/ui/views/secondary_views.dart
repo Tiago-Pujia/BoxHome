@@ -1,7 +1,17 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
+import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/pdf/pdf_labels_generator.dart';
 import '../../core/qr/boxhome_qr.dart';
+import '../../core/qr/qr_image_decoder.dart';
 import '../../core/theme/boxhome_tokens.dart';
 import '../../data/local/boxhome_database.dart';
 import '../../data/models/inventory_models.dart';
@@ -26,11 +36,107 @@ class QrScannerView extends StatefulWidget {
 
 class _QrScannerViewState extends State<QrScannerView> {
   final TextEditingController _manualCtrl = TextEditingController();
+  MobileScannerController? _scannerController;
+  bool _cameraActive = false;
+  bool _handlingDetection = false;
+  bool _torchOn = false;
+
+  bool get _supportsLiveCamera =>
+      kIsWeb ||
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
 
   @override
   void dispose() {
     _manualCtrl.dispose();
+    _scannerController?.dispose();
     super.dispose();
+  }
+
+  void _startCamera() {
+    if (!_supportsLiveCamera) {
+      widget.controller.showToast(
+        'En escritorio Linux/Windows usá "Escanear imagen QR" o el acceso manual #ID.',
+      );
+      return;
+    }
+    _scannerController?.dispose();
+    _scannerController = MobileScannerController(
+      formats: const [BarcodeFormat.qrCode],
+    );
+    setState(() {
+      _cameraActive = true;
+      _handlingDetection = false;
+      _torchOn = false;
+    });
+  }
+
+  void _stopCamera() {
+    _scannerController?.dispose();
+    _scannerController = null;
+    if (mounted) {
+      setState(() {
+        _cameraActive = false;
+        _torchOn = false;
+      });
+    }
+  }
+
+  Future<void> _toggleTorch() async {
+    final ctrl = _scannerController;
+    if (ctrl == null) return;
+    try {
+      await ctrl.toggleTorch();
+      if (mounted) {
+        setState(() => _torchOn = !_torchOn);
+      }
+    } catch (_) {
+      widget.controller.showToast(
+        'Este dispositivo no dispone de linterna controlable.',
+        isError: true,
+      );
+    }
+  }
+
+  Future<void> _onBarcodeDetect(BarcodeCapture capture) async {
+    if (_handlingDetection) return;
+    for (final barcode in capture.barcodes) {
+      final raw = barcode.rawValue?.trim();
+      if (raw != null && raw.isNotEmpty) {
+        _handlingDetection = true;
+        _stopCamera();
+        await widget.controller.handleManualOrQrInput(raw);
+        return;
+      }
+    }
+  }
+
+  Future<void> _scanFromImageFile() async {
+    try {
+      final picked = await FilePicker.pickFile(
+        dialogTitle: 'Seleccionar imagen con código QR',
+        type: FileType.image,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final decoded = QrImageDecoder.decodeFromImageBytes(bytes);
+      if (decoded.trim().isEmpty) {
+        widget.controller.showToast(
+          'No se detectó ningún código QR válido en la imagen seleccionada.',
+          isError: true,
+        );
+        return;
+      }
+      await widget.controller.handleManualOrQrInput(decoded);
+    } on QrDecodeException catch (e) {
+      widget.controller.showToast(e.message, isError: true);
+    } catch (e) {
+      widget.controller.showToast(
+        'Error al leer la imagen QR: $e',
+        isError: true,
+      );
+    }
   }
 
   void _submit() {
@@ -42,8 +148,8 @@ class _QrScannerViewState extends State<QrScannerView> {
   @override
   Widget build(BuildContext context) {
     final viewfinder = Container(
-      constraints: const BoxConstraints(minHeight: 290),
-      padding: const EdgeInsets.all(24),
+      constraints: const BoxConstraints(minHeight: 310),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
@@ -55,41 +161,131 @@ class _QrScannerViewState extends State<QrScannerView> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Container(
-            width: 170,
-            height: 170,
-            decoration: BoxDecoration(
-              color: const Color(0x0AFFFFFF),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: const Color(0xB3FBBF24),
-                width: 2,
+          if (_cameraActive && _scannerController != null)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: SizedBox(
+                height: 240,
+                width: double.infinity,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    MobileScanner(
+                      controller: _scannerController,
+                      onDetect: _onBarcodeDetect,
+                      errorBuilder: (ctx, err) => Container(
+                        color: BoxHomeTokens.slate900,
+                        padding: const EdgeInsets.all(16),
+                        alignment: Alignment.center,
+                        child: Text(
+                          'No se pudo acceder a la cámara (${err.errorCode.name}). Usá "Escanear imagen QR" o el ingreso manual.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                    IgnorePointer(
+                      child: Container(
+                        width: 170,
+                        height: 170,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: const Color(0xCCFBBF24),
+                            width: 2.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            Container(
+              width: 170,
+              height: 170,
+              decoration: BoxDecoration(
+                color: const Color(0x0AFFFFFF),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: const Color(0xB3FBBF24),
+                  width: 2,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: const BoxHomeQrView(
+                data: 'boxhome://caja/14',
+                size: 120,
+                foregroundColor: Colors.white,
+                backgroundColor: BoxHomeTokens.slate900,
               ),
             ),
-            alignment: Alignment.center,
-            child: const BoxHomeQrView(
-              data: 'boxhome://caja/14',
-              size: 120,
-              foregroundColor: Colors.white,
-              backgroundColor: BoxHomeTokens.slate900,
-            ),
-          ),
           const SizedBox(height: 14),
-          const Text(
-            'Lector de Código QR',
-            style: TextStyle(
+          Text(
+            _cameraActive ? 'Cámara activa · Apuntá al QR' : 'Lector de Código QR',
+            style: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.w700,
               fontSize: 15,
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Apuntá la cámara a la etiqueta de una caja o a un QR de invitación familiar (cámara nativa activa en Fase 4).',
+          Text(
+            _supportsLiveCamera
+                ? 'Escaneá la etiqueta de una caja o un QR de invitación familiar con la cámara o desde una imagen.'
+                : 'Cargá una foto/captura de una etiqueta QR o de una invitación familiar, o abrí la caja por #ID.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: BoxHomeTokens.slate300, fontSize: 12.5),
+            style: const TextStyle(color: BoxHomeTokens.slate300, fontSize: 12.5),
           ),
           const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              if (_cameraActive) ...[
+                BoxHomeButton(
+                  label: _torchOn ? 'Apagar linterna' : 'Linterna',
+                  small: true,
+                  leadingIcon: _torchOn
+                      ? Icons.flash_off_rounded
+                      : Icons.flash_on_rounded,
+                  variant: BoxHomeButtonVariant.dark,
+                  onPressed: _toggleTorch,
+                ),
+                BoxHomeButton(
+                  label: 'Detener cámara',
+                  small: true,
+                  leadingIcon: Icons.stop_circle_outlined,
+                  variant: BoxHomeButtonVariant.primary,
+                  onPressed: _stopCamera,
+                ),
+              ] else ...[
+                if (_supportsLiveCamera)
+                  BoxHomeButton(
+                    label: 'Activar cámara QR',
+                    small: true,
+                    leadingIcon: Icons.videocam_outlined,
+                    variant: BoxHomeButtonVariant.primary,
+                    onPressed: _startCamera,
+                  ),
+                BoxHomeButton(
+                  label: 'Escanear imagen QR',
+                  small: true,
+                  leadingIcon: Icons.image_search_rounded,
+                  variant: _supportsLiveCamera
+                      ? BoxHomeButtonVariant.dark
+                      : BoxHomeButtonVariant.primary,
+                  onPressed: _scanFromImageFile,
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -98,7 +294,7 @@ class _QrScannerViewState extends State<QrScannerView> {
               BoxHomeButton(
                 label: 'Probar enlace Caja #14',
                 small: true,
-                variant: BoxHomeButtonVariant.primary,
+                variant: BoxHomeButtonVariant.dark,
                 onPressed: () =>
                     widget.controller.handleDeepLinkUri('boxhome://caja/14'),
               ),
@@ -211,6 +407,79 @@ class PdfLabelsView extends StatelessWidget {
   final BoxHomeController controller;
   final bool isMobile;
 
+  String _defaultPdfFileName() {
+    if (controller.pdfPaper == 'thermal57') {
+      return 'boxhome-etiquetas-termica-57mm.pdf';
+    }
+    return 'boxhome-etiquetas-${controller.pdfPaper}-${controller.pdfTemplate}.pdf';
+  }
+
+  PdfLabelsJob _buildPdfJob(List<CajaRecord> selectedBoxes) {
+    return PdfLabelsJob(
+      paper: controller.pdfPaper,
+      template: controller.pdfTemplate,
+      includeLocation: controller.pdfIncludeLocation,
+      entries: [
+        for (final b in selectedBoxes)
+          PdfLabelBoxEntry(
+            idCaja: b.idCaja,
+            nombre: b.nombre,
+            ubicacion: controller.db?.getAlmacenById(b.idAlmacen)?.ubicacion,
+            copies: controller.getPdfCopies(b.idCaja),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _exportPdfFile(
+    List<CajaRecord> selectedBoxes,
+    int totalLabels,
+  ) async {
+    try {
+      final bytes = await PdfLabelsGenerator.generatePdfBytes(
+        _buildPdfJob(selectedBoxes),
+      );
+      final saved = await FilePicker.saveFile(
+        dialogTitle: 'Guardar etiquetas PDF de BoxHome',
+        fileName: _defaultPdfFileName(),
+        bytes: bytes,
+        mimeType: 'application/pdf',
+      );
+      if (saved != null) {
+        controller.showToast(
+          'PDF guardado correctamente ($totalLabels etiqueta(s)).',
+        );
+      }
+    } catch (e) {
+      controller.showToast('Error al exportar PDF: $e', isError: true);
+    }
+  }
+
+  Future<void> _openPdfForPrinting(
+    List<CajaRecord> selectedBoxes,
+    int totalLabels,
+  ) async {
+    try {
+      final bytes = await PdfLabelsGenerator.generatePdfBytes(
+        _buildPdfJob(selectedBoxes),
+      );
+      final tempDir = await getTemporaryDirectory();
+      final outFile = File(p.join(tempDir.path, _defaultPdfFileName()));
+      await outFile.writeAsBytes(bytes, flush: true);
+      final opened = await launchUrl(
+        Uri.file(outFile.path),
+        mode: LaunchMode.externalApplication,
+      );
+      controller.showToast(
+        opened
+            ? 'PDF abierto para imprimir ($totalLabels etiqueta(s)).'
+            : 'PDF generado en ${outFile.path}',
+      );
+    } catch (e) {
+      controller.showToast('Error al preparar impresión PDF: $e', isError: true);
+    }
+  }
+
   List<CajaRecord> _filteredBoxes() {
     final all = controller.activeCajas;
     final almFilter = controller.pdfFilterAlmacen;
@@ -273,16 +542,29 @@ class PdfLabelsView extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: controller.pdfPaper,
             items: const [
-              DropdownMenuItem(value: 'a4', child: Text('A4 (210 × 297 mm)')),
+              DropdownMenuItem(
+                value: 'a4',
+                child: Text(
+                  'A4 (210 × 297 mm)',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
               DropdownMenuItem(
                 value: 'letter',
-                child: Text('Carta / Letter (215.9 × 279.4 mm)'),
+                child: Text(
+                  'Carta / Letter (215.9 × 279.4 mm)',
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               DropdownMenuItem(
                 value: 'thermal57',
-                child: Text('Mini impresora térmica portátil (57 mm)'),
+                child: Text(
+                  'Mini impresora térmica portátil (57 mm)',
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
             onChanged: (val) {
@@ -313,19 +595,29 @@ class PdfLabelsView extends StatelessWidget {
             ),
             const SizedBox(height: 5),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: controller.pdfTemplate,
               items: const [
                 DropdownMenuItem(
                   value: '2x4',
-                  child: Text('Grilla 2 × 4 (8 por hoja)'),
+                  child: Text(
+                    'Grilla 2 × 4 (8 por hoja)',
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
                 DropdownMenuItem(
                   value: '3x7',
-                  child: Text('Grilla 3 × 7 (21 por hoja)'),
+                  child: Text(
+                    'Grilla 3 × 7 (21 por hoja)',
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
                 DropdownMenuItem(
                   value: '1x1',
-                  child: Text('Etiqueta Grande Individual'),
+                  child: Text(
+                    'Etiqueta Grande Individual',
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
               onChanged: (val) {
@@ -333,7 +625,36 @@ class PdfLabelsView extends StatelessWidget {
               },
             ),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
+          InkWell(
+            borderRadius: BorderRadius.circular(9),
+            onTap: () =>
+                controller.setPdfIncludeLocation(!controller.pdfIncludeLocation),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Checkbox(
+                    value: controller.pdfIncludeLocation,
+                    visualDensity: VisualDensity.compact,
+                    onChanged: (v) =>
+                        controller.setPdfIncludeLocation(v ?? true),
+                  ),
+                  const SizedBox(width: 4),
+                  const Expanded(
+                    child: Text(
+                      'Incluir ubicación del almacén en cada etiqueta',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: BoxHomeTokens.slate700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
           Row(
             children: [
               const Expanded(
@@ -367,14 +688,24 @@ class PdfLabelsView extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           DropdownButtonFormField<int?>(
+            isExpanded: true,
             initialValue: controller.pdfFilterAlmacen,
             items: [
               const DropdownMenuItem(
                 value: null,
-                child: Text('Todos los almacenes'),
+                child: Text(
+                  'Todos los almacenes',
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               for (final a in controller.activeAlmacenes)
-                DropdownMenuItem(value: a.idAlmacen, child: Text(a.ubicacion)),
+                DropdownMenuItem(
+                  value: a.idAlmacen,
+                  child: Text(
+                    a.ubicacion,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
             ],
             onChanged: controller.setPdfFilterAlmacen,
           ),
@@ -553,14 +884,22 @@ class PdfLabelsView extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           BoxHomeButton(
-            label: 'Imprimir / Guardar PDF (Fase 4)',
+            label: 'Guardar / Exportar PDF',
             variant: BoxHomeButtonVariant.primary,
+            leadingIcon: Icons.download_rounded,
             expandWidth: true,
             onPressed: selectedBoxes.isEmpty
                 ? null
-                : () => controller.showToast(
-                    'Vista previa validada; exportación binaria PDF programada en Fase 4.',
-                  ),
+                : () => _exportPdfFile(selectedBoxes, totalLabels),
+          ),
+          const SizedBox(height: 8),
+          BoxHomeButton(
+            label: 'Imprimir / Abrir en visor PDF',
+            leadingIcon: Icons.print_outlined,
+            expandWidth: true,
+            onPressed: selectedBoxes.isEmpty
+                ? null
+                : () => _openPdfForPrinting(selectedBoxes, totalLabels),
           ),
         ],
       ),
@@ -767,7 +1106,7 @@ class _PdfPaperStage extends StatelessWidget {
                       fontSize: 14,
                     ),
                   ),
-                  if (alm != null)
+                  if (controller.pdfIncludeLocation && alm != null)
                     Text(
                       alm.ubicacion,
                       textAlign: TextAlign.center,
@@ -800,7 +1139,7 @@ class _PdfPaperStage extends StatelessWidget {
                                 : (isCompact ? 12 : 14.5),
                           ),
                         ),
-                        if (alm != null)
+                        if (controller.pdfIncludeLocation && alm != null)
                           Text(
                             alm.ubicacion,
                             style: TextStyle(
@@ -1241,14 +1580,64 @@ class SettingsAndShareView extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          BoxHomeButton(
-            label: 'Copiar enlace de invitación',
-            variant: BoxHomeButtonVariant.primary,
-            expandWidth: true,
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: shareUri));
-              controller.showToast('Enlace de invitación copiado.');
-            },
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              BoxHomeButton(
+                label: 'Copiar enlace de invitación',
+                variant: BoxHomeButtonVariant.primary,
+                expandWidth: true,
+                leadingIcon: Icons.copy_rounded,
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: shareUri));
+                  controller.showToast('Enlace de invitación copiado.');
+                },
+              ),
+              const SizedBox(height: 8),
+              BoxHomeButton(
+                label: 'Guardar imagen QR (.png)',
+                expandWidth: true,
+                leadingIcon: Icons.download_rounded,
+                onPressed: () async {
+                  try {
+                    final pngBytes = BoxHomeQr.renderPngBytes(
+                      shareUri,
+                      targetSizePx: 640,
+                    );
+                    final saved = await FilePicker.saveFile(
+                      dialogTitle: 'Guardar código QR de invitación',
+                      fileName: 'boxhome-invitacion-qr.png',
+                      bytes: pngBytes,
+                      mimeType: 'image/png',
+                    );
+                    if (saved != null) {
+                      controller.showToast('Imagen QR de invitación guardada.');
+                    }
+                  } catch (e) {
+                    controller.showToast(
+                      'No se pudo guardar la imagen QR: $e',
+                      isError: true,
+                    );
+                  }
+                },
+              ),
+              if (binding != null) ...[
+                const SizedBox(height: 8),
+                BoxHomeButton(
+                  label: 'Abrir carpeta en Google Drive ↗',
+                  expandWidth: true,
+                  leadingIcon: Icons.open_in_new_rounded,
+                  onPressed: () {
+                    launchUrl(
+                      Uri.parse(
+                        'https://drive.google.com/drive/folders/${binding.folderId}',
+                      ),
+                      mode: LaunchMode.externalApplication,
+                    );
+                  },
+                ),
+              ],
+            ],
           ),
         ],
       ),

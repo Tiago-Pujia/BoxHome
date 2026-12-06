@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/connectivity/connectivity_monitor.dart';
+import '../core/deeplinks/deep_link_service.dart';
 import '../data/drive/drive_api_client.dart';
 import '../data/drive/drive_credentials_store.dart';
 import '../data/drive/drive_sync_engine.dart';
@@ -92,6 +93,8 @@ class BoxHomeController extends ChangeNotifier {
     required this.oauthService,
     required this.syncEngine,
     PhotoStorageService? photoService,
+    this.deepLinkSource,
+    this.cliArguments = const [],
   }) : photoService =
            photoService ??
            PhotoStorageService(
@@ -109,13 +112,17 @@ class BoxHomeController extends ChangeNotifier {
   final GoogleOAuthService oauthService;
   final DriveSyncEngine syncEngine;
   final PhotoStorageService photoService;
+  final DeepLinkSource? deepLinkSource;
+  final List<String> cliArguments;
 
+  DeepLinkCoordinator? _deepLinkCoordinator;
   BoxHomeDatabase? _readDb;
   bool _initialized = false;
   bool _isSyncing = false;
   bool _remoteLockBusy = false;
   int? _unsupportedRemoteVersion;
   String? _pendingPickerFolderId;
+  String? _pendingInviteModalFolderId;
 
   OAuthClientConfig _oauthConfig = const OAuthClientConfig();
   OAuthSessionTokens? _sessionTokens;
@@ -133,6 +140,7 @@ class BoxHomeController extends ChangeNotifier {
   // Estado de Etiquetas PDF
   String _pdfPaper = 'a4'; // a4 | letter | thermal57
   String _pdfTemplate = '2x4'; // 2x4 | 3x7 | 1x1
+  bool _pdfIncludeLocation = true;
   final List<int> _pdfSelectedBoxIds = [];
   final Map<int, int> _pdfBoxCopies = {};
   int? _pdfFilterAlmacen;
@@ -149,6 +157,7 @@ class BoxHomeController extends ChangeNotifier {
   int? get unsupportedRemoteVersion => _unsupportedRemoteVersion;
   bool get isVersionBlocked => _unsupportedRemoteVersion != null;
   String? get pendingPickerFolderId => _pendingPickerFolderId;
+  String? get pendingInviteModalFolderId => _pendingInviteModalFolderId;
 
   OAuthClientConfig get oauthConfig => _oauthConfig;
   OAuthSessionTokens? get sessionTokens => _sessionTokens;
@@ -166,6 +175,7 @@ class BoxHomeController extends ChangeNotifier {
 
   String get pdfPaper => _pdfPaper;
   String get pdfTemplate => _pdfTemplate;
+  bool get pdfIncludeLocation => _pdfIncludeLocation;
   List<int> get pdfSelectedBoxIds => List.unmodifiable(_pdfSelectedBoxIds);
   int? get pdfFilterAlmacen => _pdfFilterAlmacen;
   String get pdfFilterQuery => _pdfFilterQuery;
@@ -178,7 +188,9 @@ class BoxHomeController extends ChangeNotifier {
           ? _readDb!.userVersion
           : kSupportedDbUserVersion;
 
-  static Future<BoxHomeController> bootstrapProduction() async {
+  static Future<BoxHomeController> bootstrapProduction({
+    List<String> cliArguments = const [],
+  }) async {
     final appSupportDir = await getApplicationSupportDirectory();
     final workspaceDir = p.join(appSupportDir.path, 'boxhome_workspace');
     await Directory(workspaceDir).create(recursive: true);
@@ -209,6 +221,8 @@ class BoxHomeController extends ChangeNotifier {
       oauthService: oauth,
       syncEngine: syncEngine,
       photoService: photoService,
+      deepLinkSource: PlatformAppLinksSource(),
+      cliArguments: cliArguments,
     );
     await controller.initialize();
     return controller;
@@ -223,6 +237,15 @@ class BoxHomeController extends ChangeNotifier {
 
     if (_driveBinding != null && connectivity.isOnline) {
       await refreshFromDrive(silentToast: true);
+    }
+
+    if (deepLinkSource != null || cliArguments.isNotEmpty) {
+      _deepLinkCoordinator = DeepLinkCoordinator(
+        source: deepLinkSource ?? ControllableDeepLinkSource(),
+        cliArguments: cliArguments,
+        onDeepLinkReceived: handleDeepLinkUri,
+      );
+      await _deepLinkCoordinator!.start();
     }
 
     _initialized = true;
@@ -372,6 +395,11 @@ class BoxHomeController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setPdfIncludeLocation(bool include) {
+    _pdfIncludeLocation = include;
+    notifyListeners();
+  }
+
   void setPdfFilterAlmacen(int? idAlmacen) {
     _pdfFilterAlmacen = idAlmacen;
     notifyListeners();
@@ -476,8 +504,8 @@ class BoxHomeController extends ChangeNotifier {
   }
 
   Future<void> handleDeepLinkUri(String uri) async {
-    final parsed = ParsedBoxHomeDeepLink.tryParse(uri);
-    if (parsed == null) {
+    final target = BoxHomeDeepLinkTarget.tryParse(uri);
+    if (target == null) {
       showToast(
         'Enlace no reconocido. Probá con un número de caja como #14.',
         isError: true,
@@ -485,32 +513,56 @@ class BoxHomeController extends ChangeNotifier {
       return;
     }
 
-    if (parsed.type == 'caja') {
-      final box = db?.getCajaById(parsed.idCaja!);
-      if (box == null) {
-        showToast('No existe la Caja #${parsed.idCaja}.', isError: true);
-        return;
-      }
-      navigate(BoxHomeView.cajaDetail, idCaja: box.idCaja);
+    if (!isOnline) {
       showToast(
-        box.isActive
-            ? 'Abierta Caja #${box.idCaja} · ${box.nombre}'
-            : 'Caja #${box.idCaja} encontrada en Papelera.',
-        isError: !box.isActive,
+        'Conectate a Internet para abrir enlaces de BoxHome.',
+        isError: true,
       );
       return;
     }
 
-    if (parsed.type == 'conectar' && parsed.folderId != null) {
-      _pendingPickerFolderId = parsed.folderId;
-      navigate(BoxHomeView.settings);
-      if (isSignedIn) {
-        await linkExistingDriveFolder(parsed.folderId!);
-      } else {
+    switch (target) {
+      case OpenCajaDeepLink(:final idCaja):
+        if (_driveBinding != null) {
+          await refreshFromDrive(silentToast: true);
+        }
+        final box = db?.getCajaById(idCaja);
+        if (box == null) {
+          showToast('No existe la Caja #$idCaja.', isError: true);
+          return;
+        }
+        navigate(BoxHomeView.cajaDetail, idCaja: box.idCaja);
         showToast(
-          'Iniciá sesión en Google Drive para vincular la carpeta compartida.',
+          box.isActive
+              ? 'Abierta Caja #${box.idCaja} · ${box.nombre}'
+              : 'Caja #${box.idCaja} encontrada en Papelera.',
+          isError: !box.isActive,
         );
-      }
+      case ConnectFolderDeepLink(:final folderId):
+        _pendingPickerFolderId = folderId;
+        _pendingInviteModalFolderId = folderId;
+        syncEngine.recordLog(
+          'DEEPLINK_INVITE',
+          'Invitación detectada hacia carpeta folder=$folderId',
+        );
+        notifyListeners();
+    }
+  }
+
+  void dismissPendingInviteModal() {
+    if (_pendingInviteModalFolderId == null) return;
+    _pendingInviteModalFolderId = null;
+    notifyListeners();
+  }
+
+  Future<void> confirmPendingInviteFolder(String folderId) async {
+    _pendingInviteModalFolderId = null;
+    _pendingPickerFolderId = folderId;
+    navigate(BoxHomeView.settings);
+    if (isSignedIn) {
+      await linkExistingDriveFolder(folderId);
+    } else {
+      await signInWithGoogleDrive();
     }
   }
 
@@ -1100,6 +1152,7 @@ class BoxHomeController extends ChangeNotifier {
   @override
   void dispose() {
     connectivity.removeListener(_onConnectivityChanged);
+    _deepLinkCoordinator?.dispose();
     _readDb?.close();
     super.dispose();
   }

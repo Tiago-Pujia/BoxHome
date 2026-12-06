@@ -5,15 +5,20 @@ import 'core/theme/boxhome_tokens.dart';
 import 'state/boxhome_controller.dart';
 import 'ui/boxhome_shell.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const BoxHomeRoot());
+  runApp(BoxHomeRoot(cliArguments: args));
 }
 
 class BoxHomeRoot extends StatefulWidget {
-  const BoxHomeRoot({super.key, this.controller});
+  const BoxHomeRoot({
+    super.key,
+    this.controller,
+    this.cliArguments = const [],
+  });
 
   final BoxHomeController? controller;
+  final List<String> cliArguments;
 
   @override
   State<BoxHomeRoot> createState() => _BoxHomeRootState();
@@ -36,7 +41,9 @@ class _BoxHomeRootState extends State<BoxHomeRoot> {
 
   Future<void> _boot() async {
     try {
-      final created = await BoxHomeController.bootstrapProduction();
+      final created = await BoxHomeController.bootstrapProduction(
+        cliArguments: widget.cliArguments,
+      );
       if (!mounted) {
         created.dispose();
         return;
