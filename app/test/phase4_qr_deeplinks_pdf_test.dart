@@ -241,8 +241,17 @@ void main() {
         expect(find.text('Imprimir / Abrir en visor PDF'), findsOneWidget);
         expect(
           find.text('Incluir ubicación del almacén en cada etiqueta'),
-          findsOneWidget,
+          findsNothing,
         );
+        expect(find.text('Probar enlace Caja #14'), findsNothing);
+        expect(find.text('Probar enlace Caja #9 (Papelera)'), findsNothing);
+
+        // Tocar directamente el nombre de la caja selecciona/deselecciona la fila
+        final box15Name = controller.db!.getCajaById(15)!.nombre;
+        final wasSelected = controller.pdfSelectedBoxIds.contains(15);
+        await tester.tap(find.text(box15Name).first);
+        await tester.pumpAndSettle();
+        expect(controller.pdfSelectedBoxIds.contains(15), equals(!wasSelected));
       },
     );
   });

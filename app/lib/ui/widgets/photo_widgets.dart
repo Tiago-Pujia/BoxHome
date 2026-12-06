@@ -8,13 +8,6 @@ import '../../data/photos/photo_processor.dart';
 import '../../state/boxhome_controller.dart';
 import 'boxhome_primitives.dart';
 
-const List<(String scene, String label)> _kSampleVariants = [
-  ('lights', 'Foto principal de ejemplo'),
-  ('tools', 'Detalle / vista alternativa'),
-  ('christmas_box', 'Etiqueta o accesorios'),
-  ('warehouse', 'Vista general en caja'),
-];
-
 /// Miniatura `68×60` en la fila de producto (`.item-row__thumb` en `styles.css`).
 /// Muestra únicamente la primera foto (portada) si ya está en caché local —sin
 /// disparar descargas automáticas al abrir la caja— más la insignia `+N` si hay
@@ -150,7 +143,6 @@ class ModalPhotoPickerField extends StatefulWidget {
     required this.items,
     required this.onChanged,
     this.allowMultiple = false,
-    this.sampleScene = 'generic',
   });
 
   final BoxHomeController controller;
@@ -158,7 +150,6 @@ class ModalPhotoPickerField extends StatefulWidget {
   final List<DraftPhotoItem> items;
   final ValueChanged<List<DraftPhotoItem>> onChanged;
   final bool allowMultiple;
-  final String sampleScene;
 
   @override
   State<ModalPhotoPickerField> createState() => _ModalPhotoPickerFieldState();
@@ -236,38 +227,6 @@ class _ModalPhotoPickerFieldState extends State<ModalPhotoPickerField> {
     } finally {
       if (mounted) setState(() => _compressing = false);
     }
-  }
-
-  void _addSamplePhoto() {
-    if (_atLimit || _compressing) return;
-    final updated = List<DraftPhotoItem>.from(widget.items);
-    if (widget.allowMultiple) {
-      final variant = _kSampleVariants[updated.length % _kSampleVariants.length];
-      final sample = PhotoProcessor.generateSamplePhotoSync(
-        scene: variant.$1,
-        filename: 'ejemplo_${updated.length + 1}.jpg',
-      );
-      updated.add(
-        DraftPhotoItem.pending(
-          processed: sample,
-          caption: '${variant.$2} (#${updated.length + 1})',
-        ),
-      );
-    } else {
-      final sample = PhotoProcessor.generateSamplePhotoSync(
-        scene: widget.sampleScene,
-        filename: 'ejemplo_${widget.sampleScene}.jpg',
-      );
-      updated
-        ..clear()
-        ..add(
-          DraftPhotoItem.pending(
-            processed: sample,
-            caption: 'Foto de ejemplo adjunta',
-          ),
-        );
-    }
-    widget.onChanged(updated);
   }
 
   void _promoteToCover(int idx) {
@@ -437,13 +396,6 @@ class _ModalPhotoPickerFieldState extends State<ModalPhotoPickerField> {
                     onPressed: (_atLimit || _compressing)
                         ? null
                         : _pickFilesFromDevice,
-                  ),
-                  BoxHomeButton(
-                    label: 'Usar foto de ejemplo',
-                    small: true,
-                    onPressed: (_atLimit || _compressing)
-                        ? null
-                        : _addSamplePhoto,
                   ),
                 ],
               ),

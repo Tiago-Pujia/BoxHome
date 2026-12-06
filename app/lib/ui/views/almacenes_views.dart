@@ -512,7 +512,7 @@ class _DefaultAlmacenesBody extends StatelessWidget {
                   Text(
                     controller.isDriveFolderLinked
                         ? 'Creá el primer espacio con "+ Nuevo Almacén" o restaurá alguno desde Papelera.'
-                        : 'Podés conectar tu carpeta compartida de Google Drive en Ajustes, crear tu primer almacén desde cero o cargar los datos de ejemplo para explorar la interfaz.',
+                        : 'Podés conectar tu carpeta compartida de Google Drive en Ajustes o crear tu primer almacén desde cero.',
                     style: const TextStyle(color: BoxHomeTokens.slate600),
                   ),
                   const SizedBox(height: 12),
@@ -520,7 +520,7 @@ class _DefaultAlmacenesBody extends StatelessWidget {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      if (!controller.isDriveFolderLinked) ...[
+                      if (!controller.isDriveFolderLinked)
                         BoxHomeButton(
                           label: 'Conectar Google Drive',
                           small: true,
@@ -528,12 +528,6 @@ class _DefaultAlmacenesBody extends StatelessWidget {
                           onPressed: () =>
                               controller.navigate(BoxHomeView.settings),
                         ),
-                        BoxHomeButton(
-                          label: 'Cargar datos de ejemplo en SQLite',
-                          small: true,
-                          onPressed: controller.loadDemoDataIntoLocalSqlite,
-                        ),
-                      ],
                     ],
                   ),
                 ],

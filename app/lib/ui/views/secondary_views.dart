@@ -306,28 +306,6 @@ class _QrScannerViewState extends State<QrScannerView> {
               ],
             ],
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.center,
-            children: [
-              BoxHomeButton(
-                label: 'Probar enlace Caja #14',
-                small: true,
-                variant: BoxHomeButtonVariant.dark,
-                onPressed: () =>
-                    widget.controller.handleDeepLinkUri('boxhome://caja/14'),
-              ),
-              BoxHomeButton(
-                label: 'Probar enlace Caja #9 (Papelera)',
-                small: true,
-                variant: BoxHomeButtonVariant.dark,
-                onPressed: () =>
-                    widget.controller.handleDeepLinkUri('boxhome://caja/9'),
-              ),
-            ],
-          ),
         ],
       ),
     );
@@ -692,36 +670,7 @@ class _PdfLabelsViewState extends State<PdfLabelsView> {
               },
             ),
           ],
-          const SizedBox(height: 10),
-          InkWell(
-            borderRadius: BorderRadius.circular(9),
-            onTap: () =>
-                controller.setPdfIncludeLocation(!controller.pdfIncludeLocation),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: [
-                  Checkbox(
-                    value: controller.pdfIncludeLocation,
-                    visualDensity: VisualDensity.compact,
-                    onChanged: (v) =>
-                        controller.setPdfIncludeLocation(v ?? true),
-                  ),
-                  const SizedBox(width: 4),
-                  const Expanded(
-                    child: Text(
-                      'Incluir ubicación del almacén en cada etiqueta',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: BoxHomeTokens.slate700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
           Row(
             children: [
               const Expanded(
@@ -817,131 +766,15 @@ class _PdfLabelsViewState extends State<PdfLabelsView> {
                       );
                       final copies = controller.getPdfCopies(b.idCaja);
                       final alm = controller.db?.getAlmacenById(b.idAlmacen);
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: checked
-                              ? BoxHomeTokens.amber50
-                              : BoxHomeTokens.surface,
-                          borderRadius: BorderRadius.circular(9),
-                          border: Border.all(
-                            color: checked
-                                ? BoxHomeTokens.amber600
-                                : BoxHomeTokens.slate200,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Checkbox(
-                              value: checked,
-                              visualDensity: VisualDensity.compact,
-                              onChanged: (v) => controller
-                                  .togglePdfBoxSelection(b.idCaja, v ?? false),
-                            ),
-                            BoxHomePill(
-                              text: '#${b.idCaja}',
-                              tone: BoxHomePillTone.id,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    b.nombre,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  if (alm != null)
-                                    Text(
-                                      alm.ubicacion,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: BoxHomeTokens.slate500,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            if (checked)
-                              Container(
-                                decoration: BoxDecoration(
-                                  color: BoxHomeTokens.surface,
-                                  borderRadius: BorderRadius.circular(7),
-                                  border: Border.all(
-                                    color: BoxHomeTokens.slate300,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    InkWell(
-                                      onTap: copies <= 1
-                                          ? null
-                                          : () => controller.setPdfBoxCopies(
-                                              b.idCaja,
-                                              copies - 1,
-                                            ),
-                                      child: const SizedBox(
-                                        width: 24,
-                                        height: 24,
-                                        child: Center(
-                                          child: Text(
-                                            '−',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                      ),
-                                      child: Text(
-                                        '$copies',
-                                        style: const TextStyle(
-                                          fontFamily: BoxHomeTokens.fontMono,
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                    InkWell(
-                                      onTap: copies >= 50
-                                          ? null
-                                          : () => controller.setPdfBoxCopies(
-                                              b.idCaja,
-                                              copies + 1,
-                                            ),
-                                      child: const SizedBox(
-                                        width: 24,
-                                        height: 24,
-                                        child: Center(
-                                          child: Text(
-                                            '+',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
+                      return _PdfBoxSelectableRow(
+                        box: b,
+                        almacenUbicacion: alm?.ubicacion,
+                        checked: checked,
+                        copies: copies,
+                        onToggle: (next) =>
+                            controller.togglePdfBoxSelection(b.idCaja, next),
+                        onChangeCopies: (nextCopies) =>
+                            controller.setPdfBoxCopies(b.idCaja, nextCopies),
                       );
                     },
                   ),
@@ -992,13 +825,188 @@ class _PdfLabelsViewState extends State<PdfLabelsView> {
       );
     }
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(width: 400, child: controlsCard),
-        const SizedBox(width: 18),
-        Expanded(child: previewStage),
-      ],
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        final controlsWidth = (constraints.maxWidth * 0.42).clamp(430.0, 490.0);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: controlsWidth, child: controlsCard),
+            const SizedBox(width: 18),
+            Expanded(child: previewStage),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _PdfBoxSelectableRow extends StatefulWidget {
+  const _PdfBoxSelectableRow({
+    required this.box,
+    required this.almacenUbicacion,
+    required this.checked,
+    required this.copies,
+    required this.onToggle,
+    required this.onChangeCopies,
+  });
+
+  final CajaRecord box;
+  final String? almacenUbicacion;
+  final bool checked;
+  final int copies;
+  final ValueChanged<bool> onToggle;
+  final ValueChanged<int> onChangeCopies;
+
+  @override
+  State<_PdfBoxSelectableRow> createState() => _PdfBoxSelectableRowState();
+}
+
+class _PdfBoxSelectableRowState extends State<_PdfBoxSelectableRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final checked = widget.checked;
+    final bgColor = checked
+        ? (_hovered ? BoxHomeTokens.amber100 : BoxHomeTokens.amber50)
+        : (_hovered ? BoxHomeTokens.slate100 : BoxHomeTokens.surface);
+    final borderColor = checked
+        ? BoxHomeTokens.amber600
+        : (_hovered ? BoxHomeTokens.slate300 : BoxHomeTokens.slate200);
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: borderColor),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => widget.onToggle(!checked),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      Checkbox(
+                        value: checked,
+                        visualDensity: VisualDensity.compact,
+                        onChanged: (v) => widget.onToggle(v ?? false),
+                      ),
+                      BoxHomePill(
+                        text: '#${widget.box.idCaja}',
+                        tone: BoxHomePillTone.id,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.box.nombre,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (widget.almacenUbicacion != null)
+                              Text(
+                                widget.almacenUbicacion!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: BoxHomeTokens.slate500,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (checked)
+              Padding(
+                padding: const EdgeInsets.only(right: 9),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: BoxHomeTokens.surface,
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(color: BoxHomeTokens.slate300),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InkWell(
+                        onTap: widget.copies <= 1
+                            ? null
+                            : () => widget.onChangeCopies(widget.copies - 1),
+                        borderRadius: const BorderRadius.horizontal(
+                          left: Radius.circular(6),
+                        ),
+                        child: const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: Center(
+                            child: Text(
+                              '−',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Text(
+                          '${widget.copies}',
+                          style: const TextStyle(
+                            fontFamily: BoxHomeTokens.fontMono,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: widget.copies >= 50
+                            ? null
+                            : () => widget.onChangeCopies(widget.copies + 1),
+                        borderRadius: const BorderRadius.horizontal(
+                          right: Radius.circular(6),
+                        ),
+                        child: const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: Center(
+                            child: Text(
+                              '+',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1458,9 +1466,11 @@ class TrashView extends StatelessWidget {
           )
         else
           Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final r in filtered)
                 Container(
+                  width: double.infinity,
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 15,
@@ -1470,14 +1480,11 @@ class TrashView extends StatelessWidget {
                     color: BoxHomeTokens.surface,
                     borderRadius: BorderRadius.circular(BoxHomeTokens.radiusMd),
                     border: Border.all(color: BoxHomeTokens.slate200),
+                    boxShadow: BoxHomeTokens.cardShadow,
                   ),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 12,
-                    runSpacing: 10,
-                    children: [
-                      Column(
+                  child: LayoutBuilder(
+                    builder: (_, rowConstraints) {
+                      final infoCol = Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Wrap(
@@ -1523,8 +1530,9 @@ class TrashView extends StatelessWidget {
                             ),
                           ),
                         ],
-                      ),
-                      Wrap(
+                      );
+
+                      final actionButtons = Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
@@ -1549,8 +1557,28 @@ class TrashView extends StatelessWidget {
                             ),
                           ),
                         ],
-                      ),
-                    ],
+                      );
+
+                      if (rowConstraints.maxWidth >= 600) {
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(child: infoCol),
+                            const SizedBox(width: 16),
+                            actionButtons,
+                          ],
+                        );
+                      }
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          infoCol,
+                          const SizedBox(height: 10),
+                          actionButtons,
+                        ],
+                      );
+                    },
                   ),
                 ),
             ],
@@ -1789,14 +1817,15 @@ class SettingsAndShareView extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!controller.isSignedIn)
+              if (!controller.isSignedIn) ...[
                 BoxHomeButton(
                   label: 'Iniciar sesión con Google Drive (drive.file)',
                   variant: BoxHomeButtonVariant.primary,
                   expandWidth: true,
                   onPressed: controller.signInWithGoogleDrive,
-                )
-              else ...[
+                ),
+                const SizedBox(height: 8),
+              ] else ...[
                 BoxHomeButton(
                   label: binding != null
                       ? 'Cambiar carpeta de Google Drive'
@@ -1830,14 +1859,6 @@ class SettingsAndShareView extends StatelessWidget {
                 leadingIcon: Icons.menu_book_outlined,
                 onPressed: () => showOAuthTutorialModal(context),
               ),
-              if (!controller.isDriveFolderLinked) ...[
-                const SizedBox(height: 8),
-                BoxHomeButton(
-                  label: 'Cargar datos de demostración en SQLite',
-                  expandWidth: true,
-                  onPressed: controller.loadDemoDataIntoLocalSqlite,
-                ),
-              ],
               if (controller.isSignedIn) ...[
                 const SizedBox(height: 8),
                 BoxHomeButton(
