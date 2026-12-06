@@ -1954,15 +1954,19 @@ const List<_OAuthStepSpec> _kOAuthSteps = [
         ),
         _OAuthInlinePart.text(' elegí '),
         _OAuthInlinePart.bold('App de escritorio'),
-        _OAuthInlinePart.text(' (flujo OAuth 2.0 + PKCE con loopback '),
+        _OAuthInlinePart.text(
+          ' (OAuth 2.0 + PKCE con loopback ',
+        ),
         _OAuthInlinePart.code('127.0.0.1'),
-        _OAuthInlinePart.text(').'),
+        _OAuthInlinePart.text(') y tocá '),
+        _OAuthInlinePart.bold('Descargar JSON'),
+        _OAuthInlinePart.text('.'),
       ],
       [
-        _OAuthInlinePart.bold('Google Picker web: '),
+        _OAuthInlinePart.bold('Google Picker web (opcional, entre cuentas distintas): '),
         _OAuthInlinePart.text('creá un cliente '),
         _OAuthInlinePart.bold('Aplicación web'),
-        _OAuthInlinePart.text(' y una '),
+        _OAuthInlinePart.text(' (también podés descargar su JSON) y una '),
         _OAuthInlinePart.bold('Clave de API'),
         _OAuthInlinePart.text(' en '),
         _OAuthInlinePart.link(
@@ -1976,10 +1980,22 @@ const List<_OAuthStepSpec> _kOAuthSteps = [
         ),
         _OAuthInlinePart.text('.'),
       ],
+      [
+        _OAuthInlinePart.bold('Importación rápida en BoxHome: '),
+        _OAuthInlinePart.text('en '),
+        _OAuthInlinePart.bold('Configurar credenciales OAuth / Picker'),
+        _OAuthInlinePart.text(', tocá '),
+        _OAuthInlinePart.bold('Cargar archivo JSON'),
+        _OAuthInlinePart.text(' y elegí el archivo '),
+        _OAuthInlinePart.code('client_secret_*.json'),
+        _OAuthInlinePart.text(
+          ' descargado para autocompletar Client ID, Client Secret y App ID sin copiarlos a mano.',
+        ),
+      ],
     ],
     tipParts: [
       _OAuthInlinePart.text(
-        'No subas client_secret, API keys ni archivos .jks/.keystore al repositorio Git.',
+        'Podés importar primero el JSON de Escritorio y luego el de Web: BoxHome conserva los campos ya cargados y nunca sube client_secret ni API keys a Git.',
       ),
     ],
   ),
