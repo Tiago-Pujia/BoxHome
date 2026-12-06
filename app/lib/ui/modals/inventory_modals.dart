@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/boxhome_tokens.dart';
+import '../../data/drive/drive_api_client.dart';
 import '../../data/drive/drive_credentials_store.dart';
 import '../../data/local/boxhome_database.dart';
 import '../../data/models/inventory_models.dart';
@@ -1577,118 +1578,310 @@ Future<void> showDriveFolderSetupModal(
     text: controller.pendingPickerFolderId ?? '',
   );
 
+  List<DriveFileMetadata> discoveredFolders = const [];
+  var loadingFolders = controller.isSignedIn && controller.isOnline;
+  String? discoveryError;
+  var startedDiscovery = false;
+
   await showDialog<void>(
     context: context,
-    builder: (ctx) => _BoxHomeModalShell(
-      title: 'Gestionar carpeta en Google Drive',
-      subtitle: 'Creá un inventario nuevo o conectate a una carpeta compartida',
-      maxWidth: 560,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: BoxHomeTokens.slate50,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: BoxHomeTokens.slate200),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Opción A · Crear nueva carpeta de inventario en mi Drive',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModalState) {
+        Future<void> loadDiscoveredFolders() async {
+          setModalState(() {
+            loadingFolders = true;
+            discoveryError = null;
+          });
+          try {
+            final found = await controller.discoverDriveInventoryFolders();
+            if (!ctx.mounted) return;
+            setModalState(() {
+              discoveredFolders = found;
+              loadingFolders = false;
+            });
+          } catch (e) {
+            if (!ctx.mounted) return;
+            setModalState(() {
+              loadingFolders = false;
+              discoveryError = e is DriveApiException
+                  ? e.message
+                  : 'No se pudieron consultar tus carpetas en Drive.';
+            });
+          }
+        }
+
+        if (!startedDiscovery && controller.isSignedIn && controller.isOnline) {
+          startedDiscovery = true;
+          Future<void>.microtask(loadDiscoveredFolders);
+        }
+
+        return _BoxHomeModalShell(
+          title: 'Gestionar carpeta en Google Drive',
+          subtitle:
+              'Conectá un inventario ya existente en tu nube o creá uno nuevo',
+          maxWidth: 590,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: BoxHomeTokens.slate50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: BoxHomeTokens.slate200),
                 ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Inicializa una sola vez inventario.db, inventario.db.lock y /fotos/ bajo drive.file.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: BoxHomeTokens.slate500,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(controller: newNameCtrl),
-                const SizedBox(height: 10),
-                BoxHomeButton(
-                  label: 'Crear carpeta e inicializar inventario',
-                  variant: BoxHomeButtonVariant.primary,
-                  onPressed: () async {
-                    final name = newNameCtrl.text.trim();
-                    if (name.isEmpty) return;
-                    Navigator.of(ctx).pop();
-                    await controller.createNewDriveInventoryFolder(
-                      folderName: name,
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: BoxHomeTokens.slate50,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: BoxHomeTokens.slate200),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Opción B · Conectar carpeta existente o compartida',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Ingresá el enlace boxhome://conectar?folder=... o el ID de carpeta (o autorizála con Google Picker si pertenece a otra cuenta).',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: BoxHomeTokens.slate500,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: existingIdCtrl,
-                  decoration: const InputDecoration(
-                    hintText: 'boxhome://conectar?folder=... o ID de carpeta',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    BoxHomeButton(
-                      label: 'Vincular por ID / Enlace',
-                      variant: BoxHomeButtonVariant.dark,
-                      onPressed: () async {
-                        final raw = existingIdCtrl.text.trim();
-                        if (raw.isEmpty) return;
-                        Navigator.of(ctx).pop();
-                        await controller.linkExistingDriveFolder(raw);
-                      },
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Tus carpetas de BoxHome en Google Drive',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                        ),
+                        if (controller.isSignedIn)
+                          BoxHomeButton(
+                            label: loadingFolders ? 'Buscando...' : 'Actualizar',
+                            small: true,
+                            leadingIcon: Icons.refresh_rounded,
+                            onPressed: loadingFolders
+                                ? null
+                                : loadDiscoveredFolders,
+                          ),
+                      ],
                     ),
+                    const SizedBox(height: 6),
+                    if (loadingFolders)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          'Buscando inventarios de BoxHome en tu cuenta de Google Drive...',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: BoxHomeTokens.slate500,
+                          ),
+                        ),
+                      )
+                    else if (discoveryError != null)
+                      Text(
+                        discoveryError!,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: BoxHomeTokens.red700,
+                        ),
+                      )
+                    else if (discoveredFolders.isEmpty)
+                      const Text(
+                        'Todavía no se detectaron carpetas con inventario.db creadas con esta cuenta. Podés crear una abajo o vincular una compartida.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: BoxHomeTokens.slate500,
+                        ),
+                      )
+                    else
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final folder in discoveredFolders)
+                            Container(
+                              margin: const EdgeInsets.only(top: 7),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color: BoxHomeTokens.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color:
+                                      controller.driveBinding?.folderId ==
+                                          folder.id
+                                      ? BoxHomeTokens.emerald500
+                                      : BoxHomeTokens.slate200,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.folder_outlined,
+                                    size: 19,
+                                    color: BoxHomeTokens.amber600,
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          folder.name.isNotEmpty
+                                              ? folder.name
+                                              : 'Carpeta BoxHome',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: BoxHomeTokens.slate900,
+                                          ),
+                                        ),
+                                        Text(
+                                          folder.id,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontFamily: BoxHomeTokens.fontMono,
+                                            fontSize: 11,
+                                            color: BoxHomeTokens.slate500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  if (controller.driveBinding?.folderId ==
+                                      folder.id)
+                                    const BoxHomePill(
+                                      text: 'Conectada',
+                                      tone: BoxHomePillTone.emerald,
+                                    )
+                                  else
+                                    BoxHomeButton(
+                                      label: 'Conectar',
+                                      small: true,
+                                      variant: BoxHomeButtonVariant.primary,
+                                      onPressed: () async {
+                                        Navigator.of(ctx).pop();
+                                        await controller
+                                            .linkExistingDriveFolder(folder.id);
+                                      },
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: BoxHomeTokens.slate50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: BoxHomeTokens.slate200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Opción A · Crear nueva carpeta de inventario en mi Drive',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Inicializa una sola vez inventario.db, inventario.db.lock y /fotos/ bajo drive.file.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: BoxHomeTokens.slate500,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(controller: newNameCtrl),
+                    const SizedBox(height: 10),
                     BoxHomeButton(
-                      label: 'Abrir Google Picker',
-                      leadingIcon: Icons.folder_shared_outlined,
+                      label: 'Crear carpeta e inicializar inventario',
+                      variant: BoxHomeButtonVariant.primary,
                       onPressed: () async {
-                        final raw = existingIdCtrl.text.trim();
+                        final name = newNameCtrl.text.trim();
+                        if (name.isEmpty) return;
                         Navigator.of(ctx).pop();
-                        await controller.authorizeSharedFolderViaPicker(
-                          folderId: raw.isEmpty ? null : raw,
+                        await controller.createNewDriveInventoryFolder(
+                          folderName: name,
                         );
                       },
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: BoxHomeTokens.slate50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: BoxHomeTokens.slate200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Opción B · Conectar por enlace o carpeta compartida',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Pegá el enlace de Google Drive (https://drive.google.com/drive/folders/...), boxhome://conectar?folder=... o el ID de carpeta.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: BoxHomeTokens.slate500,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: existingIdCtrl,
+                      decoration: const InputDecoration(
+                        hintText:
+                            'https://drive.google.com/drive/folders/... o ID',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        BoxHomeButton(
+                          label: 'Vincular por ID / Enlace',
+                          variant: BoxHomeButtonVariant.dark,
+                          onPressed: () async {
+                            final raw = existingIdCtrl.text.trim();
+                            if (raw.isEmpty) return;
+                            Navigator.of(ctx).pop();
+                            await controller.linkExistingDriveFolder(raw);
+                          },
+                        ),
+                        BoxHomeButton(
+                          label: 'Abrir Google Picker',
+                          leadingIcon: Icons.folder_shared_outlined,
+                          onPressed: () async {
+                            final raw = existingIdCtrl.text.trim();
+                            Navigator.of(ctx).pop();
+                            await controller.authorizeSharedFolderViaPicker(
+                              folderId: raw.isEmpty ? null : raw,
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     ),
   );
 }

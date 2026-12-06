@@ -5,7 +5,9 @@ import 'package:boxhome/data/drive/drive_credentials_store.dart';
 import 'package:boxhome/data/drive/drive_sync_engine.dart';
 import 'package:boxhome/data/drive/google_oauth_service.dart';
 import 'package:boxhome/data/local/boxhome_database.dart';
+import 'package:boxhome/state/boxhome_controller.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -108,6 +110,24 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
         .where((n) => n.parentId == folderId && !n.trashed)
         .map(_toMeta)
         .toList(growable: false);
+  }
+
+  @override
+  Future<List<DriveFileMetadata>> findInventoryFolders() async {
+    final seen = <String>{};
+    final out = <DriveFileMetadata>[];
+    for (final node in _nodes.values) {
+      if (!node.trashed &&
+          node.name == 'inventario.db' &&
+          node.parentId != null &&
+          seen.add(node.parentId!)) {
+        final parent = _nodes[node.parentId!];
+        if (parent != null && !parent.trashed) {
+          out.add(_toMeta(parent));
+        }
+      }
+    }
+    return out;
   }
 
   @override
@@ -461,6 +481,120 @@ void main() {
                 .having((e) => e.activationUrl, 'activationUrl', contains('drive.googleapis.com'))
                 .having((e) => e.message, 'message', contains('habilitada')),
           ),
+        );
+      },
+    );
+
+    test(
+      'EncryptedLocalVaultStore cifra en disco sin texto plano, persiste tras reinicio y detecta manipulación HMAC',
+      () async {
+        final dir = Directory.systemTemp.createTempSync('boxhome_vault_test_');
+        addTearDown(() => dir.deleteSync(recursive: true));
+
+        final vault1 = EncryptedLocalVaultStore(
+          directoryPath: dir.path,
+          machineSaltOverride: 'test-machine-salt-01',
+        );
+        await vault1.write('secret_token', 'GOCSPX-super-secreto-123');
+
+        final rawDisk = File(vault1.vaultFilePath).readAsStringSync();
+        expect(rawDisk, startsWith('bhvault1:'));
+        expect(rawDisk.contains('GOCSPX-super-secreto-123'), isFalse);
+
+        // Segunda instancia (simula reinicio de la app) recupera el secreto
+        final vault2 = EncryptedLocalVaultStore(
+          directoryPath: dir.path,
+          machineSaltOverride: 'test-machine-salt-01',
+        );
+        expect(
+          await vault2.read('secret_token'),
+          equals('GOCSPX-super-secreto-123'),
+        );
+
+        // Manipular el archivo corrompe el MAC y devuelve null en lugar de datos corruptos
+        File(vault1.vaultFilePath).writeAsStringSync('${rawDisk.substring(0, rawDisk.length - 4)}AAAA');
+        final vault3 = EncryptedLocalVaultStore(
+          directoryPath: dir.path,
+          machineSaltOverride: 'test-machine-salt-01',
+        );
+        expect(await vault3.read('secret_token'), isNull);
+      },
+    );
+
+    test(
+      'FlutterSecureKeyValueStore persiste en bóveda local cifrada cuando libsecret no está activo',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        const channel = MethodChannel(
+          'plugins.it_nomads.com/flutter_secure_storage',
+        );
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+          throw PlatformException(
+            code: 'Libsecret error',
+            message: 'secret_service_get_sync: The name is not activatable',
+          );
+        });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null);
+        });
+
+        final dir = Directory.systemTemp.createTempSync('boxhome_vault_fb_');
+        addTearDown(() => dir.deleteSync(recursive: true));
+
+        final backend1 = FlutterSecureKeyValueStore(
+          const FlutterSecureStorage(),
+          EncryptedLocalVaultStore(
+            directoryPath: dir.path,
+            machineSaltOverride: 'test-machine-salt-02',
+          ),
+        );
+        final store1 = DriveCredentialsStore(backend1);
+        await store1.saveOAuthClientConfig(
+          const OAuthClientConfig(desktopClientId: 'persist-id-99'),
+        );
+        expect(store1.isUsingEncryptedVaultFallback, isTrue);
+        expect(store1.isUsingEphemeralFallback, isFalse);
+
+        // Nueva instancia tras reinicio conserva el Client ID sin KWallet
+        final backend2 = FlutterSecureKeyValueStore(
+          const FlutterSecureStorage(),
+          EncryptedLocalVaultStore(
+            directoryPath: dir.path,
+            machineSaltOverride: 'test-machine-salt-02',
+          ),
+        );
+        final store2 = DriveCredentialsStore(backend2);
+        final loaded = await store2.readOAuthClientConfig();
+        expect(loaded.desktopClientId, equals('persist-id-99'));
+      },
+    );
+
+    test(
+      'extractDriveFolderId soporta URLs de Google Drive, deep links boxhome:// e IDs directos',
+      () {
+        expect(
+          BoxHomeController.extractDriveFolderId(
+            'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQr?usp=sharing',
+          ),
+          equals('1AbCdEfGhIjKlMnOpQr'),
+        );
+        expect(
+          BoxHomeController.extractDriveFolderId(
+            'https://drive.google.com/drive/u/0/folders/1XyZ987654321',
+          ),
+          equals('1XyZ987654321'),
+        );
+        expect(
+          BoxHomeController.extractDriveFolderId(
+            'boxhome://conectar?folder=CarpetaHogar42',
+          ),
+          equals('CarpetaHogar42'),
+        );
+        expect(
+          BoxHomeController.extractDriveFolderId('  1RawFolderIdOnly  '),
+          equals('1RawFolderIdOnly'),
         );
       },
     );

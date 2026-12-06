@@ -117,6 +117,10 @@ abstract interface class DriveRemoteDataSource {
 
   Future<List<DriveFileMetadata>> listChildrenInFolder(String folderId);
 
+  /// Descubre carpetas de inventario BoxHome accesibles bajo `drive.file`
+  /// (aquellas que contienen un `inventario.db` activo creado o autorizado).
+  Future<List<DriveFileMetadata>> findInventoryFolders();
+
   Future<DriveDownloadedFile> downloadFile(String fileId);
 
   Future<DriveFileMetadata> createFileOnce({
@@ -339,6 +343,43 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     return list
         .map((e) => DriveFileMetadata.fromJson(e as Map<String, dynamic>))
         .toList(growable: false);
+  }
+
+  @override
+  Future<List<DriveFileMetadata>> findInventoryFolders() async {
+    final res = await _http.get(
+      Uri.https('www.googleapis.com', '/drive/v3/files', {
+        'q': "name = 'inventario.db' and trashed = false",
+        'pageSize': '30',
+        'orderBy': 'modifiedTime desc',
+        'fields': 'files(id,name,parents,modifiedTime)',
+      }),
+      headers: await _authHeaders(),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(res);
+    }
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    final list = (data['files'] as List?) ?? const [];
+    final seenFolderIds = <String>{};
+    final folders = <DriveFileMetadata>[];
+
+    for (final raw in list) {
+      if (raw is! Map<String, dynamic>) continue;
+      final parents = raw['parents'];
+      if (parents is! List || parents.isEmpty) continue;
+      final parentId = (parents.first as String?)?.trim() ?? '';
+      if (parentId.isEmpty || !seenFolderIds.add(parentId)) continue;
+      try {
+        final meta = await getMetadata(parentId);
+        if (!meta.trashed) {
+          folders.add(meta);
+        }
+      } catch (_) {
+        // Si un padre ya no es accesible, seguimos con el resto.
+      }
+    }
+    return folders;
   }
 
   @override

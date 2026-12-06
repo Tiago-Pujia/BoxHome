@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -217,7 +218,12 @@ class BoxHomeController extends ChangeNotifier {
     await Directory(workspaceDir).create(recursive: true);
 
     final connectivity = NetworkConnectivityMonitor();
-    final credentials = DriveCredentialsStore();
+    final credentials = DriveCredentialsStore(
+      FlutterSecureKeyValueStore(
+        const FlutterSecureStorage(),
+        EncryptedLocalVaultStore(directoryPath: appSupportDir.path),
+      ),
+    );
     final oauth = GoogleOAuthService(credentialsStore: credentials);
     final driveApi = GoogleDriveRestApiClient(
       accessTokenProvider: oauth.ensureValidAccessToken,
@@ -889,12 +895,44 @@ class BoxHomeController extends ChangeNotifier {
     }
   }
 
-  Future<void> linkExistingDriveFolder(String rawFolderOrLink) async {
-    final trimmed = rawFolderOrLink.trim();
-    if (trimmed.isEmpty) return;
+  /// Extrae un `folderId` de Google Drive a partir de:
+  /// - `boxhome://conectar?folder=<ID>`
+  /// - `https://drive.google.com/drive/folders/<ID>` (o `/drive/u/0/folders/<ID>`)
+  /// - un ID directo de carpeta.
+  static String extractDriveFolderId(String rawInput) {
+    final trimmed = rawInput.trim();
+    if (trimmed.isEmpty) return '';
 
-    final parsedLink = ParsedBoxHomeDeepLink.tryParse(trimmed);
-    final folderId = parsedLink?.folderId ?? trimmed;
+    final deepLink = ParsedBoxHomeDeepLink.tryParse(trimmed);
+    if (deepLink?.folderId != null && deepLink!.folderId!.isNotEmpty) {
+      return deepLink.folderId!;
+    }
+
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.contains('drive.google.com')) {
+      final segs = uri.pathSegments;
+      final foldersIdx = segs.indexOf('folders');
+      if (foldersIdx >= 0 && foldersIdx + 1 < segs.length) {
+        final candidate = segs[foldersIdx + 1].trim();
+        if (candidate.isNotEmpty) return candidate;
+      }
+      final qId = uri.queryParameters['id']?.trim();
+      if (qId != null && qId.isNotEmpty) return qId;
+    }
+
+    return trimmed;
+  }
+
+  Future<List<DriveFileMetadata>> discoverDriveInventoryFolders() async {
+    if (!isOnline || !isSignedIn) return const [];
+    return syncEngine.discoverExistingInventoryFolders();
+  }
+
+  Future<void> linkExistingDriveFolder(String rawFolderOrLink) async {
+    final folderId = extractDriveFolderId(rawFolderOrLink);
+    if (folderId.isEmpty) return;
 
     _isSyncing = true;
     notifyListeners();

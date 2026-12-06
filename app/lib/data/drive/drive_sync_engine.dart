@@ -266,6 +266,13 @@ class DriveSyncEngine {
     return binding;
   }
 
+  /// Lista las carpetas de inventario BoxHome ya existentes y accesibles en
+  /// la cuenta de Google Drive del usuario bajo `drive.file`.
+  Future<List<DriveFileMetadata>> discoverExistingInventoryFolders() async {
+    await _assertOnline();
+    return remote.findInventoryFolders();
+  }
+
   /// Vincula una carpeta existente de Google Drive localizando sus `fileId`
   /// únicos sin duplicar jamás `inventario.db.lock`.
   Future<DriveInventoryBinding> bindExistingInventoryFolder(

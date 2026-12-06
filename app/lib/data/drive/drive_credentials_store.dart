@@ -1,7 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
 /// Abstracción mínima sobre almacenamiento seguro para facilitar inyección
@@ -12,58 +16,302 @@ abstract interface class SecureKeyValueStore {
   Future<void> delete(String key);
 }
 
+/// Almacén cifrado local en archivo (`0600`, Encrypt-then-MAC con SHA-256 CTR
+/// + HMAC-SHA256) pensado como alternativa persistente cuando el escritorio
+/// Linux no cuenta con KWallet ni `gnome-keyring` (`org.freedesktop.secrets`).
+/// Jamás guarda credenciales en texto plano ni dentro de `inventario.db`.
+class EncryptedLocalVaultStore implements SecureKeyValueStore {
+  EncryptedLocalVaultStore({
+    required this.directoryPath,
+    this.machineSaltOverride,
+  });
+
+  final String directoryPath;
+  final String? machineSaltOverride;
+
+  static const String _kFormatPrefix = 'bhvault1:';
+  static const int _kIvLen = 16;
+  static const int _kMacLen = 32;
+
+  String get vaultFilePath => p.join(directoryPath, '.credentials.vault');
+  String get keyFilePath => p.join(directoryPath, '.vault.key');
+
+  Map<String, String>? _cache;
+  ({Uint8List encKey, Uint8List macKey})? _derivedKeys;
+
+  static Future<void> _restrictPosixPermissions(String path) async {
+    if (Platform.isWindows) return;
+    try {
+      await Process.run('chmod', ['600', path]);
+    } catch (_) {
+      // Mejor esfuerzo si chmod no está disponible en el entorno de pruebas.
+    }
+  }
+
+  String _readMachineFingerprint() {
+    if (machineSaltOverride != null) return machineSaltOverride!;
+    for (final candidate in const ['/etc/machine-id', '/var/lib/dbus/machine-id']) {
+      try {
+        final f = File(candidate);
+        if (f.existsSync()) {
+          final txt = f.readAsStringSync().trim();
+          if (txt.isNotEmpty) return txt;
+        }
+      } catch (_) {}
+    }
+    return Platform.localHostname;
+  }
+
+  Future<({Uint8List encKey, Uint8List macKey})> _loadOrCreateKeys() async {
+    if (_derivedKeys != null) return _derivedKeys!;
+    await Directory(directoryPath).create(recursive: true);
+
+    final kf = File(keyFilePath);
+    Uint8List masterKey;
+    if (await kf.exists()) {
+      final raw = (await kf.readAsString()).trim();
+      final decoded = base64Decode(raw);
+      if (decoded.length == 32) {
+        masterKey = Uint8List.fromList(decoded);
+      } else {
+        masterKey = _generateRandomBytes(32);
+        await _writeRestrictedFile(keyFilePath, base64Encode(masterKey));
+      }
+    } else {
+      masterKey = _generateRandomBytes(32);
+      await _writeRestrictedFile(keyFilePath, base64Encode(masterKey));
+    }
+
+    final saltBytes = utf8.encode(
+      'boxhome-local-vault-v1:${_readMachineFingerprint()}',
+    );
+    final encKey = Uint8List.fromList(
+      Hmac(sha256, masterKey).convert([...saltBytes, 0x01]).bytes,
+    );
+    final macKey = Uint8List.fromList(
+      Hmac(sha256, masterKey).convert([...saltBytes, 0x02]).bytes,
+    );
+    _derivedKeys = (encKey: encKey, macKey: macKey);
+    return _derivedKeys!;
+  }
+
+  static Uint8List _generateRandomBytes(int length) {
+    final rng = Random.secure();
+    final out = Uint8List(length);
+    for (var i = 0; i < length; i++) {
+      out[i] = rng.nextInt(256);
+    }
+    return out;
+  }
+
+  static Uint8List _xorCtrKeystream(
+    Uint8List input,
+    Uint8List encKey,
+    Uint8List iv,
+  ) {
+    final out = Uint8List(input.length);
+    var offset = 0;
+    var counter = 0;
+    while (offset < input.length) {
+      final counterBytes = Uint8List(4)
+        ..[0] = (counter >> 24) & 0xFF
+        ..[1] = (counter >> 16) & 0xFF
+        ..[2] = (counter >> 8) & 0xFF
+        ..[3] = counter & 0xFF;
+      final block = Hmac(sha256, encKey).convert([...iv, ...counterBytes]).bytes;
+      for (var i = 0; i < block.length && offset < input.length; i++, offset++) {
+        out[offset] = input[offset] ^ block[i];
+      }
+      counter++;
+    }
+    return out;
+  }
+
+  static bool _constantTimeEquals(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    var diff = 0;
+    for (var i = 0; i < a.length; i++) {
+      diff |= a[i] ^ b[i];
+    }
+    return diff == 0;
+  }
+
+  Future<void> _writeRestrictedFile(String targetPath, String content) async {
+    final tmpPath = '$targetPath.tmp';
+    final tmp = File(tmpPath);
+    await tmp.writeAsString(content, flush: true);
+    await _restrictPosixPermissions(tmpPath);
+    await tmp.rename(targetPath);
+    await _restrictPosixPermissions(targetPath);
+  }
+
+  Future<Map<String, String>> _loadMap() async {
+    if (_cache != null) return _cache!;
+    final vf = File(vaultFilePath);
+    if (!await vf.exists()) {
+      _cache = <String, String>{};
+      return _cache!;
+    }
+    try {
+      final raw = (await vf.readAsString()).trim();
+      if (!raw.startsWith(_kFormatPrefix)) {
+        _cache = <String, String>{};
+        return _cache!;
+      }
+      final payload = base64Decode(raw.substring(_kFormatPrefix.length));
+      if (payload.length < _kIvLen + _kMacLen) {
+        _cache = <String, String>{};
+        return _cache!;
+      }
+      final iv = Uint8List.sublistView(payload, 0, _kIvLen);
+      final cipher = Uint8List.sublistView(
+        payload,
+        _kIvLen,
+        payload.length - _kMacLen,
+      );
+      final mac = Uint8List.sublistView(payload, payload.length - _kMacLen);
+
+      final keys = await _loadOrCreateKeys();
+      final expectedMac = Hmac(sha256, keys.macKey).convert([...iv, ...cipher]).bytes;
+      if (!_constantTimeEquals(mac, expectedMac)) {
+        _cache = <String, String>{};
+        return _cache!;
+      }
+
+      final plainBytes = _xorCtrKeystream(cipher, keys.encKey, iv);
+      final decoded = jsonDecode(utf8.decode(plainBytes));
+      if (decoded is Map<String, dynamic>) {
+        _cache = decoded.map((k, v) => MapEntry(k, v.toString()));
+        return _cache!;
+      }
+    } catch (_) {
+      // Si el archivo fue manipulado o la clave cambió, arrancamos limpio.
+    }
+    _cache = <String, String>{};
+    return _cache!;
+  }
+
+  Future<void> _persistMap(Map<String, String> data) async {
+    final keys = await _loadOrCreateKeys();
+    final plainBytes = Uint8List.fromList(utf8.encode(jsonEncode(data)));
+    final iv = _generateRandomBytes(_kIvLen);
+    final cipher = _xorCtrKeystream(plainBytes, keys.encKey, iv);
+    final mac = Hmac(sha256, keys.macKey).convert([...iv, ...cipher]).bytes;
+
+    final combined = Uint8List(iv.length + cipher.length + mac.length)
+      ..setRange(0, iv.length, iv)
+      ..setRange(iv.length, iv.length + cipher.length, cipher)
+      ..setRange(iv.length + cipher.length, iv.length + cipher.length + mac.length, mac);
+
+    await _writeRestrictedFile(
+      vaultFilePath,
+      '$_kFormatPrefix${base64Encode(combined)}',
+    );
+  }
+
+  @override
+  Future<String?> read(String key) async {
+    final map = await _loadMap();
+    return map[key];
+  }
+
+  @override
+  Future<void> write(String key, String value) async {
+    final map = await _loadMap();
+    map[key] = value;
+    await _persistMap(map);
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    final map = await _loadMap();
+    if (!map.containsKey(key)) return;
+    map.remove(key);
+    await _persistMap(map);
+  }
+}
+
 class FlutterSecureKeyValueStore implements SecureKeyValueStore {
   FlutterSecureKeyValueStore([
     this._storage = const FlutterSecureStorage(),
+    this._persistentFallback,
   ]);
 
   final FlutterSecureStorage _storage;
+  final SecureKeyValueStore? _persistentFallback;
   final Map<String, String> _ephemeralFallback = {};
+  bool _nativeUnavailable = false;
   bool _usingEphemeralFallback = false;
   String? _lastNativeError;
 
-  /// `true` si el llavero del sistema operativo (`libsecret`/Keychain) no estuvo
-  /// disponible y las credenciales se mantienen solo en memoria de sesión.
+  /// `true` si el llavero del sistema falló y tampoco hubo bóveda local en disco
+  /// (las credenciales viven solo en memoria de sesión).
   bool get isUsingEphemeralFallback => _usingEphemeralFallback;
+
+  /// `true` si las credenciales persisten en la bóveda local cifrada en archivo
+  /// porque `org.freedesktop.secrets` (KWallet / `gnome-keyring`) no está activo.
+  bool get isUsingEncryptedVaultFallback =>
+      _nativeUnavailable && !_usingEphemeralFallback && _persistentFallback != null;
 
   /// Último detalle técnico si el almacenamiento seguro nativo falló.
   String? get lastNativeError => _lastNativeError;
 
+  Future<T> _runFallback<T>(
+    Future<T> Function(SecureKeyValueStore store) persistentCall,
+    T Function() memoryCall,
+  ) async {
+    if (!_usingEphemeralFallback && _persistentFallback != null) {
+      try {
+        return await persistentCall(_persistentFallback);
+      } catch (e) {
+        _usingEphemeralFallback = true;
+        _lastNativeError = e.toString();
+      }
+    } else {
+      _usingEphemeralFallback = true;
+    }
+    return memoryCall();
+  }
+
   Future<T> _runWithFallback<T>(
     Future<T> Function() nativeCall,
-    T Function() fallbackCall,
+    Future<T> Function(SecureKeyValueStore store) persistentCall,
+    T Function() memoryCall,
   ) async {
-    if (_usingEphemeralFallback) {
-      return fallbackCall();
+    if (_nativeUnavailable) {
+      return _runFallback(persistentCall, memoryCall);
     }
     try {
       return await nativeCall();
     } on PlatformException catch (e) {
-      _usingEphemeralFallback = true;
+      _nativeUnavailable = true;
       _lastNativeError = e.message ?? e.code;
-      return fallbackCall();
+      return _runFallback(persistentCall, memoryCall);
     } on MissingPluginException catch (e) {
-      _usingEphemeralFallback = true;
+      _nativeUnavailable = true;
       _lastNativeError = e.message ?? 'MissingPluginException';
-      return fallbackCall();
+      return _runFallback(persistentCall, memoryCall);
     }
   }
 
   @override
   Future<String?> read(String key) => _runWithFallback(
         () => _storage.read(key: key),
+        (store) => store.read(key),
         () => _ephemeralFallback[key],
       );
 
   @override
   Future<void> write(String key, String value) => _runWithFallback(
         () => _storage.write(key: key, value: value),
+        (store) => store.write(key, value),
         () => _ephemeralFallback[key] = value,
       );
 
   @override
   Future<void> delete(String key) => _runWithFallback(
         () => _storage.delete(key: key),
+        (store) => store.delete(key),
         () => _ephemeralFallback.remove(key),
       );
 }
@@ -509,6 +757,12 @@ class DriveCredentialsStore {
     final backend = _backend;
     return backend is FlutterSecureKeyValueStore &&
         backend.isUsingEphemeralFallback;
+  }
+
+  bool get isUsingEncryptedVaultFallback {
+    final backend = _backend;
+    return backend is FlutterSecureKeyValueStore &&
+        backend.isUsingEncryptedVaultFallback;
   }
 
   static const _kDeviceIdKey = 'boxhome.device_id.v1';
