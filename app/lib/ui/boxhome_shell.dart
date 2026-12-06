@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../core/theme/boxhome_tokens.dart';
 import '../data/local/schema_sql.dart';
 import '../state/boxhome_controller.dart';
+import 'modals/inventory_modals.dart';
 import 'views/almacenes_views.dart';
 import 'views/secondary_views.dart';
 import 'widgets/guard_overlays.dart';
@@ -29,10 +30,45 @@ class _NavItemSpec {
 /// - Header superior con isotipo móvil, título/subtítulo dinámicos y `sync-pill`.
 /// - Barra inferior en vista móvil (`<= 860px`).
 /// - Guardas modales bloqueantes para conectividad (`RNF-04`) y `PRAGMA user_version`.
-class BoxHomeShell extends StatelessWidget {
+class BoxHomeShell extends StatefulWidget {
   const BoxHomeShell({super.key, required this.controller});
 
   final BoxHomeController controller;
+
+  @override
+  State<BoxHomeShell> createState() => _BoxHomeShellState();
+}
+
+class _BoxHomeShellState extends State<BoxHomeShell> {
+  bool _inviteDialogOpen = false;
+  String? _shownInviteFolderId;
+
+  BoxHomeController get controller => widget.controller;
+
+  void _maybePresentPendingInviteDialog() {
+    final pendingFolderId = controller.pendingInviteModalFolderId;
+    if (pendingFolderId == null ||
+        _inviteDialogOpen ||
+        _shownInviteFolderId == pendingFolderId) {
+      return;
+    }
+    _shownInviteFolderId = pendingFolderId;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || _inviteDialogOpen) return;
+      final currentFolderId = controller.pendingInviteModalFolderId;
+      if (currentFolderId == null) {
+        _shownInviteFolderId = null;
+        return;
+      }
+      _inviteDialogOpen = true;
+      try {
+        await showSharedFolderInviteModal(context, controller, currentFolderId);
+      } finally {
+        _inviteDialogOpen = false;
+        _shownInviteFolderId = null;
+      }
+    });
+  }
 
   bool _isNavActive(BoxHomeView itemView) {
     if (itemView == BoxHomeView.almacenes) {
@@ -97,6 +133,9 @@ class BoxHomeShell extends StatelessWidget {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
+        if (controller.isOnline && !controller.isVersionBlocked) {
+          _maybePresentPendingInviteDialog();
+        }
         final width = MediaQuery.sizeOf(context).width;
         final isMobile = width <= BoxHomeTokens.mobileBreakpoint;
         final trashCount = controller.archivedEntities.totalCount;

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=BoxHome
+GenericName=Inventario del Hogar
+Comment=Tu inventario del hogar organizado por espacios, cajas y objetos en Google Drive
+Exec=boxhome %u
+Icon=boxhome
+Terminal=false
+Categories=Utility;Database;Office;
+MimeType=x-scheme-handler/boxhome;
+StartupWMClass=io.github.tiago_pujia.boxhome

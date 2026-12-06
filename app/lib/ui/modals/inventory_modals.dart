@@ -1761,3 +1761,86 @@ Future<void> showOAuthTutorialModal(BuildContext context) async {
     ),
   );
 }
+
+/// Modal de confirmación al abrir un enlace `boxhome://conectar?folder=<ID>`
+/// (`openDeepLinkConnectModal` en `prototipo/js/app.js`).
+Future<void> showSharedFolderInviteModal(
+  BuildContext context,
+  BoxHomeController controller,
+  String folderId,
+) async {
+  var confirmed = false;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => _BoxHomeModalShell(
+      title: 'Vincular inventario compartido',
+      maxWidth: 460,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Se detectó una invitación para conectarte a la carpeta compartida del hogar.',
+            style: TextStyle(
+              fontSize: 13,
+              color: BoxHomeTokens.slate500,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: BoxHomeTokens.slate100,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: BoxHomeTokens.slate200),
+            ),
+            child: Text(
+              'boxhome://conectar?folder=$folderId',
+              style: const TextStyle(
+                fontFamily: BoxHomeTokens.fontMono,
+                fontSize: 12,
+                color: BoxHomeTokens.slate700,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Al aceptar, este dispositivo podrá ver y actualizar el inventario con tu cuenta de Google Drive.',
+            style: TextStyle(
+              fontSize: 13,
+              color: BoxHomeTokens.slate700,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              BoxHomeButton(
+                label: 'Cancelar',
+                onPressed: () {
+                  controller.dismissPendingInviteModal();
+                  Navigator.of(ctx).pop();
+                },
+              ),
+              BoxHomeButton(
+                label: 'Conectar dispositivo',
+                variant: BoxHomeButtonVariant.primary,
+                onPressed: () async {
+                  confirmed = true;
+                  Navigator.of(ctx).pop();
+                  await controller.confirmPendingInviteFolder(folderId);
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+  if (!confirmed && controller.pendingInviteModalFolderId == folderId) {
+    controller.dismissPendingInviteModal();
+  }
+}

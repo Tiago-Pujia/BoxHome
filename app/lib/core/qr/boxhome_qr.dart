@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/boxhome_tokens.dart';
@@ -441,6 +442,41 @@ abstract final class BoxHomeQr {
     score +=
         math.min((prev5 - 50).abs() ~/ 5, (next5 - 50).abs() ~/ 5) * 10;
     return score;
+  }
+
+  /// Renderiza el código QR a una imagen PNG nítida (`Uint8List`) para exportar
+  /// o compartir la invitación de carpeta (`RF-08`).
+  static Uint8List renderPngBytes(
+    String data, {
+    int targetSizePx = 512,
+    int marginModules = 3,
+  }) {
+    final matrix = encode(data);
+    final totalModules = matrix.size + (marginModules * 2);
+    final scale = math.max(4, (targetSizePx / totalModules).floor());
+    final imgSize = totalModules * scale;
+
+    final canvas = img.Image(width: imgSize, height: imgSize);
+    img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
+    final dark = img.ColorRgb8(15, 23, 42);
+
+    for (var r = 0; r < matrix.size; r++) {
+      for (var c = 0; c < matrix.size; c++) {
+        if (matrix.isDark(r, c)) {
+          final x1 = (c + marginModules) * scale;
+          final y1 = (r + marginModules) * scale;
+          img.fillRect(
+            canvas,
+            x1: x1,
+            y1: y1,
+            x2: x1 + scale - 1,
+            y2: y1 + scale - 1,
+            color: dark,
+          );
+        }
+      }
+    }
+    return Uint8List.fromList(img.encodePng(canvas));
   }
 }
 
