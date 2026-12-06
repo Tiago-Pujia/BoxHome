@@ -1,0 +1,704 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+import '../local/boxhome_database.dart';
+import '../local/schema_sql.dart';
+import '../models/inventory_models.dart';
+import 'drive_api_client.dart';
+import 'drive_credentials_store.dart';
+
+const Duration kInventoryLockTtl = Duration(seconds: 60);
+
+class OfflineOperationBlockedException implements Exception {
+  const OfflineOperationBlockedException([
+    this.message =
+        'Sin conexión a Internet. BoxHome necesita conexión activa para consultar o editar.',
+  ]);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class LockBusyException implements Exception {
+  const LockBusyException({
+    required this.holderDeviceId,
+    required this.expiresAtUtc,
+  });
+
+  final String holderDeviceId;
+  final DateTime expiresAtUtc;
+
+  @override
+  String toString() =>
+      'Otra persona de la casa está guardando cambios en este momento '
+      '(dispositivo $holderDeviceId, expira ${formatUtcIso8601(expiresAtUtc)}).';
+}
+
+class LockConflictException implements Exception {
+  const LockConflictException([
+    this.message =
+        'Otro dispositivo tomó el bloqueo simultáneamente (HTTP 412). Probá de nuevo en unos segundos.',
+  ]);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class PickerAuthorizationRequiredException implements Exception {
+  const PickerAuthorizationRequiredException(this.folderId);
+
+  final String folderId;
+
+  @override
+  String toString() =>
+      'La carpeta $folderId aún no está autorizada bajo drive.file para esta '
+      'cuenta. Autorizála con Google Picker para continuar.';
+}
+
+class LockPayload {
+  const LockPayload({
+    required this.status,
+    this.deviceId,
+    this.expiresAtUtc,
+  });
+
+  final String status; // 'free' | 'locked'
+  final String? deviceId;
+  final DateTime? expiresAtUtc;
+
+  static const LockPayload free = LockPayload(status: 'free');
+
+  bool isAvailableFor({
+    required String requestingDeviceId,
+    required DateTime nowUtc,
+  }) {
+    if (status == 'free') return true;
+    if (deviceId == requestingDeviceId) return true;
+    if (expiresAtUtc == null) return true;
+    return !nowUtc.isBefore(expiresAtUtc!);
+  }
+
+  Map<String, dynamic> toJson() => {
+    'status': status,
+    'device_id': deviceId,
+    'expires_at': expiresAtUtc != null ? formatUtcIso8601(expiresAtUtc) : null,
+  };
+
+  List<int> toUtf8Bytes() => utf8.encode(jsonEncode(toJson()));
+
+  factory LockPayload.fromUtf8Bytes(List<int> bytes) {
+    if (bytes.isEmpty) return LockPayload.free;
+    final raw = utf8.decode(bytes).trim();
+    if (raw.isEmpty) return LockPayload.free;
+    final json = jsonDecode(raw) as Map<String, dynamic>;
+    final status = (json['status'] as String?)?.trim() ?? 'free';
+    final deviceId = json['device_id'] as String?;
+    final expiresRaw = json['expires_at'] as String?;
+    return LockPayload(
+      status: status == 'locked' ? 'locked' : 'free',
+      deviceId: deviceId,
+      expiresAtUtc: expiresRaw != null && expiresRaw.trim().isNotEmpty
+          ? DateTime.parse(expiresRaw).toUtc()
+          : null,
+    );
+  }
+}
+
+class AcquiredInventoryLock {
+  const AcquiredInventoryLock({
+    required this.lockFileId,
+    required this.etag,
+    required this.deviceId,
+    required this.expiresAtUtc,
+  });
+
+  final String lockFileId;
+  final String? etag;
+  final String deviceId;
+  final DateTime expiresAtUtc;
+}
+
+class SyncLogEntry {
+  const SyncLogEntry({
+    required this.timestampIso,
+    required this.operation,
+    required this.detail,
+  });
+
+  final String timestampIso;
+  final String operation;
+  final String detail;
+}
+
+/// Motor central de sincronización y bloqueo exclusivo de BoxHome sobre
+/// Google Drive REST API v3 siguiendo estrictamente `docs/arquitectura.md`.
+class DriveSyncEngine {
+  DriveSyncEngine({
+    required this.remote,
+    required this.credentialsStore,
+    required this.workspaceDirectoryPath,
+    required this.isOnlineCheck,
+    this.supportedDbVersion = kSupportedDbUserVersion,
+    this.migrations = const [],
+    this.lockTtl = kInventoryLockTtl,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
+
+  final DriveRemoteDataSource remote;
+  final DriveCredentialsStore credentialsStore;
+  final String workspaceDirectoryPath;
+  final Future<bool> Function() isOnlineCheck;
+  final int supportedDbVersion;
+  final List<SqliteMigrationStep> migrations;
+  final Duration lockTtl;
+  final DateTime Function() _clock;
+
+  final List<SyncLogEntry> _syncLog = [];
+
+  List<SyncLogEntry> get syncLog => List.unmodifiable(_syncLog);
+
+  String get workingDbPath => p.join(workspaceDirectoryPath, 'inventario.db');
+  String get _stagingDbPath =>
+      p.join(workspaceDirectoryPath, 'inventario.staging.db');
+  String get _fallbackBakPath =>
+      p.join(workspaceDirectoryPath, 'inventario.bak.db');
+
+  void recordLog(String operation, String detail) {
+    _syncLog.insert(
+      0,
+      SyncLogEntry(
+        timestampIso: formatUtcIso8601(_clock()),
+        operation: operation,
+        detail: detail,
+      ),
+    );
+    if (_syncLog.length > 32) {
+      _syncLog.removeRange(32, _syncLog.length);
+    }
+  }
+
+  Future<void> _assertOnline() async {
+    if (!await isOnlineCheck()) {
+      throw const OfflineOperationBlockedException();
+    }
+  }
+
+  /// Inicializa por primera vez una carpeta raíz en Google Drive creando una
+  /// única instancia de `inventario.db`, `inventario.db.lock` (`"free"`),
+  /// `inventario.db.bak` y la subcarpeta `/fotos/`.
+  Future<DriveInventoryBinding> initializeNewInventoryFolder({
+    String folderName = 'BoxHome — Inventario Familiar',
+  }) async {
+    await _assertOnline();
+    Directory(workspaceDirectoryPath).createSync(recursive: true);
+
+    final folder = await remote.createFolder(name: folderName);
+    final fotosFolder = await remote.createFolder(
+      name: 'fotos',
+      parentId: folder.id,
+    );
+
+    // Preparar un SQLite inicial limpio con user_version = supportedDbVersion
+    final initPath = p.join(workspaceDirectoryPath, 'inventario.init.db');
+    final initFile = File(initPath);
+    if (initFile.existsSync()) initFile.deleteSync();
+
+    final tempDb = BoxHomeDatabase.open(
+      initPath,
+      supportedVersion: supportedDbVersion,
+      migrations: migrations,
+      clock: _clock,
+    );
+    tempDb.verifyIntegrity();
+    tempDb.close();
+
+    final initialDbBytes = await initFile.readAsBytes();
+    final dbMeta = await remote.createFileOnce(
+      name: 'inventario.db',
+      parentId: folder.id,
+      mimeType: 'application/x-sqlite3',
+      bytes: initialDbBytes,
+      keepRevisionForever: true,
+    );
+
+    // Regla crítica de agents.md: inicializar inventario.db.lock UNA SOLA VEZ
+    final lockMeta = await remote.createFileOnce(
+      name: 'inventario.db.lock',
+      parentId: folder.id,
+      mimeType: 'application/json',
+      bytes: LockPayload.free.toUtf8Bytes(),
+    );
+
+    final bakMeta = await remote.createFileOnce(
+      name: 'inventario.db.bak',
+      parentId: folder.id,
+      mimeType: 'application/x-sqlite3',
+      bytes: initialDbBytes,
+    );
+
+    await initFile.copy(workingDbPath);
+    initFile.deleteSync();
+
+    final nowIso = formatUtcIso8601(_clock());
+    final binding = DriveInventoryBinding(
+      folderId: folder.id,
+      folderName: folder.name,
+      dbFileId: dbMeta.id,
+      lockFileId: lockMeta.id,
+      fotosFolderId: fotosFolder.id,
+      backupFileId: bakMeta.id,
+      lastKnownDbEtag: dbMeta.versionTag,
+      lastKnownLockEtag: lockMeta.versionTag,
+      lastSyncAtIso: nowIso,
+    );
+
+    await credentialsStore.saveDriveBinding(binding);
+    recordLog(
+      'INIT_FOLDER',
+      'Carpeta "${folder.name}" inicializada (db=${dbMeta.id}, lock=${lockMeta.id})',
+    );
+    return binding;
+  }
+
+  /// Vincula una carpeta existente de Google Drive localizando sus `fileId`
+  /// únicos sin duplicar jamás `inventario.db.lock`.
+  Future<DriveInventoryBinding> bindExistingInventoryFolder(
+    String folderId, {
+    String? fallbackFolderName,
+  }) async {
+    await _assertOnline();
+    final DriveFileMetadata folderMeta;
+    final List<DriveFileMetadata> children;
+    try {
+      folderMeta = await remote.getMetadata(folderId);
+      children = await remote.listChildrenInFolder(folderId);
+    } on DriveResourceNotAccessibleException {
+      throw PickerAuthorizationRequiredException(folderId);
+    }
+
+    DriveFileMetadata? findByName(String name, {bool folder = false}) {
+      for (final f in children) {
+        final isFolder = f.mimeType == 'application/vnd.google-apps.folder';
+        if (f.name == name && isFolder == folder && !f.trashed) {
+          return f;
+        }
+      }
+      return null;
+    }
+
+    final dbFile = findByName('inventario.db');
+    final lockFile = findByName('inventario.db.lock');
+    if (dbFile == null || lockFile == null) {
+      throw PickerAuthorizationRequiredException(folderId);
+    }
+
+    var fotosFolder = findByName('fotos', folder: true);
+    fotosFolder ??= await remote.createFolder(
+      name: 'fotos',
+      parentId: folderId,
+    );
+    final bakFile = findByName('inventario.db.bak');
+
+    final binding = DriveInventoryBinding(
+      folderId: folderId,
+      folderName: folderMeta.name.isNotEmpty
+          ? folderMeta.name
+          : (fallbackFolderName ?? 'Inventario Compartido'),
+      dbFileId: dbFile.id,
+      lockFileId: lockFile.id,
+      fotosFolderId: fotosFolder.id,
+      backupFileId: bakFile?.id,
+      lastKnownDbEtag: dbFile.versionTag,
+      lastKnownLockEtag: lockFile.versionTag,
+    );
+
+    await credentialsStore.saveDriveBinding(binding);
+    await syncReadFromDrive(overrideBinding: binding);
+    final updated = (await credentialsStore.readDriveBinding()) ?? binding;
+    recordLog(
+      'LINK_FOLDER',
+      'Carpeta vinculada (${updated.folderName}, lock=${updated.lockFileId})',
+    );
+    return updated;
+  }
+
+  /// Adquiere de manera atómica `inventario.db.lock` mediante `If-Match: <etag>`.
+  Future<AcquiredInventoryLock> acquireLock({
+    DriveInventoryBinding? overrideBinding,
+  }) async {
+    await _assertOnline();
+    final binding = overrideBinding ?? await credentialsStore.readDriveBinding();
+    if (binding == null) {
+      throw StateError('No hay carpeta de Google Drive vinculada.');
+    }
+
+    final deviceId = await credentialsStore.getOrCreateDeviceId();
+    final currentLockFile = await remote.downloadFile(binding.lockFileId);
+    final currentPayload = LockPayload.fromUtf8Bytes(currentLockFile.bytes);
+    final nowUtc = _clock().toUtc();
+
+    if (!currentPayload.isAvailableFor(
+      requestingDeviceId: deviceId,
+      nowUtc: nowUtc,
+    )) {
+      recordLog(
+        'LOCK_BUSY',
+        '.lock retenido por ${currentPayload.deviceId} hasta ${formatUtcIso8601(currentPayload.expiresAtUtc)}',
+      );
+      throw LockBusyException(
+        holderDeviceId: currentPayload.deviceId ?? 'otro-dispositivo',
+        expiresAtUtc: currentPayload.expiresAtUtc ?? nowUtc.add(lockTtl),
+      );
+    }
+
+    final expiresAtUtc = nowUtc.add(lockTtl);
+    final nextPayload = LockPayload(
+      status: 'locked',
+      deviceId: deviceId,
+      expiresAtUtc: expiresAtUtc,
+    );
+
+    final attemptedEtag = currentLockFile.metadata.versionTag;
+    try {
+      final updatedMeta = await remote.updateFileConditional(
+        fileId: binding.lockFileId,
+        bytes: nextPayload.toUtf8Bytes(),
+        mimeType: 'application/json',
+        ifMatchEtag: attemptedEtag,
+      );
+      final nextBinding = binding.copyWith(
+        lastKnownLockEtag: updatedMeta.versionTag,
+      );
+      await credentialsStore.saveDriveBinding(nextBinding);
+      recordLog(
+        'LOCK_ACQUIRE',
+        'If-Match $attemptedEtag → ${updatedMeta.versionTag} (TTL ${lockTtl.inSeconds}s)',
+      );
+      return AcquiredInventoryLock(
+        lockFileId: binding.lockFileId,
+        etag: updatedMeta.versionTag,
+        deviceId: deviceId,
+        expiresAtUtc: expiresAtUtc,
+      );
+    } on DrivePreconditionFailedException {
+      recordLog(
+        '412_PRECONDITION',
+        'If-Match $attemptedEtag rechazado al adquirir .lock',
+      );
+      throw const LockConflictException();
+    }
+  }
+
+  /// Libera `inventario.db.lock` a `"free"` usando su `ETag` para jamás
+  /// sobrescribir el bloqueo de otro dispositivo si el TTL expiró.
+  Future<void> releaseLock(AcquiredInventoryLock lock) async {
+    try {
+      final updatedMeta = await remote.updateFileConditional(
+        fileId: lock.lockFileId,
+        bytes: LockPayload.free.toUtf8Bytes(),
+        mimeType: 'application/json',
+        ifMatchEtag: lock.etag,
+      );
+      final binding = await credentialsStore.readDriveBinding();
+      if (binding != null && binding.lockFileId == lock.lockFileId) {
+        await credentialsStore.saveDriveBinding(
+          binding.copyWith(lastKnownLockEtag: updatedMeta.versionTag),
+        );
+      }
+      recordLog('LOCK_RELEASE', '.lock liberado a "free" (${updatedMeta.versionTag})');
+    } on DrivePreconditionFailedException {
+      recordLog(
+        'LOCK_RELEASE_SKIP',
+        'No se liberó .lock porque el ETag cambió tras expirar TTL.',
+      );
+    }
+  }
+
+  /// Lectura sincronizada sin tomar `.lock` (salvo migración incremental de esquema).
+  Future<void> syncReadFromDrive({
+    DriveInventoryBinding? overrideBinding,
+  }) async {
+    await _assertOnline();
+    final binding = overrideBinding ?? await credentialsStore.readDriveBinding();
+    if (binding == null) return;
+
+    Directory(workspaceDirectoryPath).createSync(recursive: true);
+    final downloaded = await remote.downloadFile(binding.dbFileId);
+    final stagingFile = File(_stagingDbPath);
+    await stagingFile.writeAsBytes(downloaded.bytes, flush: true);
+
+    DatabaseInspection inspection;
+    try {
+      inspection = BoxHomeDatabase.inspectFile(_stagingDbPath);
+    } on CorruptDatabaseException {
+      if (stagingFile.existsSync()) stagingFile.deleteSync();
+      if (binding.backupFileId != null) {
+        final bak = await remote.downloadFile(binding.backupFileId!);
+        final bakFile = File(_fallbackBakPath);
+        await bakFile.writeAsBytes(bak.bytes, flush: true);
+        final bakInspection = BoxHomeDatabase.inspectFile(_fallbackBakPath);
+        if (bakInspection.requiresForwardUpgrade(supportedDbVersion)) {
+          bakFile.deleteSync();
+          throw UnsupportedSchemaVersionException(
+            foundVersion: bakInspection.userVersion,
+            supportedVersion: supportedDbVersion,
+          );
+        }
+        await bakFile.copy(workingDbPath);
+        bakFile.deleteSync();
+        recordLog(
+          'RECOVER_BAK',
+          'inventario.db remoto corrupto; restaurada copia local desde inventario.db.bak',
+        );
+        return;
+      }
+      rethrow;
+    }
+
+    if (inspection.requiresForwardUpgrade(supportedDbVersion)) {
+      stagingFile.deleteSync();
+      recordLog(
+        'VERSION_BLOCK',
+        'user_version=${inspection.userVersion} superior al soportado ($supportedDbVersion)',
+      );
+      throw UnsupportedSchemaVersionException(
+        foundVersion: inspection.userVersion,
+        supportedVersion: supportedDbVersion,
+      );
+    }
+
+    if (inspection.requiresMigration(supportedDbVersion)) {
+      stagingFile.deleteSync();
+      await _migrateRemoteDatabaseUnderLock(binding);
+      return;
+    }
+
+    await stagingFile.copy(workingDbPath);
+    stagingFile.deleteSync();
+
+    final nowIso = formatUtcIso8601(_clock());
+    await credentialsStore.saveDriveBinding(
+      binding.copyWith(
+        lastKnownDbEtag: downloaded.metadata.versionTag,
+        lastSyncAtIso: nowIso,
+      ),
+    );
+    recordLog(
+      'SYNC_READ',
+      'inventario.db sincronizado (user_version=${inspection.userVersion}, ETag ${downloaded.metadata.versionTag})',
+    );
+  }
+
+  Future<void> _migrateRemoteDatabaseUnderLock(
+    DriveInventoryBinding binding,
+  ) async {
+    final lock = await acquireLock(overrideBinding: binding);
+    try {
+      final latest = await remote.downloadFile(binding.dbFileId);
+      final stagingFile = File(_stagingDbPath);
+      await stagingFile.writeAsBytes(latest.bytes, flush: true);
+
+      final preInspect = BoxHomeDatabase.inspectFile(_stagingDbPath);
+      if (preInspect.requiresForwardUpgrade(supportedDbVersion)) {
+        stagingFile.deleteSync();
+        throw UnsupportedSchemaVersionException(
+          foundVersion: preInspect.userVersion,
+          supportedVersion: supportedDbVersion,
+        );
+      }
+
+      var updatedBinding = await _rotateBackupBytes(binding, latest.bytes);
+
+      final db = BoxHomeDatabase.open(
+        _stagingDbPath,
+        supportedVersion: supportedDbVersion,
+        migrations: migrations,
+        clock: _clock,
+      );
+      db.verifyIntegrity();
+      db.close();
+
+      _assertLockStillValid(lock);
+      final migratedBytes = await stagingFile.readAsBytes();
+      final uploadedMeta = await remote.updateFileConditional(
+        fileId: updatedBinding.dbFileId,
+        bytes: migratedBytes,
+        mimeType: 'application/x-sqlite3',
+        ifMatchEtag: latest.metadata.versionTag,
+        keepRevisionForever: true,
+      );
+
+      await stagingFile.copy(workingDbPath);
+      stagingFile.deleteSync();
+
+      updatedBinding = updatedBinding.copyWith(
+        lastKnownDbEtag: uploadedMeta.versionTag,
+        lastSyncAtIso: formatUtcIso8601(_clock()),
+      );
+      await credentialsStore.saveDriveBinding(updatedBinding);
+      recordLog(
+        'MIGRATE_SCHEMA',
+        'Migrado esquema SQLite ${preInspect.userVersion} → $supportedDbVersion bajo .lock',
+      );
+    } on DrivePreconditionFailedException {
+      throw const LockConflictException(
+        'El archivo inventario.db cambió durante la migración (HTTP 412).',
+      );
+    } finally {
+      await releaseLock(lock);
+    }
+  }
+
+  /// Ejecuta una transacción exclusiva de escritura siguiendo los pasos:
+  /// 1. Verificar conectividad (`RNF-04`).
+  /// 2. Adquirir `inventario.db.lock` (`If-Match: <etag>`, TTL `60s`).
+  /// 3. Descargar último `inventario.db`, validar `PRAGMA integrity_check` y `user_version`.
+  /// 4. Rotar respaldo `inventario.db.bak`.
+  /// 5. Ejecutar mutación SQLite con `PRAGMA foreign_keys = ON` + triggers `FTS5`.
+  /// 6. Subir `inventario.db` validando `If-Match` y liberar `.lock` a `"free"`.
+  Future<T> executeWriteTransaction<T>({
+    required String operationCode,
+    required String summary,
+    required T Function(BoxHomeDatabase db) mutator,
+    List<String> Function(T result)? photoIdsToDeleteOnDrive,
+  }) async {
+    await _assertOnline();
+    final binding = await credentialsStore.readDriveBinding();
+
+    // Si aún no se vinculó una carpeta remota, opera sobre SQLite local verificado
+    if (binding == null) {
+      Directory(workspaceDirectoryPath).createSync(recursive: true);
+      final localDb = BoxHomeDatabase.open(
+        workingDbPath,
+        supportedVersion: supportedDbVersion,
+        migrations: migrations,
+        clock: _clock,
+      );
+      try {
+        final res = mutator(localDb);
+        localDb.verifyIntegrity();
+        recordLog(operationCode, '$summary · SQLite local (sin carpeta Drive)');
+        return res;
+      } finally {
+        localDb.close();
+      }
+    }
+
+    final lock = await acquireLock(overrideBinding: binding);
+    final stagingFile = File(_stagingDbPath);
+    try {
+      final latest = await remote.downloadFile(binding.dbFileId);
+      await stagingFile.writeAsBytes(latest.bytes, flush: true);
+
+      final inspection = BoxHomeDatabase.inspectFile(_stagingDbPath);
+      if (inspection.requiresForwardUpgrade(supportedDbVersion)) {
+        throw UnsupportedSchemaVersionException(
+          foundVersion: inspection.userVersion,
+          supportedVersion: supportedDbVersion,
+        );
+      }
+
+      var nextBinding = await _rotateBackupBytes(binding, latest.bytes);
+
+      final stagingDb = BoxHomeDatabase.open(
+        _stagingDbPath,
+        supportedVersion: supportedDbVersion,
+        migrations: migrations,
+        clock: _clock,
+      );
+      late final T mutationResult;
+      try {
+        mutationResult = mutator(stagingDb);
+        stagingDb.verifyIntegrity();
+      } finally {
+        stagingDb.close();
+      }
+
+      _assertLockStillValid(lock);
+      final updatedBytes = await stagingFile.readAsBytes();
+      final uploadedDb = await remote.updateFileConditional(
+        fileId: nextBinding.dbFileId,
+        bytes: updatedBytes,
+        mimeType: 'application/x-sqlite3',
+        ifMatchEtag: latest.metadata.versionTag,
+        keepRevisionForever: true,
+      );
+
+      if (photoIdsToDeleteOnDrive != null) {
+        final photoIds = photoIdsToDeleteOnDrive(mutationResult);
+        for (final fid in photoIds) {
+          if (fid.trim().isNotEmpty) {
+            await remote.deleteFile(fid.trim());
+          }
+        }
+      }
+
+      await stagingFile.copy(workingDbPath);
+
+      final nowIso = formatUtcIso8601(_clock());
+      nextBinding = nextBinding.copyWith(
+        lastKnownDbEtag: uploadedDb.versionTag,
+        lastSyncAtIso: nowIso,
+      );
+      await credentialsStore.saveDriveBinding(nextBinding);
+
+      recordLog(
+        operationCode,
+        '$summary · If-Match ${latest.metadata.versionTag} → ${uploadedDb.versionTag}',
+      );
+      return mutationResult;
+    } on DrivePreconditionFailedException {
+      recordLog(
+        '412_DB_UPLOAD',
+        'Rechazada subida de inventario.db por cambio externo de ETag.',
+      );
+      throw const LockConflictException(
+        'El archivo inventario.db fue modificado externamente (HTTP 412). Reintentá la operación.',
+      );
+    } finally {
+      if (stagingFile.existsSync()) {
+        stagingFile.deleteSync();
+      }
+      await releaseLock(lock);
+    }
+  }
+
+  void _assertLockStillValid(AcquiredInventoryLock lock) {
+    final nowUtc = _clock().toUtc();
+    if (!nowUtc.isBefore(lock.expiresAtUtc)) {
+      throw const LockConflictException(
+        'El tiempo máximo del bloqueo (60s) venció antes de subir los cambios. Operación cancelada de forma segura.',
+      );
+    }
+  }
+
+  Future<DriveInventoryBinding> _rotateBackupBytes(
+    DriveInventoryBinding binding,
+    List<int> verifiedPreviousBytes,
+  ) async {
+    if (verifiedPreviousBytes.isEmpty) return binding;
+    if (binding.backupFileId != null && binding.backupFileId!.isNotEmpty) {
+      await remote.updateFileConditional(
+        fileId: binding.backupFileId!,
+        bytes: verifiedPreviousBytes,
+        mimeType: 'application/x-sqlite3',
+      );
+      return binding;
+    }
+    final createdBak = await remote.createFileOnce(
+      name: 'inventario.db.bak',
+      parentId: binding.folderId,
+      mimeType: 'application/x-sqlite3',
+      bytes: verifiedPreviousBytes,
+    );
+    final next = binding.copyWith(backupFileId: createdBak.id);
+    await credentialsStore.saveDriveBinding(next);
+    return next;
+  }
+}

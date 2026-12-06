@@ -1,0 +1,600 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
+
+import 'drive_credentials_store.dart';
+
+/// Alcance exclusivo no sensible exigido por la invariante de `docs/google_drive_oauth.md`.
+const String kGoogleDriveFileScope = 'https://www.googleapis.com/auth/drive.file';
+const List<String> kAllowedBoxHomeScopes = [
+  kGoogleDriveFileScope,
+  'openid',
+  'email',
+];
+
+class OAuthFlowException implements Exception {
+  const OAuthFlowException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'OAuthFlowException: $message';
+}
+
+/// Resultado devuelto por Google Picker tras autorizar una carpeta compartida
+/// desde una segunda cuenta Google bajo el permiso no sensible `drive.file`.
+class PickerAuthorizedSelection {
+  const PickerAuthorizedSelection({
+    required this.folderId,
+    this.folderName,
+    this.authorizedFileIds = const [],
+  });
+
+  final String folderId;
+  final String? folderName;
+  final List<String> authorizedFileIds;
+}
+
+/// Servicio OAuth 2.0 + PKCE (`S256`) y puente local de Google Picker
+/// para escritorio (Windows/Linux) y Android.
+class GoogleOAuthService {
+  GoogleOAuthService({
+    required this.credentialsStore,
+    http.Client? httpClient,
+    Future<bool> Function(Uri url)? externalUrlLauncher,
+    DateTime Function()? clock,
+  }) : _http = httpClient ?? http.Client(),
+       _launchUrl = externalUrlLauncher ?? _defaultLaunchUrl,
+       _clock = clock ?? DateTime.now;
+
+  final DriveCredentialsStore credentialsStore;
+  final http.Client _http;
+  final Future<bool> Function(Uri url) _launchUrl;
+  final DateTime Function() _clock;
+
+  static Future<bool> _defaultLaunchUrl(Uri url) {
+    return launchUrl(url, mode: LaunchMode.externalApplication);
+  }
+
+  /// Verifica que jamás se solicite un alcance restringido como `.../auth/drive`.
+  static void assertNonSensitiveScopes(Iterable<String> scopes) {
+    for (final s in scopes) {
+      final normalized = s.trim();
+      if (normalized == 'https://www.googleapis.com/auth/drive' ||
+          normalized.startsWith(
+            'https://www.googleapis.com/auth/drive.metadata',
+          ) ||
+          normalized == 'https://www.googleapis.com/auth/docs') {
+        throw ArgumentError.value(
+          normalized,
+          'scopes',
+          'Alcance restringido prohibido en BoxHome; usar únicamente drive.file.',
+        );
+      }
+    }
+    if (!scopes.contains(kGoogleDriveFileScope)) {
+      throw ArgumentError(
+        'Los alcances OAuth deben incluir obligatoriamente $kGoogleDriveFileScope.',
+      );
+    }
+  }
+
+  static String generatePkceVerifier([Random? random]) {
+    const alphabet =
+        'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+    final rng = random ?? Random.secure();
+    final chars = List<String>.generate(
+      64,
+      (_) => alphabet[rng.nextInt(alphabet.length)],
+    );
+    return chars.join();
+  }
+
+  static String computePkceChallengeS256(String verifier) {
+    final digest = sha256.convert(ascii.encode(verifier));
+    return base64UrlEncode(digest.bytes).replaceAll('=', '');
+  }
+
+  String _resolvePlatformClientId(OAuthClientConfig cfg) {
+    if (Platform.isAndroid && cfg.hasAndroidClient) {
+      return cfg.androidClientId.trim();
+    }
+    if (cfg.hasDesktopClient) {
+      return cfg.desktopClientId.trim();
+    }
+    if (cfg.hasAndroidClient) {
+      return cfg.androidClientId.trim();
+    }
+    throw const OAuthFlowException(
+      'Configurá primero tu Client ID de OAuth 2.0 en Compartir y Ajustes '
+      '(o mediante --dart-define=BOXHOME_DESKTOP_CLIENT_ID).',
+    );
+  }
+
+  /// Ejecuta el flujo interactivo OAuth 2.0 + PKCE sobre loopback `127.0.0.1`.
+  Future<OAuthSessionTokens> signInInteractive({
+    List<String> scopes = kAllowedBoxHomeScopes,
+    Duration timeout = const Duration(minutes: 3),
+  }) async {
+    assertNonSensitiveScopes(scopes);
+    final cfg = await credentialsStore.readOAuthClientConfig();
+    final clientId = _resolvePlatformClientId(cfg);
+    final verifier = generatePkceVerifier();
+    final challenge = computePkceChallengeS256(verifier);
+    final csrfState = generatePkceVerifier().substring(0, 24);
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final redirectUri = 'http://127.0.0.1:${server.port}/oauth2callback';
+
+    final authUri = Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
+      'client_id': clientId,
+      'redirect_uri': redirectUri,
+      'response_type': 'code',
+      'scope': scopes.join(' '),
+      'code_challenge': challenge,
+      'code_challenge_method': 'S256',
+      'access_type': 'offline',
+      'prompt': 'consent',
+      'state': csrfState,
+    });
+
+    final codeCompleter = Completer<String>();
+    late final StreamSubscription<HttpRequest> sub;
+    sub = server.listen((request) async {
+      if (request.uri.path != '/oauth2callback') {
+        request.response
+          ..statusCode = HttpStatus.notFound
+          ..write('Ruta no encontrada');
+        await request.response.close();
+        return;
+      }
+
+      final error = request.uri.queryParameters['error'];
+      final returnedState = request.uri.queryParameters['state'];
+      final code = request.uri.queryParameters['code'];
+
+      request.response.headers.contentType = ContentType.html;
+      if (error != null) {
+        request.response.write(_buildCallbackHtml(
+          ok: false,
+          title: 'Autorización cancelada',
+          detail: 'Google devolvió: $error. Podés cerrar esta pestaña.',
+        ));
+        await request.response.close();
+        if (!codeCompleter.isCompleted) {
+          codeCompleter.completeError(
+            OAuthFlowException('Autorización OAuth cancelada ($error).'),
+          );
+        }
+        return;
+      }
+
+      if (returnedState != csrfState || code == null || code.isEmpty) {
+        request.response.write(_buildCallbackHtml(
+          ok: false,
+          title: 'Estado OAuth inválido',
+          detail: 'No se pudo verificar el estado de seguridad de la sesión.',
+        ));
+        await request.response.close();
+        if (!codeCompleter.isCompleted) {
+          codeCompleter.completeError(
+            const OAuthFlowException('Respuesta OAuth inválida o estado alterado.'),
+          );
+        }
+        return;
+      }
+
+      request.response.write(_buildCallbackHtml(
+        ok: true,
+        title: 'Cuenta conectada con BoxHome',
+        detail: 'Ya podés cerrar esta pestaña y volver a la aplicación.',
+      ));
+      await request.response.close();
+      if (!codeCompleter.isCompleted) {
+        codeCompleter.complete(code);
+      }
+    });
+
+    try {
+      final opened = await _launchUrl(authUri);
+      if (!opened) {
+        throw const OAuthFlowException(
+          'No se pudo abrir el navegador del sistema para iniciar sesión.',
+        );
+      }
+      final authCode = await codeCompleter.future.timeout(
+        timeout,
+        onTimeout: () => throw const OAuthFlowException(
+          'Tiempo agotado esperando la autorización en el navegador.',
+        ),
+      );
+      return await exchangeAuthorizationCode(
+        code: authCode,
+        codeVerifier: verifier,
+        redirectUri: redirectUri,
+        clientId: clientId,
+        clientSecret: Platform.isAndroid ? null : cfg.desktopClientSecret,
+      );
+    } finally {
+      await sub.cancel();
+      await server.close(force: true);
+    }
+  }
+
+  Future<OAuthSessionTokens> exchangeAuthorizationCode({
+    required String code,
+    required String codeVerifier,
+    required String redirectUri,
+    required String clientId,
+    String? clientSecret,
+  }) async {
+    final body = <String, String>{
+      'code': code,
+      'client_id': clientId,
+      'redirect_uri': redirectUri,
+      'grant_type': 'authorization_code',
+      'code_verifier': codeVerifier,
+    };
+    if (clientSecret != null && clientSecret.trim().isNotEmpty) {
+      body['client_secret'] = clientSecret.trim();
+    }
+
+    final res = await _http.post(
+      Uri.https('oauth2.googleapis.com', '/token'),
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: body,
+    );
+
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw OAuthFlowException(
+        'Error al canjear código OAuth (${res.statusCode}): ${res.body}',
+      );
+    }
+
+    final json = jsonDecode(res.body) as Map<String, dynamic>;
+    final accessToken = json['access_token'] as String?;
+    final refreshToken = json['refresh_token'] as String?;
+    final expiresIn = (json['expires_in'] as num?)?.toInt() ?? 3600;
+    final scope = (json['scope'] as String?) ?? kGoogleDriveFileScope;
+
+    if (accessToken == null || accessToken.isEmpty) {
+      throw const OAuthFlowException('Google no devolvió access_token.');
+    }
+    if (!scope.split(' ').contains(kGoogleDriveFileScope)) {
+      throw const OAuthFlowException(
+        'No se otorgó el permiso requerido drive.file.',
+      );
+    }
+
+    final email = await _fetchUserEmail(accessToken);
+    final tokens = OAuthSessionTokens(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+      expiresAtUtc: _clock().toUtc().add(Duration(seconds: expiresIn)),
+      accountEmail: email,
+      scope: scope,
+    );
+    await credentialsStore.saveSessionTokens(tokens);
+    return tokens;
+  }
+
+  Future<String> ensureValidAccessToken() async {
+    final stored = await credentialsStore.readSessionTokens();
+    if (stored == null) {
+      throw const OAuthFlowException(
+        'No hay sesión activa de Google Drive. Iniciá sesión en Compartir y Ajustes.',
+      );
+    }
+    final nowUtc = _clock().toUtc();
+    if (!stored.isExpiredAt(nowUtc)) {
+      return stored.accessToken;
+    }
+
+    final refresh = stored.refreshToken;
+    if (refresh == null || refresh.trim().isEmpty) {
+      throw const OAuthFlowException(
+        'La sesión de Google Drive expiró. Volvé a iniciar sesión.',
+      );
+    }
+
+    final cfg = await credentialsStore.readOAuthClientConfig();
+    final clientId = _resolvePlatformClientId(cfg);
+    final body = <String, String>{
+      'client_id': clientId,
+      'refresh_token': refresh,
+      'grant_type': 'refresh_token',
+    };
+    if (!Platform.isAndroid && cfg.desktopClientSecret.trim().isNotEmpty) {
+      body['client_secret'] = cfg.desktopClientSecret.trim();
+    }
+
+    final res = await _http.post(
+      Uri.https('oauth2.googleapis.com', '/token'),
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: body,
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw OAuthFlowException(
+        'No se pudo renovar el token OAuth (${res.statusCode}). Iniciá sesión nuevamente.',
+      );
+    }
+
+    final json = jsonDecode(res.body) as Map<String, dynamic>;
+    final nextAccess = json['access_token'] as String?;
+    final expiresIn = (json['expires_in'] as num?)?.toInt() ?? 3600;
+    if (nextAccess == null || nextAccess.isEmpty) {
+      throw const OAuthFlowException('Respuesta de renovación sin access_token.');
+    }
+
+    final refreshed = OAuthSessionTokens(
+      accessToken: nextAccess,
+      refreshToken: (json['refresh_token'] as String?) ?? refresh,
+      expiresAtUtc: nowUtc.add(Duration(seconds: expiresIn)),
+      accountEmail: stored.accountEmail,
+      scope: (json['scope'] as String?) ?? stored.scope,
+    );
+    await credentialsStore.saveSessionTokens(refreshed);
+    return refreshed.accessToken;
+  }
+
+  Future<String?> _fetchUserEmail(String accessToken) async {
+    try {
+      final res = await _http.get(
+        Uri.https('openidconnect.googleapis.com', '/v1/userinfo'),
+        headers: {'Authorization': 'Bearer $accessToken'},
+      );
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        return data['email'] as String?;
+      }
+    } catch (_) {
+      // El correo es informativo para Ajustes; no bloquea el flujo principal.
+    }
+    return null;
+  }
+
+  /// Lanza el selector oficial **Google Picker** para autorizar el acceso bajo
+  /// `drive.file` a una carpeta compartida creada por otra cuenta Google.
+  Future<PickerAuthorizedSelection> authorizeFolderWithGooglePicker({
+    String? initialFolderId,
+    Duration timeout = const Duration(minutes: 3),
+  }) async {
+    final accessToken = await ensureValidAccessToken();
+    final cfg = await credentialsStore.readOAuthClientConfig();
+    if (cfg.pickerApiKey.trim().isEmpty) {
+      throw const OAuthFlowException(
+        'Para autorizar carpetas compartidas entre distintas cuentas Google con '
+        'Google Picker, configurá la Clave de API de Google Picker en Ajustes.',
+      );
+    }
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final completer = Completer<PickerAuthorizedSelection>();
+    late final StreamSubscription<HttpRequest> sub;
+
+    sub = server.listen((req) async {
+      if (req.uri.path == '/picker') {
+        req.response.headers.contentType = ContentType.html;
+        req.response.write(
+          _buildGooglePickerBridgeHtml(
+            accessToken: accessToken,
+            developerKey: cfg.pickerApiKey.trim(),
+            appId: cfg.pickerAppId.trim(),
+            initialFolderId: initialFolderId,
+          ),
+        );
+        await req.response.close();
+        return;
+      }
+
+      if (req.uri.path == '/picker-result' && req.method == 'POST') {
+        final payload = await utf8.decoder.bind(req).join();
+        final data = jsonDecode(payload) as Map<String, dynamic>;
+        req.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write('{"ok":true}');
+        await req.response.close();
+
+        if (data['cancelled'] == true) {
+          if (!completer.isCompleted) {
+            completer.completeError(
+              const OAuthFlowException('Selección en Google Picker cancelada.'),
+            );
+          }
+          return;
+        }
+
+        final folderId = (data['folderId'] as String?)?.trim() ?? '';
+        if (folderId.isEmpty) {
+          if (!completer.isCompleted) {
+            completer.completeError(
+              const OAuthFlowException(
+                'No se seleccionó una carpeta válida en Google Picker.',
+              ),
+            );
+          }
+          return;
+        }
+        final files = (data['fileIds'] as List?)
+                ?.map((e) => e.toString())
+                .toList(growable: false) ??
+            const <String>[];
+        if (!completer.isCompleted) {
+          completer.complete(
+            PickerAuthorizedSelection(
+              folderId: folderId,
+              folderName: data['folderName'] as String?,
+              authorizedFileIds: files,
+            ),
+          );
+        }
+        return;
+      }
+
+      req.response
+        ..statusCode = HttpStatus.notFound
+        ..write('Not found');
+      await req.response.close();
+    });
+
+    try {
+      final pickerUrl = Uri.parse('http://127.0.0.1:${server.port}/picker');
+      final opened = await _launchUrl(pickerUrl);
+      if (!opened) {
+        throw const OAuthFlowException(
+          'No se pudo abrir el navegador para mostrar Google Picker.',
+        );
+      }
+      return await completer.future.timeout(
+        timeout,
+        onTimeout: () => throw const OAuthFlowException(
+          'Tiempo agotado esperando la selección en Google Picker.',
+        ),
+      );
+    } finally {
+      await sub.cancel();
+      await server.close(force: true);
+    }
+  }
+
+  Future<void> signOutAndRevoke() async {
+    final stored = await credentialsStore.readSessionTokens();
+    if (stored != null) {
+      try {
+        await _http.post(
+          Uri.https('oauth2.googleapis.com', '/revoke', {
+            'token': stored.refreshToken ?? stored.accessToken,
+          }),
+        );
+      } catch (_) {
+        // Ignorar fallos de red al revocar; se purga siempre el token local.
+      }
+    }
+    await credentialsStore.clearSession();
+  }
+
+  static String _buildCallbackHtml({
+    required bool ok,
+    required String title,
+    required String detail,
+  }) {
+    final badgeColor = ok ? '#059669' : '#DC2626';
+    final badgeBg = ok ? '#ECFDF5' : '#FEF2F2';
+    return '''
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>BoxHome — Google Drive OAuth</title>
+  <style>
+    body { margin:0; font-family: system-ui, sans-serif; background:#F8FAFC; color:#0F172A; display:flex; align-items:center; justify-content:center; min-height:100vh; }
+    .card { background:#FFF; border:1px solid #E2E8F0; border-radius:22px; padding:28px; max-width:420px; text-align:center; box-shadow:0 12px 28px -6px rgba(15,23,42,0.14); }
+    .pill { display:inline-block; padding:4px 12px; border-radius:999px; font-size:12px; font-weight:700; color:$badgeColor; background:$badgeBg; margin-bottom:12px; }
+    h1 { font-size:20px; margin:0 0 8px; }
+    p { font-size:14px; color:#475569; line-height:1.5; margin:0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="pill">BoxHome · drive.file</span>
+    <h1>$title</h1>
+    <p>$detail</p>
+  </div>
+</body>
+</html>
+''';
+  }
+
+  static String _buildGooglePickerBridgeHtml({
+    required String accessToken,
+    required String developerKey,
+    required String appId,
+    String? initialFolderId,
+  }) {
+    final escapedToken = jsonEncode(accessToken);
+    final escapedKey = jsonEncode(developerKey);
+    final escapedAppId = jsonEncode(appId);
+    final escapedParent = jsonEncode(initialFolderId ?? '');
+    return '''
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>BoxHome — Autorizar carpeta con Google Picker</title>
+  <style>
+    body { margin:0; font-family: system-ui, sans-serif; background:#F8FAFC; color:#0F172A; display:flex; align-items:center; justify-content:center; min-height:100vh; }
+    .card { background:#FFF; border:1px solid #E2E8F0; border-radius:22px; padding:28px; max-width:480px; text-align:center; box-shadow:0 12px 28px -6px rgba(15,23,42,0.14); }
+    button { background:#D97706; color:#FFF; border:none; border-radius:10px; padding:10px 16px; font-weight:600; cursor:pointer; margin-top:14px; }
+  </style>
+  <script src="https://apis.google.com/js/api.js"></script>
+</head>
+<body>
+  <div class="card">
+    <h2 style="margin:0 0 8px">Seleccioná la carpeta compartida de BoxHome</h2>
+    <p id="status" style="color:#475569;font-size:14px">Cargando selector oficial Google Picker...</p>
+    <button id="reopen" type="button" style="display:none">Abrir selector nuevamente</button>
+  </div>
+  <script>
+    const TOKEN = $escapedToken;
+    const DEV_KEY = $escapedKey;
+    const APP_ID = $escapedAppId;
+    const PARENT_ID = $escapedParent;
+
+    function launchPicker() {
+      const folderView = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
+        .setIncludeFolders(true)
+        .setSelectFolderEnabled(true);
+      if (PARENT_ID) folderView.setParent(PARENT_ID);
+
+      const filesView = new google.picker.DocsView(google.picker.ViewId.DOCS)
+        .setIncludeFolders(true);
+      if (PARENT_ID) filesView.setParent(PARENT_ID);
+
+      let builder = new google.picker.PickerBuilder()
+        .setOAuthToken(TOKEN)
+        .setDeveloperKey(DEV_KEY)
+        .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
+        .addView(folderView)
+        .addView(filesView)
+        .setTitle('Autorizar carpeta e inventario compartido de BoxHome')
+        .setCallback(async (data) => {
+          if (data.action === google.picker.Action.PICKED) {
+            const docs = data.docs || [];
+            const folderDoc = docs.find(d => d.mimeType === 'application/vnd.google-apps.folder');
+            const folderId = (folderDoc && folderDoc.id) || PARENT_ID || (docs[0] && docs[0].parentId) || '';
+            const folderName = (folderDoc && folderDoc.name) || 'Inventario Compartido';
+            const fileIds = docs.map(d => d.id);
+            await fetch('/picker-result', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({ folderId, folderName, fileIds })
+            });
+            document.getElementById('status').textContent = 'Carpeta autorizada. Ya podés volver a BoxHome.';
+          } else if (data.action === google.picker.Action.CANCEL) {
+            await fetch('/picker-result', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({ cancelled: true })
+            });
+            document.getElementById('status').textContent = 'Selección cancelada.';
+          }
+        });
+      if (APP_ID) builder = builder.setAppId(APP_ID);
+      builder.build().setVisible(true);
+      document.getElementById('reopen').style.display = 'inline-block';
+    }
+
+    document.getElementById('reopen').addEventListener('click', launchPicker);
+    gapi.load('picker', { callback: launchPicker });
+  </script>
+</body>
+</html>
+''';
+  }
+}
