@@ -254,7 +254,6 @@ Future<void> showAlmacenModal(
                 controller: controller,
                 label: 'Foto del espacio (opcional)',
                 items: draftPhotos,
-                sampleScene: 'warehouse',
                 onChanged: (next) => setModalState(() => draftPhotos = next),
               ),
               const SizedBox(height: 16),
@@ -381,7 +380,6 @@ Future<void> showCajaModal(
                 controller: controller,
                 label: 'Foto de la caja (opcional)',
                 items: draftPhotos,
-                sampleScene: 'christmas_box',
                 onChanged: (next) => setModalState(() => draftPhotos = next),
               ),
               const SizedBox(height: 16),
@@ -839,7 +837,6 @@ Future<void> showItemModal(
                 label: 'Fotos del producto (opcional)',
                 items: draftPhotos,
                 allowMultiple: true,
-                sampleScene: 'lights',
                 onChanged: (next) => setModalState(() => draftPhotos = next),
               ),
               if (linkedCat == null) ...[
@@ -1546,6 +1543,29 @@ Future<void> showDriveFolderSetupModal(
   );
 }
 
+class _OAuthInlinePart {
+  const _OAuthInlinePart.text(this.text)
+    : bold = false,
+      code = false,
+      url = null;
+  const _OAuthInlinePart.bold(this.text)
+    : bold = true,
+      code = false,
+      url = null;
+  const _OAuthInlinePart.code(this.text)
+    : bold = false,
+      code = true,
+      url = null;
+  const _OAuthInlinePart.link(this.text, this.url)
+    : bold = false,
+      code = false;
+
+  final String text;
+  final bool bold;
+  final bool code;
+  final String? url;
+}
+
 class _OAuthStepSpec {
   const _OAuthStepSpec({
     required this.tab,
@@ -1555,7 +1575,7 @@ class _OAuthStepSpec {
     required this.consoleUrl,
     required this.consoleLabel,
     required this.bullets,
-    required this.tip,
+    required this.tipParts,
   });
 
   final String tab;
@@ -1564,8 +1584,8 @@ class _OAuthStepSpec {
   final String urlPath;
   final String consoleUrl;
   final String consoleLabel;
-  final List<String> bullets;
-  final String tip;
+  final List<List<_OAuthInlinePart>> bullets;
+  final List<_OAuthInlinePart> tipParts;
 }
 
 const List<_OAuthStepSpec> _kOAuthSteps = [
@@ -1577,12 +1597,44 @@ const List<_OAuthStepSpec> _kOAuthSteps = [
     consoleUrl: 'https://console.cloud.google.com/apis/library',
     consoleLabel: 'Abrir Biblioteca de APIs ↗',
     bullets: [
-      'Ingresá a Google Cloud Console y creá o elegí un proyecto dedicado (ej. BoxHome).',
-      'Buscá "Google Drive API" (/apis/library/drive.googleapis.com) y presioná Habilitar.',
-      'Buscá "Google Picker API" (/apis/library/picker.googleapis.com) y presioná Habilitar (permite autorizar carpetas compartidas entre cuentas Google distintas).',
+      [
+        _OAuthInlinePart.text('Ingresá a '),
+        _OAuthInlinePart.link(
+          'Google Cloud Console',
+          'https://console.cloud.google.com/',
+        ),
+        _OAuthInlinePart.text(' y creá o elegí un proyecto dedicado (ej. '),
+        _OAuthInlinePart.code('BoxHome'),
+        _OAuthInlinePart.text(').'),
+      ],
+      [
+        _OAuthInlinePart.text('Buscá '),
+        _OAuthInlinePart.link(
+          'Google Drive API',
+          'https://console.cloud.google.com/apis/library/drive.googleapis.com',
+        ),
+        _OAuthInlinePart.text(' y presioná '),
+        _OAuthInlinePart.bold('Habilitar'),
+        _OAuthInlinePart.text('.'),
+      ],
+      [
+        _OAuthInlinePart.text('Buscá '),
+        _OAuthInlinePart.link(
+          'Google Picker API',
+          'https://console.cloud.google.com/apis/library/picker.googleapis.com',
+        ),
+        _OAuthInlinePart.text(' y presioná '),
+        _OAuthInlinePart.bold('Habilitar'),
+        _OAuthInlinePart.text(
+          ' (permite autorizar carpetas compartidas entre cuentas Google distintas).',
+        ),
+      ],
     ],
-    tip:
+    tipParts: [
+      _OAuthInlinePart.text(
         'Si una API ya estaba activa, vas a ver el estado "API habilitada" en lugar del botón Habilitar.',
+      ),
+    ],
   ),
   _OAuthStepSpec(
     tab: '2. Marca',
@@ -1593,12 +1645,42 @@ const List<_OAuthStepSpec> _kOAuthSteps = [
     consoleUrl: 'https://console.cloud.google.com/auth/branding',
     consoleLabel: 'Abrir Información de la marca ↗',
     bullets: [
-      'Completá Nombre de la aplicación (BoxHome), Correo electrónico de asistencia al usuario y subí el Logotipo de la app.',
-      'En Dominio de la app, cargá la página principal, Política de Privacidad, Condiciones del Servicio y los Dominios autorizados.',
-      'Agregá tu correo en Información de contacto del desarrollador y tocá Guardar.',
+      [
+        _OAuthInlinePart.text('Completá '),
+        _OAuthInlinePart.bold('Nombre de la aplicación'),
+        _OAuthInlinePart.text(' ('),
+        _OAuthInlinePart.code('BoxHome'),
+        _OAuthInlinePart.text('), '),
+        _OAuthInlinePart.bold('Correo electrónico de asistencia al usuario'),
+        _OAuthInlinePart.text(' y subí el '),
+        _OAuthInlinePart.bold('Logotipo de la app'),
+        _OAuthInlinePart.text('.'),
+      ],
+      [
+        _OAuthInlinePart.text('En '),
+        _OAuthInlinePart.bold('Dominio de la app'),
+        _OAuthInlinePart.text(
+          ', cargá la página principal, Política de Privacidad, Condiciones del Servicio y los Dominios autorizados.',
+        ),
+      ],
+      [
+        _OAuthInlinePart.text('Agregá tu correo en '),
+        _OAuthInlinePart.bold('Información de contacto del desarrollador'),
+        _OAuthInlinePart.text(' y tocá '),
+        _OAuthInlinePart.bold('Guardar'),
+        _OAuthInlinePart.text('.'),
+      ],
     ],
-    tip:
-        'La entrada clásica "Pantalla de consentimiento de OAuth" redirige directo a Google Auth Platform (/auth/overview).',
+    tipParts: [
+      _OAuthInlinePart.text(
+        'La entrada clásica "Pantalla de consentimiento de OAuth" redirige directo a ',
+      ),
+      _OAuthInlinePart.link(
+        'Google Auth Platform',
+        'https://console.cloud.google.com/auth/overview',
+      ),
+      _OAuthInlinePart.text('.'),
+    ],
   ),
   _OAuthStepSpec(
     tab: '3. Permisos',
@@ -1608,12 +1690,43 @@ const List<_OAuthStepSpec> _kOAuthSteps = [
     consoleUrl: 'https://console.cloud.google.com/auth/scopes',
     consoleLabel: 'Abrir Acceso a los datos ↗',
     bullets: [
-      'Tocá Agregar o quitar permisos y filtrá la tabla por Google Drive API.',
-      'Marcá únicamente .../auth/drive.file (aparece sin ícono de candado, bajo Tus permisos no sensibles).',
-      'Si querés mostrar el correo conectado, sumá openid / email y guardá con Actualizar → Save.',
+      [
+        _OAuthInlinePart.text('Tocá '),
+        _OAuthInlinePart.bold('Agregar o quitar permisos'),
+        _OAuthInlinePart.text(' en '),
+        _OAuthInlinePart.link(
+          'Acceso a los datos',
+          'https://console.cloud.google.com/auth/scopes',
+        ),
+        _OAuthInlinePart.text(' y filtrá la tabla por '),
+        _OAuthInlinePart.link(
+          'Google Drive API',
+          'https://console.cloud.google.com/apis/library/drive.googleapis.com',
+        ),
+        _OAuthInlinePart.text('.'),
+      ],
+      [
+        _OAuthInlinePart.text('Marcá únicamente '),
+        _OAuthInlinePart.code('.../auth/drive.file'),
+        _OAuthInlinePart.text(' (aparece sin ícono de candado, bajo '),
+        _OAuthInlinePart.bold('Tus permisos no sensibles'),
+        _OAuthInlinePart.text(').'),
+      ],
+      [
+        _OAuthInlinePart.text('Si querés mostrar el correo conectado, sumá '),
+        _OAuthInlinePart.code('openid'),
+        _OAuthInlinePart.text(' / '),
+        _OAuthInlinePart.code('email'),
+        _OAuthInlinePart.text(' y guardá con '),
+        _OAuthInlinePart.bold('Actualizar → Save'),
+        _OAuthInlinePart.text('.'),
+      ],
     ],
-    tip:
+    tipParts: [
+      _OAuthInlinePart.text(
         'Nunca marques .../auth/drive (con candado): es un alcance restringido que exige auditoría paga de seguridad.',
+      ),
+    ],
   ),
   _OAuthStepSpec(
     tab: '4. Público',
@@ -1623,12 +1736,41 @@ const List<_OAuthStepSpec> _kOAuthSteps = [
     consoleUrl: 'https://console.cloud.google.com/auth/audience',
     consoleLabel: 'Abrir Público ↗',
     bullets: [
-      'Dejá Tipo de usuario configurado en Usuarios externos.',
-      'En modo Prueba (uso personal/familiar), agregá los correos en Usuarios de prueba (límite 100; los tokens caducan cada 7 días).',
-      'Para uso general en GitHub Releases, pasá a En producción y completá el Centro de verificación (Branding + Data access).',
+      [
+        _OAuthInlinePart.text('En '),
+        _OAuthInlinePart.link(
+          'Público',
+          'https://console.cloud.google.com/auth/audience',
+        ),
+        _OAuthInlinePart.text(', dejá '),
+        _OAuthInlinePart.bold('Tipo de usuario'),
+        _OAuthInlinePart.text(' configurado en '),
+        _OAuthInlinePart.bold('Usuarios externos'),
+        _OAuthInlinePart.text('.'),
+      ],
+      [
+        _OAuthInlinePart.text('En modo '),
+        _OAuthInlinePart.bold('Prueba'),
+        _OAuthInlinePart.text(
+          ' (uso personal/familiar), agregá los correos en Usuarios de prueba (límite 100; los tokens caducan cada 7 días).',
+        ),
+      ],
+      [
+        _OAuthInlinePart.text('Para uso general en GitHub Releases, pasá a '),
+        _OAuthInlinePart.bold('En producción'),
+        _OAuthInlinePart.text(' y completá el '),
+        _OAuthInlinePart.link(
+          'Centro de verificación',
+          'https://console.cloud.google.com/auth/verification',
+        ),
+        _OAuthInlinePart.text(' (Branding + Data access).'),
+      ],
     ],
-    tip:
+    tipParts: [
+      _OAuthInlinePart.text(
         'Como drive.file es no sensible, pasar a producción es gratuito y no requiere auditoría CASA.',
+      ),
+    ],
   ),
   _OAuthStepSpec(
     tab: '5. Clientes',
@@ -1638,14 +1780,164 @@ const List<_OAuthStepSpec> _kOAuthSteps = [
     consoleUrl: 'https://console.cloud.google.com/auth/clients/create',
     consoleLabel: 'Abrir Crear cliente ↗',
     bullets: [
-      'Android: elegí tipo Android, cargá tu Nombre del paquete (io.github.tiago_pujia.boxhome) y la huella SHA-1 (keytool -list -v).',
-      'Windows / Linux: elegí App de escritorio (flujo OAuth 2.0 + PKCE con loopback 127.0.0.1).',
-      'Google Picker web: creá un cliente Aplicación web y una Clave de API en Credenciales restringida a Google Picker API.',
+      [
+        _OAuthInlinePart.bold('Android: '),
+        _OAuthInlinePart.text('en '),
+        _OAuthInlinePart.link(
+          'Crear cliente',
+          'https://console.cloud.google.com/auth/clients/create',
+        ),
+        _OAuthInlinePart.text(' elegí tipo '),
+        _OAuthInlinePart.bold('Android'),
+        _OAuthInlinePart.text(', cargá tu Nombre del paquete ('),
+        _OAuthInlinePart.code('io.github.tiago_pujia.boxhome'),
+        _OAuthInlinePart.text(') y la huella SHA-1 ('),
+        _OAuthInlinePart.code('keytool -list -v'),
+        _OAuthInlinePart.text(').'),
+      ],
+      [
+        _OAuthInlinePart.bold('Windows / Linux: '),
+        _OAuthInlinePart.text('en '),
+        _OAuthInlinePart.link(
+          'Clientes OAuth',
+          'https://console.cloud.google.com/auth/clients',
+        ),
+        _OAuthInlinePart.text(' elegí '),
+        _OAuthInlinePart.bold('App de escritorio'),
+        _OAuthInlinePart.text(' (flujo OAuth 2.0 + PKCE con loopback '),
+        _OAuthInlinePart.code('127.0.0.1'),
+        _OAuthInlinePart.text(').'),
+      ],
+      [
+        _OAuthInlinePart.bold('Google Picker web: '),
+        _OAuthInlinePart.text('creá un cliente '),
+        _OAuthInlinePart.bold('Aplicación web'),
+        _OAuthInlinePart.text(' y una '),
+        _OAuthInlinePart.bold('Clave de API'),
+        _OAuthInlinePart.text(' en '),
+        _OAuthInlinePart.link(
+          'Credenciales',
+          'https://console.cloud.google.com/apis/credentials',
+        ),
+        _OAuthInlinePart.text(' restringida a '),
+        _OAuthInlinePart.link(
+          'Google Picker API',
+          'https://console.cloud.google.com/apis/library/picker.googleapis.com',
+        ),
+        _OAuthInlinePart.text('.'),
+      ],
     ],
-    tip:
+    tipParts: [
+      _OAuthInlinePart.text(
         'No subas client_secret, API keys ni archivos .jks/.keystore al repositorio Git.',
+      ),
+    ],
   ),
 ];
+
+Widget _buildOAuthRichText(
+  List<_OAuthInlinePart> parts, {
+  required TextStyle baseStyle,
+  required Color linkColor,
+}) {
+  return Text.rich(
+    TextSpan(
+      style: baseStyle,
+      children: [
+        for (final part in parts)
+          if (part.url != null)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: _InlineExternalLink(
+                label: part.text,
+                url: part.url!,
+                color: linkColor,
+                fontSize: baseStyle.fontSize ?? 13.5,
+              ),
+            )
+          else if (part.code)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: BoxHomeTokens.slate100,
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                child: Text(
+                  part.text,
+                  style: TextStyle(
+                    fontFamily: BoxHomeTokens.fontMono,
+                    fontSize: (baseStyle.fontSize ?? 13.5) - 1.2,
+                    color: BoxHomeTokens.slate800,
+                  ),
+                ),
+              ),
+            )
+          else
+            TextSpan(
+              text: part.text,
+              style: part.bold
+                  ? baseStyle.copyWith(fontWeight: FontWeight.w700)
+                  : baseStyle,
+            ),
+      ],
+    ),
+  );
+}
+
+class _InlineExternalLink extends StatefulWidget {
+  const _InlineExternalLink({
+    required this.label,
+    required this.url,
+    required this.color,
+    required this.fontSize,
+  });
+
+  final String label;
+  final String url;
+  final Color color;
+  final double fontSize;
+
+  @override
+  State<_InlineExternalLink> createState() => _InlineExternalLinkState();
+}
+
+class _InlineExternalLinkState extends State<_InlineExternalLink> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: () {
+          launchUrl(
+            Uri.parse(widget.url),
+            mode: LaunchMode.externalApplication,
+          );
+        },
+        child: Tooltip(
+          message: widget.url,
+          child: Text(
+            '${widget.label} ↗',
+            style: TextStyle(
+              fontSize: widget.fontSize,
+              fontWeight: FontWeight.w700,
+              color: _hovered ? BoxHomeTokens.amber600 : widget.color,
+              decoration: TextDecoration.underline,
+              decorationColor: _hovered ? BoxHomeTokens.amber600 : widget.color,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Modal tutorial interactivo en 5 pestañas fiel a `openOauthTutorialModal` en `prototipo/`.
 Future<void> showOAuthTutorialModal(BuildContext context) async {
@@ -1784,21 +2076,31 @@ Future<void> showOAuthTutorialModal(BuildContext context) async {
                               color: BoxHomeTokens.slate800,
                             ),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              color: BoxHomeTokens.slate100,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              step.urlPath,
-                              style: const TextStyle(
-                                fontFamily: BoxHomeTokens.fontMono,
-                                fontSize: 12,
-                                color: BoxHomeTokens.slate800,
+                          InkWell(
+                            onTap: () {
+                              launchUrl(
+                                Uri.parse(step.consoleUrl),
+                                mode: LaunchMode.externalApplication,
+                              );
+                            },
+                            borderRadius: BorderRadius.circular(6),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: BoxHomeTokens.slate100,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '${step.urlPath} ↗',
+                                style: const TextStyle(
+                                  fontFamily: BoxHomeTokens.fontMono,
+                                  fontSize: 12,
+                                  color: BoxHomeTokens.amber700,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ),
@@ -1820,13 +2122,14 @@ Future<void> showOAuthTutorialModal(BuildContext context) async {
                               ),
                             ),
                             Expanded(
-                              child: Text(
+                              child: _buildOAuthRichText(
                                 step.bullets[b],
-                                style: const TextStyle(
+                                baseStyle: const TextStyle(
                                   fontSize: 13.5,
                                   color: BoxHomeTokens.slate800,
                                   height: 1.5,
                                 ),
+                                linkColor: BoxHomeTokens.amber700,
                               ),
                             ),
                           ],
@@ -1843,13 +2146,14 @@ Future<void> showOAuthTutorialModal(BuildContext context) async {
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: const Color(0x59D97706)),
                       ),
-                      child: Text(
-                        step.tip,
-                        style: const TextStyle(
+                      child: _buildOAuthRichText(
+                        step.tipParts,
+                        baseStyle: const TextStyle(
                           fontSize: 12.5,
                           color: BoxHomeTokens.amber700,
                           height: 1.45,
                         ),
+                        linkColor: BoxHomeTokens.amber700,
                       ),
                     ),
                   ],

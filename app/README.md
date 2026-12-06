@@ -44,6 +44,9 @@ flutter test
 # Ejecutar en Linux Desktop (o abrir directamente un enlace profundo)
 flutter run -d linux
 ./build/linux/x64/release/bundle/boxhome "boxhome://caja/14"
+
+# Insertar datos de prueba en inventario.db local para testing
+python3 tool/seed_test_data.py --reset
 ```
 
 ### Variables opcionales de compilación (`--dart-define`)

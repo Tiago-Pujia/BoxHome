@@ -509,34 +509,13 @@ class _BoxHomeToastOverlayState extends State<BoxHomeToastOverlay> {
                           if (widget.toast.actionLabel != null &&
                               widget.toast.onAction != null) ...[
                             const SizedBox(width: 12),
-                            InkWell(
+                            _ToastActionButton(
+                              label: widget.toast.actionLabel!,
                               onTap: () {
                                 final fn = widget.toast.onAction!;
                                 widget.onDismiss(widget.toast.id);
                                 fn();
                               },
-                              borderRadius: BorderRadius.circular(8),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 11,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0x29F59E0B),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: const Color(0x73F59E0B),
-                                  ),
-                                ),
-                                child: Text(
-                                  widget.toast.actionLabel!,
-                                  style: const TextStyle(
-                                    color: BoxHomeTokens.amber500,
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
                             ),
                           ],
                         ],
@@ -544,6 +523,65 @@ class _BoxHomeToastOverlayState extends State<BoxHomeToastOverlay> {
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ToastActionButton extends StatefulWidget {
+  const _ToastActionButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_ToastActionButton> createState() => _ToastActionButtonState();
+}
+
+class _ToastActionButtonState extends State<_ToastActionButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(8),
+          hoverColor: Colors.transparent,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOut,
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+            decoration: BoxDecoration(
+              color: _hovered
+                  ? BoxHomeTokens.amber500
+                  : const Color(0x29F59E0B),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: _hovered
+                    ? BoxHomeTokens.amber500
+                    : const Color(0x73F59E0B),
+              ),
+            ),
+            child: Text(
+              widget.label,
+              style: TextStyle(
+                color: _hovered
+                    ? BoxHomeTokens.slate900
+                    : BoxHomeTokens.amber500,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),

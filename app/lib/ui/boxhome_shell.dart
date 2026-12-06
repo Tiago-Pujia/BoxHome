@@ -383,6 +383,119 @@ class _BoxHomeShellState extends State<BoxHomeShell> {
   }
 }
 
+class _DesktopNavItem extends StatefulWidget {
+  const _DesktopNavItem({
+    required this.item,
+    required this.active,
+    required this.onTap,
+  });
+
+  final _NavItemSpec item;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  State<_DesktopNavItem> createState() => _DesktopNavItemState();
+}
+
+class _DesktopNavItemState extends State<_DesktopNavItem> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = widget.active;
+    final bgColor = active
+        ? BoxHomeTokens.amber50
+        : (_hovered ? BoxHomeTokens.slate100 : Colors.transparent);
+    final fgColor = active
+        ? BoxHomeTokens.amber700
+        : (_hovered ? BoxHomeTokens.slate900 : BoxHomeTokens.slate700);
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(10),
+          hoverColor: Colors.transparent,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOut,
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: IntrinsicHeight(
+              child: Row(
+                children: [
+                  Container(
+                    width: 3,
+                    color: active ? BoxHomeTokens.amber600 : Colors.transparent,
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(9, 10, 12, 10),
+                      child: Row(
+                        children: [
+                          Icon(widget.item.icon, size: 18, color: fgColor),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              widget.item.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: fgColor,
+                              ),
+                            ),
+                          ),
+                          if (widget.item.badge != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: active
+                                    ? BoxHomeTokens.amber100
+                                    : BoxHomeTokens.slate200,
+                                borderRadius: BorderRadius.circular(
+                                  BoxHomeTokens.radiusPill,
+                                ),
+                              ),
+                              child: Text(
+                                '${widget.item.badge}',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: active
+                                      ? BoxHomeTokens.amber700
+                                      : BoxHomeTokens.slate700,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _DesktopSidebar extends StatelessWidget {
   const _DesktopSidebar({
     required this.items,
@@ -424,84 +537,10 @@ class _DesktopSidebar extends StatelessWidget {
               itemBuilder: (_, idx) {
                 final item = items[idx];
                 final active = isActive(item.view);
-                return InkWell(
+                return _DesktopNavItem(
+                  item: item,
+                  active: active,
                   onTap: () => onSelect(item.view),
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: active ? BoxHomeTokens.amber50 : Colors.transparent,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: IntrinsicHeight(
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 3,
-                            color: active
-                                ? BoxHomeTokens.amber600
-                                : Colors.transparent,
-                          ),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(9, 10, 12, 10),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    item.icon,
-                                    size: 18,
-                                    color: active
-                                        ? BoxHomeTokens.amber700
-                                        : BoxHomeTokens.slate700,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      item.label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                        color: active
-                                            ? BoxHomeTokens.amber700
-                                            : BoxHomeTokens.slate700,
-                                      ),
-                                    ),
-                                  ),
-                                  if (item.badge != null)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: active
-                                            ? BoxHomeTokens.amber100
-                                            : BoxHomeTokens.slate200,
-                                        borderRadius: BorderRadius.circular(
-                                          BoxHomeTokens.radiusPill,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        '${item.badge}',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: active
-                                              ? BoxHomeTokens.amber700
-                                              : BoxHomeTokens.slate700,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                 );
               },
             ),
