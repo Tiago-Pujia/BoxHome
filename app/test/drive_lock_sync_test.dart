@@ -315,5 +315,70 @@ void main() {
         expect(saved.desktopClientId, equals('demo-client-id'));
       },
     );
+
+    test(
+      'OAuthClientConfig.importFromGoogleJson importa bloques installed (Desktop/Android) y web sin perder campos previos',
+      () {
+        const desktopJson = '''
+{
+  "installed": {
+    "client_id": "123456789012-abcde.apps.googleusercontent.com",
+    "project_id": "boxhome-demo",
+    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+    "token_uri": "https://oauth2.googleapis.com/token",
+    "client_secret": "GOCSPX-test-secret",
+    "redirect_uris": ["http://localhost"]
+  }
+}
+''';
+        final desktopImported = OAuthClientConfig.importFromGoogleJson(
+          desktopJson,
+        );
+        expect(desktopImported.detectedType, equals('desktop'));
+        expect(desktopImported.projectId, equals('boxhome-demo'));
+        expect(
+          desktopImported.config.desktopClientId,
+          equals('123456789012-abcde.apps.googleusercontent.com'),
+        );
+        expect(
+          desktopImported.config.desktopClientSecret,
+          equals('GOCSPX-test-secret'),
+        );
+        expect(desktopImported.config.pickerAppId, equals('123456789012'));
+
+        // Importar luego un cliente web preserva los campos de escritorio ya cargados
+        const webJson = '''
+{
+  "web": {
+    "client_id": "123456789012-webclient.apps.googleusercontent.com",
+    "project_id": "boxhome-demo"
+  }
+}
+''';
+        final webImported = OAuthClientConfig.importFromGoogleJson(
+          webJson,
+          base: desktopImported.config,
+        );
+        expect(webImported.detectedType, equals('web'));
+        expect(
+          webImported.config.desktopClientId,
+          equals('123456789012-abcde.apps.googleusercontent.com'),
+        );
+        expect(
+          webImported.config.webClientId,
+          equals('123456789012-webclient.apps.googleusercontent.com'),
+        );
+
+        // JSON inválido o sin client_id lanza FormatException legible
+        expect(
+          () => OAuthClientConfig.importFromGoogleJson('no es json'),
+          throwsA(isA<FormatException>()),
+        );
+        expect(
+          () => OAuthClientConfig.importFromGoogleJson('{"installed": {}}'),
+          throwsA(isA<FormatException>()),
+        );
+      },
+    );
   });
 }

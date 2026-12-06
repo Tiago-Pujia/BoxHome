@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -1329,89 +1332,236 @@ Future<void> showOAuthCredentialsModal(
   final pickerKeyCtrl = TextEditingController(text: current.pickerApiKey);
   final pickerAppCtrl = TextEditingController(text: current.pickerAppId);
 
+  String? importFeedback;
+  bool importFeedbackIsError = false;
+  bool importingJson = false;
+
   await showDialog<void>(
     context: context,
-    builder: (ctx) => _BoxHomeModalShell(
-      title: 'Credenciales OAuth 2.0 y Google Picker',
-      subtitle:
-          'Almacenadas cifradas en flutter_secure_storage (nunca en inventario.db)',
-      maxWidth: 600,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _fieldLabel('Client ID Escritorio (Windows / Linux — PKCE)'),
-          TextField(
-            controller: desktopIdCtrl,
-            decoration: const InputDecoration(
-              hintText: 'xxxx.apps.googleusercontent.com',
-            ),
-          ),
-          const SizedBox(height: 10),
-          _fieldLabel('Client Secret Escritorio (opcional si Google lo exige)'),
-          TextField(
-            controller: desktopSecretCtrl,
-            obscureText: true,
-            decoration: const InputDecoration(hintText: 'GOCSPX-...'),
-          ),
-          const SizedBox(height: 10),
-          _fieldLabel('Client ID Android (.apk)'),
-          TextField(
-            controller: androidIdCtrl,
-            decoration: const InputDecoration(
-              hintText: 'xxxx.apps.googleusercontent.com',
-            ),
-          ),
-          const SizedBox(height: 10),
-          _fieldLabel('Client ID Web (para Google Picker entre cuentas)'),
-          TextField(
-            controller: webIdCtrl,
-            decoration: const InputDecoration(
-              hintText: 'xxxx.apps.googleusercontent.com',
-            ),
-          ),
-          const SizedBox(height: 10),
-          _fieldLabel('Clave de API restringida a Google Picker API'),
-          TextField(
-            controller: pickerKeyCtrl,
-            obscureText: true,
-            decoration: const InputDecoration(hintText: 'AIza...'),
-          ),
-          const SizedBox(height: 10),
-          _fieldLabel('Número de Proyecto GCP (App ID opcional para Picker)'),
-          TextField(
-            controller: pickerAppCtrl,
-            decoration: const InputDecoration(hintText: 'Ej: 123456789012'),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModalState) {
+        Future<void> handleImportJson() async {
+          if (importingJson) return;
+          setModalState(() {
+            importingJson = true;
+            importFeedback = null;
+            importFeedbackIsError = false;
+          });
+          try {
+            final picked = await FilePicker.pickFile(
+              dialogTitle:
+                  'Seleccionar archivo client_secret_*.json de Google Cloud Console',
+              type: FileType.custom,
+              allowedExtensions: const ['json'],
+            );
+            if (picked == null) {
+              setModalState(() => importingJson = false);
+              return;
+            }
+            final bytes = await picked.readAsBytes();
+            final rawText = utf8.decode(bytes);
+            final currentFormConfig = OAuthClientConfig(
+              desktopClientId: desktopIdCtrl.text.trim(),
+              desktopClientSecret: desktopSecretCtrl.text.trim(),
+              androidClientId: androidIdCtrl.text.trim(),
+              webClientId: webIdCtrl.text.trim(),
+              pickerApiKey: pickerKeyCtrl.text.trim(),
+              pickerAppId: pickerAppCtrl.text.trim(),
+            );
+            final imported = OAuthClientConfig.importFromGoogleJson(
+              rawText,
+              base: currentFormConfig,
+            );
+            desktopIdCtrl.text = imported.config.desktopClientId;
+            desktopSecretCtrl.text = imported.config.desktopClientSecret;
+            androidIdCtrl.text = imported.config.androidClientId;
+            webIdCtrl.text = imported.config.webClientId;
+            pickerKeyCtrl.text = imported.config.pickerApiKey;
+            pickerAppCtrl.text = imported.config.pickerAppId;
+            setModalState(() {
+              importingJson = false;
+              importFeedback = imported.summaryMessage;
+              importFeedbackIsError = false;
+            });
+          } on FormatException catch (e) {
+            setModalState(() {
+              importingJson = false;
+              importFeedback = e.message;
+              importFeedbackIsError = true;
+            });
+          } catch (e) {
+            setModalState(() {
+              importingJson = false;
+              importFeedback = 'No se pudo leer el archivo JSON: $e';
+              importFeedbackIsError = true;
+            });
+          }
+        }
+
+        return _BoxHomeModalShell(
+          title: 'Credenciales OAuth 2.0 y Google Picker',
+          subtitle:
+              'Almacenadas cifradas en flutter_secure_storage (nunca en inventario.db)',
+          maxWidth: 620,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              BoxHomeButton(
-                label: 'Cancelar',
-                onPressed: () => Navigator.of(ctx).pop(),
-              ),
-              const SizedBox(width: 8),
-              BoxHomeButton(
-                label: 'Guardar de forma segura',
-                variant: BoxHomeButtonVariant.primary,
-                onPressed: () async {
-                  Navigator.of(ctx).pop();
-                  await controller.saveOAuthConfig(
-                    OAuthClientConfig(
-                      desktopClientId: desktopIdCtrl.text.trim(),
-                      desktopClientSecret: desktopSecretCtrl.text.trim(),
-                      androidClientId: androidIdCtrl.text.trim(),
-                      webClientId: webIdCtrl.text.trim(),
-                      pickerApiKey: pickerKeyCtrl.text.trim(),
-                      pickerAppId: pickerAppCtrl.text.trim(),
+              Container(
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: BoxHomeTokens.slate50,
+                  borderRadius: BorderRadius.circular(BoxHomeTokens.radiusMd),
+                  border: Border.all(color: BoxHomeTokens.slate200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Importar desde Google Cloud Console (.json)',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: BoxHomeTokens.slate900,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        BoxHomeButton(
+                          label: importingJson
+                              ? 'Leyendo...'
+                              : 'Cargar archivo JSON',
+                          small: true,
+                          variant: BoxHomeButtonVariant.dark,
+                          leadingIcon: Icons.upload_file_outlined,
+                          onPressed: importingJson ? null : handleImportJson,
+                        ),
+                      ],
                     ),
-                  );
-                },
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Cargá el archivo client_secret_*.json descargado al crear tu cliente OAuth (App de escritorio o Aplicación web) para completar los campos automáticamente.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: BoxHomeTokens.slate600,
+                        height: 1.4,
+                      ),
+                    ),
+                    if (importFeedback != null) ...[
+                      const SizedBox(height: 9),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: importFeedbackIsError
+                              ? BoxHomeTokens.red50
+                              : BoxHomeTokens.emerald50,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: importFeedbackIsError
+                                ? BoxHomeTokens.red200
+                                : BoxHomeTokens.emerald200,
+                          ),
+                        ),
+                        child: Text(
+                          importFeedback!,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: importFeedbackIsError
+                                ? BoxHomeTokens.red700
+                                : BoxHomeTokens.emerald700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              _fieldLabel('Client ID Escritorio (Windows / Linux — PKCE)'),
+              TextField(
+                controller: desktopIdCtrl,
+                decoration: const InputDecoration(
+                  hintText: 'xxxx.apps.googleusercontent.com',
+                ),
+              ),
+              const SizedBox(height: 10),
+              _fieldLabel(
+                'Client Secret Escritorio (opcional si Google lo exige)',
+              ),
+              TextField(
+                controller: desktopSecretCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(hintText: 'GOCSPX-...'),
+              ),
+              const SizedBox(height: 10),
+              _fieldLabel('Client ID Android (.apk)'),
+              TextField(
+                controller: androidIdCtrl,
+                decoration: const InputDecoration(
+                  hintText: 'xxxx.apps.googleusercontent.com',
+                ),
+              ),
+              const SizedBox(height: 10),
+              _fieldLabel('Client ID Web (para Google Picker entre cuentas)'),
+              TextField(
+                controller: webIdCtrl,
+                decoration: const InputDecoration(
+                  hintText: 'xxxx.apps.googleusercontent.com',
+                ),
+              ),
+              const SizedBox(height: 10),
+              _fieldLabel('Clave de API restringida a Google Picker API'),
+              TextField(
+                controller: pickerKeyCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(hintText: 'AIza...'),
+              ),
+              const SizedBox(height: 10),
+              _fieldLabel(
+                'Número de Proyecto GCP (App ID opcional para Picker)',
+              ),
+              TextField(
+                controller: pickerAppCtrl,
+                decoration: const InputDecoration(hintText: 'Ej: 123456789012'),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  BoxHomeButton(
+                    label: 'Cancelar',
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                  const SizedBox(width: 8),
+                  BoxHomeButton(
+                    label: 'Guardar de forma segura',
+                    variant: BoxHomeButtonVariant.primary,
+                    onPressed: () async {
+                      Navigator.of(ctx).pop();
+                      await controller.saveOAuthConfig(
+                        OAuthClientConfig(
+                          desktopClientId: desktopIdCtrl.text.trim(),
+                          desktopClientSecret: desktopSecretCtrl.text.trim(),
+                          androidClientId: androidIdCtrl.text.trim(),
+                          webClientId: webIdCtrl.text.trim(),
+                          pickerApiKey: pickerKeyCtrl.text.trim(),
+                          pickerAppId: pickerAppCtrl.text.trim(),
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     ),
   );
 }

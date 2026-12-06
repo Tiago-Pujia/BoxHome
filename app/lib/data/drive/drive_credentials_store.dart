@@ -141,6 +141,210 @@ class OAuthClientConfig {
       pickerAppId: pick('pickerAppId', defaults.pickerAppId),
     );
   }
+
+  /// Extrae el número de proyecto GCP (prefijo numérico de `client_id`,
+  /// p. ej. `757875529688` en `757875529688-xxxx.apps.googleusercontent.com`).
+  static String? extractProjectNumberFromClientId(String clientId) {
+    final trimmed = clientId.trim();
+    final dashIdx = trimmed.indexOf('-');
+    if (dashIdx <= 0) return null;
+    final prefix = trimmed.substring(0, dashIdx);
+    return RegExp(r'^\d{6,}$').hasMatch(prefix) ? prefix : null;
+  }
+
+  /// Importa un archivo JSON descargado de Google Cloud Console
+  /// (`client_secret_*.json`, bloque `"installed"` o `"web"`, o formato plano
+  /// de BoxHome) fusionándolo sobre [base] sin perder los campos ya cargados.
+  static GoogleOAuthJsonImportResult importFromGoogleJson(
+    String rawJson, {
+    OAuthClientConfig base = const OAuthClientConfig(),
+  }) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(rawJson);
+    } on FormatException {
+      throw const FormatException(
+        'El archivo seleccionado no contiene un JSON válido.',
+      );
+    }
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException(
+        'El archivo JSON debe contener un objeto de credenciales de Google Cloud Console.',
+      );
+    }
+
+    String str(Map<String, dynamic> m, String k) =>
+        (m[k] is String ? (m[k] as String).trim() : '');
+
+    final installed = decoded['installed'];
+    final web = decoded['web'];
+
+    if (installed is Map<String, dynamic>) {
+      final clientId = str(installed, 'client_id');
+      final clientSecret = str(installed, 'client_secret');
+      final projectId = str(installed, 'project_id');
+      if (clientId.isEmpty) {
+        throw const FormatException(
+          'El bloque "installed" no contiene un campo "client_id".',
+        );
+      }
+      final redirects = (installed['redirect_uris'] is List)
+          ? (installed['redirect_uris'] as List)
+                .whereType<String>()
+                .map((e) => e.toLowerCase())
+                .toList()
+          : const <String>[];
+      final hasLoopbackRedirect = redirects.any(
+        (u) =>
+            u.contains('localhost') ||
+            u.contains('127.0.0.1') ||
+            u.contains('urn:ietf:wg:oauth:2.0:oob'),
+      );
+      final isAndroidClient = clientSecret.isEmpty && !hasLoopbackRedirect;
+
+      final inferredAppId = base.pickerAppId.trim().isNotEmpty
+          ? base.pickerAppId.trim()
+          : (extractProjectNumberFromClientId(clientId) ?? '');
+
+      if (isAndroidClient) {
+        final merged = OAuthClientConfig(
+          desktopClientId: base.desktopClientId,
+          desktopClientSecret: base.desktopClientSecret,
+          androidClientId: clientId,
+          webClientId: base.webClientId,
+          pickerApiKey: base.pickerApiKey,
+          pickerAppId: inferredAppId,
+        );
+        return GoogleOAuthJsonImportResult(
+          config: merged,
+          detectedType: 'android',
+          projectId: projectId.isEmpty ? null : projectId,
+          summaryMessage:
+              'Cliente Android importado${projectId.isNotEmpty ? ' ($projectId)' : ''}. Revisá los campos y guardá.',
+        );
+      }
+
+      final merged = OAuthClientConfig(
+        desktopClientId: clientId,
+        desktopClientSecret: clientSecret.isNotEmpty
+            ? clientSecret
+            : base.desktopClientSecret,
+        androidClientId: base.androidClientId,
+        webClientId: base.webClientId,
+        pickerApiKey: base.pickerApiKey,
+        pickerAppId: inferredAppId,
+      );
+      final loadedParts = <String>[
+        'Client ID Escritorio',
+        if (clientSecret.isNotEmpty) 'Client Secret',
+        if (base.pickerAppId.trim().isEmpty && inferredAppId.isNotEmpty)
+          'App ID ($inferredAppId)',
+      ];
+      return GoogleOAuthJsonImportResult(
+        config: merged,
+        detectedType: 'desktop',
+        projectId: projectId.isEmpty ? null : projectId,
+        summaryMessage:
+            'Cliente de Escritorio importado${projectId.isNotEmpty ? ' ($projectId)' : ''}: ${loadedParts.join(', ')}.',
+      );
+    }
+
+    if (web is Map<String, dynamic>) {
+      final clientId = str(web, 'client_id');
+      final projectId = str(web, 'project_id');
+      if (clientId.isEmpty) {
+        throw const FormatException(
+          'El bloque "web" no contiene un campo "client_id".',
+        );
+      }
+      final inferredAppId = base.pickerAppId.trim().isNotEmpty
+          ? base.pickerAppId.trim()
+          : (extractProjectNumberFromClientId(clientId) ?? '');
+      final merged = OAuthClientConfig(
+        desktopClientId: base.desktopClientId,
+        desktopClientSecret: base.desktopClientSecret,
+        androidClientId: base.androidClientId,
+        webClientId: clientId,
+        pickerApiKey: base.pickerApiKey,
+        pickerAppId: inferredAppId,
+      );
+      return GoogleOAuthJsonImportResult(
+        config: merged,
+        detectedType: 'web',
+        projectId: projectId.isEmpty ? null : projectId,
+        summaryMessage:
+            'Cliente Web (Google Picker) importado${projectId.isNotEmpty ? ' ($projectId)' : ''}. Revisá los campos y guardá.',
+      );
+    }
+
+    // Formato plano (claves directas de BoxHome o client_id/client_secret sueltos)
+    final flatDesktopId = str(decoded, 'desktopClientId').isNotEmpty
+        ? str(decoded, 'desktopClientId')
+        : str(decoded, 'client_id');
+    final flatDesktopSecret = str(decoded, 'desktopClientSecret').isNotEmpty
+        ? str(decoded, 'desktopClientSecret')
+        : str(decoded, 'client_secret');
+    final flatAndroidId = str(decoded, 'androidClientId');
+    final flatWebId = str(decoded, 'webClientId');
+    final flatPickerKey = str(decoded, 'pickerApiKey');
+    final flatPickerApp = str(decoded, 'pickerAppId');
+
+    if (flatDesktopId.isEmpty &&
+        flatAndroidId.isEmpty &&
+        flatWebId.isEmpty &&
+        flatPickerKey.isEmpty) {
+      throw const FormatException(
+        'El JSON no contiene un bloque "installed"/"web" ni un "client_id" de Google Cloud Console.',
+      );
+    }
+
+    final anyClientId = flatDesktopId.isNotEmpty
+        ? flatDesktopId
+        : (flatWebId.isNotEmpty ? flatWebId : flatAndroidId);
+    final inferredAppId = flatPickerApp.isNotEmpty
+        ? flatPickerApp
+        : (base.pickerAppId.trim().isNotEmpty
+              ? base.pickerAppId.trim()
+              : (extractProjectNumberFromClientId(anyClientId) ?? ''));
+
+    final merged = OAuthClientConfig(
+      desktopClientId: flatDesktopId.isNotEmpty
+          ? flatDesktopId
+          : base.desktopClientId,
+      desktopClientSecret: flatDesktopSecret.isNotEmpty
+          ? flatDesktopSecret
+          : base.desktopClientSecret,
+      androidClientId: flatAndroidId.isNotEmpty
+          ? flatAndroidId
+          : base.androidClientId,
+      webClientId: flatWebId.isNotEmpty ? flatWebId : base.webClientId,
+      pickerApiKey: flatPickerKey.isNotEmpty
+          ? flatPickerKey
+          : base.pickerApiKey,
+      pickerAppId: inferredAppId,
+    );
+    return GoogleOAuthJsonImportResult(
+      config: merged,
+      detectedType: 'custom',
+      projectId: null,
+      summaryMessage:
+          'Credenciales importadas desde el archivo JSON. Revisá los campos y guardá.',
+    );
+  }
+}
+
+class GoogleOAuthJsonImportResult {
+  const GoogleOAuthJsonImportResult({
+    required this.config,
+    required this.detectedType,
+    required this.projectId,
+    required this.summaryMessage,
+  });
+
+  final OAuthClientConfig config;
+  final String detectedType;
+  final String? projectId;
+  final String summaryMessage;
 }
 
 class OAuthSessionTokens {
