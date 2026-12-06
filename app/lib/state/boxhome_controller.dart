@@ -1,0 +1,950 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../core/connectivity/connectivity_monitor.dart';
+import '../data/drive/drive_api_client.dart';
+import '../data/drive/drive_credentials_store.dart';
+import '../data/drive/drive_sync_engine.dart';
+import '../data/drive/google_oauth_service.dart';
+import '../data/local/boxhome_database.dart';
+import '../data/local/demo_seed.dart';
+import '../data/local/schema_sql.dart';
+import '../data/models/inventory_models.dart';
+
+enum BoxHomeView {
+  almacenes,
+  almacenDetail,
+  cajaDetail,
+  qrScanner,
+  pdfLabels,
+  trash,
+  settings,
+}
+
+enum HomeModeTab { almacenes, catalogo }
+
+class BoxHomeToastMessage {
+  const BoxHomeToastMessage({
+    required this.id,
+    required this.message,
+    this.isError = false,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final int id;
+  final String message;
+  final bool isError;
+  final String? actionLabel;
+  final Future<void> Function()? onAction;
+}
+
+class ParsedBoxHomeDeepLink {
+  const ParsedBoxHomeDeepLink.caja(this.idCaja)
+    : type = 'caja',
+      folderId = null;
+
+  const ParsedBoxHomeDeepLink.conectar(this.folderId)
+    : type = 'conectar',
+      idCaja = null;
+
+  final String type;
+  final int? idCaja;
+  final String? folderId;
+
+  static ParsedBoxHomeDeepLink? tryParse(String raw) {
+    final trimmed = raw.trim();
+    final cajaMatch = RegExp(
+      r'^boxhome://caja/(\d+)$',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    if (cajaMatch != null) {
+      final id = int.tryParse(cajaMatch.group(1)!);
+      if (id != null) return ParsedBoxHomeDeepLink.caja(id);
+    }
+
+    final connectMatch = RegExp(
+      r'^boxhome://conectar\?folder=([a-zA-Z0-9_-]+)$',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    if (connectMatch != null) {
+      return ParsedBoxHomeDeepLink.conectar(connectMatch.group(1)!);
+    }
+    return null;
+  }
+}
+
+/// Controlador central de BoxHome (Fase 2) integrando:
+/// - Guardia reactiva de conectividad (`RNF-04`).
+/// - Protección hacia adelante de esquema (`PRAGMA user_version`).
+/// - Motor SQLite local (`fts_inventario` + 4 tablas).
+/// - Sincronización y bloqueo optimista en Google Drive (`inventario.db.lock`).
+class BoxHomeController extends ChangeNotifier {
+  BoxHomeController({
+    required this.connectivity,
+    required this.credentialsStore,
+    required this.oauthService,
+    required this.syncEngine,
+  }) {
+    connectivity.addListener(_onConnectivityChanged);
+  }
+
+  final ConnectivityService connectivity;
+  final DriveCredentialsStore credentialsStore;
+  final GoogleOAuthService oauthService;
+  final DriveSyncEngine syncEngine;
+
+  BoxHomeDatabase? _readDb;
+  bool _initialized = false;
+  bool _isSyncing = false;
+  bool _remoteLockBusy = false;
+  int? _unsupportedRemoteVersion;
+  String? _pendingPickerFolderId;
+
+  OAuthClientConfig _oauthConfig = const OAuthClientConfig();
+  OAuthSessionTokens? _sessionTokens;
+  DriveInventoryBinding? _driveBinding;
+
+  // Estado de navegación y UI fiel a `prototipo/js/app.js`
+  BoxHomeView _view = BoxHomeView.almacenes;
+  HomeModeTab _homeTab = HomeModeTab.almacenes;
+  int _selectedAlmacenId = 1;
+  int _selectedCajaId = 14;
+  String _searchQuery = '';
+  String _trashFilter = 'all';
+  bool _syncDrawerOpen = false;
+
+  // Estado de Etiquetas PDF
+  String _pdfPaper = 'a4'; // a4 | letter | thermal57
+  String _pdfTemplate = '2x4'; // 2x4 | 3x7 | 1x1
+  final List<int> _pdfSelectedBoxIds = [];
+  final Map<int, int> _pdfBoxCopies = {};
+  int? _pdfFilterAlmacen;
+  String _pdfFilterQuery = '';
+
+  int _toastSeq = 0;
+  BoxHomeToastMessage? _activeToast;
+
+  // Getters públicos
+  bool get initialized => _initialized;
+  bool get isOnline => connectivity.isOnline;
+  bool get isSyncing => _isSyncing;
+  bool get remoteLockBusy => _remoteLockBusy;
+  int? get unsupportedRemoteVersion => _unsupportedRemoteVersion;
+  bool get isVersionBlocked => _unsupportedRemoteVersion != null;
+  String? get pendingPickerFolderId => _pendingPickerFolderId;
+
+  OAuthClientConfig get oauthConfig => _oauthConfig;
+  OAuthSessionTokens? get sessionTokens => _sessionTokens;
+  DriveInventoryBinding? get driveBinding => _driveBinding;
+  bool get isSignedIn => _sessionTokens != null;
+  bool get isDriveFolderLinked => _driveBinding != null;
+
+  BoxHomeView get view => _view;
+  HomeModeTab get homeTab => _homeTab;
+  int get selectedAlmacenId => _selectedAlmacenId;
+  int get selectedCajaId => _selectedCajaId;
+  String get searchQuery => _searchQuery;
+  String get trashFilter => _trashFilter;
+  bool get syncDrawerOpen => _syncDrawerOpen;
+
+  String get pdfPaper => _pdfPaper;
+  String get pdfTemplate => _pdfTemplate;
+  List<int> get pdfSelectedBoxIds => List.unmodifiable(_pdfSelectedBoxIds);
+  int? get pdfFilterAlmacen => _pdfFilterAlmacen;
+  String get pdfFilterQuery => _pdfFilterQuery;
+  BoxHomeToastMessage? get activeToast => _activeToast;
+
+  List<SyncLogEntry> get syncLog => syncEngine.syncLog;
+
+  int get currentLocalUserVersion =>
+      _readDb != null && !_readDb!.isClosed ? _readDb!.userVersion : kSupportedDbUserVersion;
+
+  static Future<BoxHomeController> bootstrapProduction() async {
+    final appSupportDir = await getApplicationSupportDirectory();
+    final workspaceDir = p.join(appSupportDir.path, 'boxhome_workspace');
+    await Directory(workspaceDir).create(recursive: true);
+
+    final connectivity = NetworkConnectivityMonitor();
+    final credentials = DriveCredentialsStore();
+    final oauth = GoogleOAuthService(credentialsStore: credentials);
+    final driveApi = GoogleDriveRestApiClient(
+      accessTokenProvider: oauth.ensureValidAccessToken,
+    );
+    final syncEngine = DriveSyncEngine(
+      remote: driveApi,
+      credentialsStore: credentials,
+      workspaceDirectoryPath: workspaceDir,
+      isOnlineCheck: connectivity.checkNow,
+    );
+
+    final controller = BoxHomeController(
+      connectivity: connectivity,
+      credentialsStore: credentials,
+      oauthService: oauth,
+      syncEngine: syncEngine,
+    );
+    await controller.initialize();
+    return controller;
+  }
+
+  Future<void> initialize() async {
+    _oauthConfig = await credentialsStore.readOAuthClientConfig();
+    _sessionTokens = await credentialsStore.readSessionTokens();
+    _driveBinding = await credentialsStore.readDriveBinding();
+
+    await _reopenLocalReadDb();
+
+    if (_driveBinding != null && connectivity.isOnline) {
+      await refreshFromDrive(silentToast: true);
+    }
+
+    _initialized = true;
+    notifyListeners();
+  }
+
+  Future<void> _reopenLocalReadDb() async {
+    _readDb?.close();
+    _readDb = null;
+    try {
+      _readDb = BoxHomeDatabase.open(
+        syncEngine.workingDbPath,
+        supportedVersion: syncEngine.supportedDbVersion,
+        migrations: syncEngine.migrations,
+      );
+      _unsupportedRemoteVersion = null;
+
+      // Inicializar selección PDF si está vacía
+      if (_pdfSelectedBoxIds.isEmpty) {
+        final boxes = _readDb!.getActiveCajas();
+        for (final b in boxes.take(3)) {
+          _pdfSelectedBoxIds.add(b.idCaja);
+          _pdfBoxCopies[b.idCaja] = 1;
+        }
+      }
+    } on UnsupportedSchemaVersionException catch (e) {
+      _unsupportedRemoteVersion = e.foundVersion;
+    }
+  }
+
+  void _onConnectivityChanged() {
+    if (connectivity.isOnline && _driveBinding != null && _initialized) {
+      refreshFromDrive(silentToast: true);
+    } else {
+      notifyListeners();
+    }
+  }
+
+  void showToast(
+    String message, {
+    bool isError = false,
+    String? actionLabel,
+    Future<void> Function()? onAction,
+  }) {
+    _activeToast = BoxHomeToastMessage(
+      id: ++_toastSeq,
+      message: message,
+      isError: isError,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    );
+    notifyListeners();
+  }
+
+  void dismissToast(int id) {
+    if (_activeToast?.id == id) {
+      _activeToast = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> retryConnectivity() async {
+    final online = await connectivity.checkNow();
+    if (online) {
+      showToast('Conexión restablecida.');
+      if (_driveBinding != null) {
+        await refreshFromDrive(silentToast: true);
+      }
+    } else {
+      showToast('Seguís sin conexión a Internet.', isError: true);
+    }
+    notifyListeners();
+  }
+
+  // ================= NAVEGACIÓN Y VISTAS =================
+
+  void navigate(
+    BoxHomeView target, {
+    HomeModeTab? homeTab,
+    int? idAlmacen,
+    int? idCaja,
+    String? searchQuery,
+  }) {
+    _view = target;
+    if (homeTab != null) _homeTab = homeTab;
+    if (idAlmacen != null) _selectedAlmacenId = idAlmacen;
+    if (idCaja != null) _selectedCajaId = idCaja;
+    if (searchQuery != null) {
+      _searchQuery = searchQuery;
+    } else if (target == BoxHomeView.almacenes) {
+      _searchQuery = '';
+    }
+    notifyListeners();
+  }
+
+  void setHomeTab(HomeModeTab tab) {
+    _homeTab = tab;
+    notifyListeners();
+  }
+
+  void setSearchQuery(String query) {
+    _searchQuery = query;
+    notifyListeners();
+  }
+
+  void setTrashFilter(String filter) {
+    _trashFilter = filter;
+    notifyListeners();
+  }
+
+  void toggleSyncDrawer([bool? open]) {
+    _syncDrawerOpen = open ?? !_syncDrawerOpen;
+    notifyListeners();
+  }
+
+  // ================= ETIQUETAS PDF (VISTA PREVIA) =================
+
+  int getPdfCopies(int idCaja) => (_pdfBoxCopies[idCaja] ?? 1).clamp(1, 50);
+
+  void setPdfPaper(String paper) {
+    _pdfPaper = paper;
+    notifyListeners();
+  }
+
+  void setPdfTemplate(String template) {
+    _pdfTemplate = template;
+    notifyListeners();
+  }
+
+  void setPdfFilterAlmacen(int? idAlmacen) {
+    _pdfFilterAlmacen = idAlmacen;
+    notifyListeners();
+  }
+
+  void setPdfFilterQuery(String query) {
+    _pdfFilterQuery = query;
+    notifyListeners();
+  }
+
+  void togglePdfBoxSelection(int idCaja, bool selected) {
+    if (selected) {
+      if (!_pdfSelectedBoxIds.contains(idCaja)) {
+        _pdfSelectedBoxIds.add(idCaja);
+      }
+      _pdfBoxCopies.putIfAbsent(idCaja, () => 1);
+    } else {
+      _pdfSelectedBoxIds.remove(idCaja);
+    }
+    notifyListeners();
+  }
+
+  void setPdfBoxCopies(int idCaja, int copies) {
+    _pdfBoxCopies[idCaja] = copies.clamp(1, 50);
+    notifyListeners();
+  }
+
+  void selectAllFilteredPdfBoxes(List<CajaRecord> visibleBoxes) {
+    for (final b in visibleBoxes) {
+      if (!_pdfSelectedBoxIds.contains(b.idCaja)) {
+        _pdfSelectedBoxIds.add(b.idCaja);
+      }
+      _pdfBoxCopies.putIfAbsent(b.idCaja, () => 1);
+    }
+    notifyListeners();
+  }
+
+  void clearFilteredPdfBoxes(List<CajaRecord> visibleBoxes, bool hasFilter) {
+    if (hasFilter) {
+      final ids = visibleBoxes.map((b) => b.idCaja).toSet();
+      _pdfSelectedBoxIds.removeWhere(ids.contains);
+    } else {
+      _pdfSelectedBoxIds.clear();
+    }
+    notifyListeners();
+  }
+
+  void openSingleBoxPdfPreview(int idCaja) {
+    _pdfSelectedBoxIds
+      ..clear()
+      ..add(idCaja);
+    _pdfBoxCopies[idCaja] = 1;
+    _pdfFilterAlmacen = null;
+    _pdfFilterQuery = '';
+    if (_pdfPaper != 'thermal57') {
+      _pdfTemplate = '1x1';
+    }
+    navigate(BoxHomeView.pdfLabels);
+  }
+
+  // ================= LECTURAS SQLITE =================
+
+  BoxHomeDatabase? get db =>
+      (_readDb != null && !_readDb!.isClosed) ? _readDb : null;
+
+  List<AlmacenRecord> get activeAlmacenes => db?.getActiveAlmacenes() ?? const [];
+  List<CajaRecord> get activeCajas => db?.getActiveCajas() ?? const [];
+  List<CatalogoRecord> get activeCatalogo => db?.getActiveCatalogo() ?? const [];
+  int get totalActiveItems => db?.countAllActiveItems() ?? 0;
+  ArchivedEntitiesBundle get archivedEntities =>
+      db?.getArchivedEntities() ?? const ArchivedEntitiesBundle();
+
+  FtsSearchResults searchFts5(String q) =>
+      db?.searchFts5(q) ?? const FtsSearchResults();
+
+  // ================= DEEP LINKS & ACCESO MANUAL =================
+
+  String get shareInviteUri {
+    final folderId = _driveBinding?.folderId ?? 'pendiente-conectar-drive';
+    return 'boxhome://conectar?folder=$folderId';
+  }
+
+  Future<void> handleManualOrQrInput(String rawInput) async {
+    final trimmed = rawInput.trim();
+    if (trimmed.isEmpty) return;
+
+    if (trimmed.toLowerCase().startsWith('boxhome://')) {
+      await handleDeepLinkUri(trimmed);
+      return;
+    }
+
+    final cleanNum = trimmed.startsWith('#')
+        ? trimmed.substring(1).trim()
+        : trimmed;
+    final numericId = int.tryParse(cleanNum);
+    if (numericId != null) {
+      await handleDeepLinkUri('boxhome://caja/$numericId');
+      return;
+    }
+
+    navigate(BoxHomeView.almacenes, searchQuery: trimmed);
+  }
+
+  Future<void> handleDeepLinkUri(String uri) async {
+    final parsed = ParsedBoxHomeDeepLink.tryParse(uri);
+    if (parsed == null) {
+      showToast(
+        'Enlace no reconocido. Probá con un número de caja como #14.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (parsed.type == 'caja') {
+      final box = db?.getCajaById(parsed.idCaja!);
+      if (box == null) {
+        showToast('No existe la Caja #${parsed.idCaja}.', isError: true);
+        return;
+      }
+      navigate(BoxHomeView.cajaDetail, idCaja: box.idCaja);
+      showToast(
+        box.isActive
+            ? 'Abierta Caja #${box.idCaja} · ${box.nombre}'
+            : 'Caja #${box.idCaja} encontrada en Papelera.',
+        isError: !box.isActive,
+      );
+      return;
+    }
+
+    if (parsed.type == 'conectar' && parsed.folderId != null) {
+      _pendingPickerFolderId = parsed.folderId;
+      navigate(BoxHomeView.settings);
+      if (isSignedIn) {
+        await linkExistingDriveFolder(parsed.folderId!);
+      } else {
+        showToast(
+          'Iniciá sesión en Google Drive para vincular la carpeta compartida.',
+        );
+      }
+    }
+  }
+
+  // ================= SINCRONIZACIÓN GOOGLE DRIVE =================
+
+  Future<void> saveOAuthConfig(OAuthClientConfig config) async {
+    await credentialsStore.saveOAuthClientConfig(config);
+    _oauthConfig = config;
+    showToast('Configuración OAuth guardada en almacenamiento seguro.');
+    notifyListeners();
+  }
+
+  Future<void> signInWithGoogleDrive() async {
+    if (!isOnline) {
+      showToast('Necesitás conexión a Internet para iniciar sesión.', isError: true);
+      return;
+    }
+    _isSyncing = true;
+    notifyListeners();
+    try {
+      _sessionTokens = await oauthService.signInInteractive();
+      showToast(
+        'Sesión iniciada como ${_sessionTokens?.accountEmail ?? 'usuario Google'}.',
+      );
+      if (_pendingPickerFolderId != null) {
+        final pending = _pendingPickerFolderId!;
+        _pendingPickerFolderId = null;
+        await linkExistingDriveFolder(pending);
+      }
+    } on OAuthFlowException catch (e) {
+      showToast(e.message, isError: true);
+    } catch (e) {
+      showToast('Error al iniciar sesión: $e', isError: true);
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> createNewDriveInventoryFolder({
+    String folderName = 'BoxHome — Inventario Familiar',
+  }) async {
+    _isSyncing = true;
+    notifyListeners();
+    try {
+      _readDb?.close();
+      _readDb = null;
+      _driveBinding = await syncEngine.initializeNewInventoryFolder(
+        folderName: folderName,
+      );
+      await _reopenLocalReadDb();
+      showToast('Carpeta "$folderName" creada y sincronizada en Google Drive.');
+    } catch (e) {
+      await _reopenLocalReadDb();
+      _handleSyncException(e);
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> linkExistingDriveFolder(String rawFolderOrLink) async {
+    final trimmed = rawFolderOrLink.trim();
+    if (trimmed.isEmpty) return;
+
+    final parsedLink = ParsedBoxHomeDeepLink.tryParse(trimmed);
+    final folderId = parsedLink?.folderId ?? trimmed;
+
+    _isSyncing = true;
+    notifyListeners();
+    try {
+      _readDb?.close();
+      _readDb = null;
+      _driveBinding = await syncEngine.bindExistingInventoryFolder(folderId);
+      _pendingPickerFolderId = null;
+      await _reopenLocalReadDb();
+      showToast('Conectado a carpeta "${_driveBinding!.folderName}".');
+    } on PickerAuthorizationRequiredException catch (e) {
+      _pendingPickerFolderId = e.folderId;
+      await _reopenLocalReadDb();
+      showToast(
+        'Esta carpeta es de otra cuenta: autorizála abriendo Google Picker.',
+        isError: true,
+      );
+    } catch (e) {
+      await _reopenLocalReadDb();
+      _handleSyncException(e);
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> authorizeSharedFolderViaPicker({String? folderId}) async {
+    _isSyncing = true;
+    notifyListeners();
+    try {
+      final selection = await oauthService.authorizeFolderWithGooglePicker(
+        initialFolderId: folderId ?? _pendingPickerFolderId,
+      );
+      await linkExistingDriveFolder(selection.folderId);
+    } on OAuthFlowException catch (e) {
+      showToast(e.message, isError: true);
+    } catch (e) {
+      _handleSyncException(e);
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshFromDrive({bool silentToast = false}) async {
+    if (_driveBinding == null) {
+      await _reopenLocalReadDb();
+      if (!silentToast) {
+        showToast('Copia SQLite local recargada.');
+      }
+      notifyListeners();
+      return;
+    }
+
+    _isSyncing = true;
+    _remoteLockBusy = false;
+    notifyListeners();
+    try {
+      _readDb?.close();
+      _readDb = null;
+      await syncEngine.syncReadFromDrive();
+      _driveBinding = await credentialsStore.readDriveBinding();
+      await _reopenLocalReadDb();
+      if (!silentToast) {
+        showToast('Inventario sincronizado con Google Drive.');
+      }
+    } catch (e) {
+      await _reopenLocalReadDb();
+      _handleSyncException(e);
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> disconnectGoogleDrive() async {
+    await oauthService.signOutAndRevoke();
+    _sessionTokens = null;
+    _driveBinding = null;
+    _pendingPickerFolderId = null;
+    _unsupportedRemoteVersion = null;
+    _remoteLockBusy = false;
+    await _reopenLocalReadDb();
+    showToast('Cuenta de Google Drive desvinculada de este dispositivo.');
+    notifyListeners();
+  }
+
+  Future<void> loadDemoDataIntoLocalSqlite() async {
+    await _runMutation(
+      opCode: 'SEED_DEMO',
+      summary: 'Datos de demostración cargados en SQLite',
+      mutator: (wdb) {
+        seedDemoInventory(wdb);
+        return true;
+      },
+      successToast: 'Datos de ejemplo cargados en SQLite.',
+    );
+    _selectedAlmacenId = 1;
+    _selectedCajaId = 14;
+    _pdfSelectedBoxIds
+      ..clear()
+      ..addAll([14, 15, 7]);
+    _pdfBoxCopies
+      ..clear()
+      ..addAll({14: 1, 15: 1, 7: 1});
+    notifyListeners();
+  }
+
+  // ================= ESCRITURAS SINCRONIZADAS =================
+
+  Future<bool> _runMutation<T>({
+    required String opCode,
+    required String summary,
+    required T Function(BoxHomeDatabase db) mutator,
+    List<String> Function(T result)? photoIdsToDeleteOnDrive,
+    String? successToast,
+    String? undoLabel,
+    Future<void> Function()? onUndo,
+  }) async {
+    _isSyncing = true;
+    _remoteLockBusy = false;
+    notifyListeners();
+
+    _readDb?.close();
+    _readDb = null;
+    try {
+      await syncEngine.executeWriteTransaction<T>(
+        operationCode: opCode,
+        summary: summary,
+        mutator: mutator,
+        photoIdsToDeleteOnDrive: photoIdsToDeleteOnDrive,
+      );
+      _driveBinding = await credentialsStore.readDriveBinding();
+      await _reopenLocalReadDb();
+      if (successToast != null) {
+        showToast(
+          successToast,
+          actionLabel: undoLabel,
+          onAction: onUndo,
+        );
+      }
+      return true;
+    } catch (e) {
+      await _reopenLocalReadDb();
+      _handleSyncException(e);
+      return false;
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  void _handleSyncException(Object error) {
+    if (error is UnsupportedSchemaVersionException) {
+      _unsupportedRemoteVersion = error.foundVersion;
+      showToast(
+        'Inventario actualizado desde una versión más nueva de BoxHome.',
+        isError: true,
+      );
+    } else if (error is LockBusyException) {
+      _remoteLockBusy = true;
+      showToast(
+        'Otra persona de la casa está guardando cambios en este momento. Probá en unos segundos.',
+        isError: true,
+      );
+    } else if (error is LockConflictException) {
+      _remoteLockBusy = true;
+      showToast(error.message, isError: true);
+    } else if (error is OfflineOperationBlockedException) {
+      showToast(error.message, isError: true);
+    } else {
+      showToast(error.toString(), isError: true);
+    }
+  }
+
+  // Operaciones de dominio (Almacenes, Cajas, Catálogo, Productos, Papelera)
+
+  Future<bool> saveAlmacen({
+    int? idAlmacen,
+    required String ubicacion,
+    String? descripcion,
+  }) {
+    if (idAlmacen == null) {
+      return _runMutation(
+        opCode: 'INSERT_ALMACEN',
+        summary: 'Nuevo almacén "$ubicacion"',
+        mutator: (wdb) =>
+            wdb.createAlmacen(ubicacion: ubicacion, descripcion: descripcion),
+        successToast: 'Almacén guardado.',
+      );
+    }
+    return _runMutation(
+      opCode: 'UPDATE_ALMACEN',
+      summary: 'Actualizado almacén #$idAlmacen',
+      mutator: (wdb) => wdb.updateAlmacen(
+        idAlmacen: idAlmacen,
+        ubicacion: ubicacion,
+        descripcion: descripcion,
+      ),
+      successToast: 'Almacén actualizado.',
+    );
+  }
+
+  Future<bool> archiveAlmacen(int idAlmacen) {
+    return _runMutation(
+      opCode: 'ARCHIVE_ALMACEN',
+      summary: 'Almacén #$idAlmacen enviado a papelera',
+      mutator: (wdb) => wdb.archiveAlmacen(idAlmacen),
+      successToast: 'Almacén enviado a papelera.',
+      undoLabel: 'Deshacer',
+      onUndo: () => restoreEntity('almacen', idAlmacen),
+    );
+  }
+
+  Future<bool> saveCaja({
+    int? idCaja,
+    required int idAlmacen,
+    required String nombre,
+    String? descripcion,
+  }) {
+    if (idCaja == null) {
+      return _runMutation(
+        opCode: 'INSERT_CAJA',
+        summary: 'Nueva caja "$nombre"',
+        mutator: (wdb) => wdb.createCaja(
+          idAlmacen: idAlmacen,
+          nombre: nombre,
+          descripcion: descripcion,
+        ),
+        successToast: 'Caja creada.',
+      );
+    }
+    return _runMutation(
+      opCode: 'UPDATE_CAJA',
+      summary: 'Actualizada caja #$idCaja',
+      mutator: (wdb) => wdb.updateCaja(
+        idCaja: idCaja,
+        idAlmacen: idAlmacen,
+        nombre: nombre,
+        descripcion: descripcion,
+      ),
+      successToast: 'Caja actualizada.',
+    );
+  }
+
+  Future<bool> archiveCaja(int idCaja) {
+    return _runMutation(
+      opCode: 'ARCHIVE_CAJA',
+      summary: 'Caja #$idCaja enviada a papelera',
+      mutator: (wdb) => wdb.archiveCaja(idCaja),
+      successToast: 'Caja enviada a papelera.',
+      undoLabel: 'Deshacer',
+      onUndo: () => restoreEntity('caja', idCaja),
+    );
+  }
+
+  Future<bool> saveCatalogo({
+    int? idCatalogo,
+    required String nombre,
+    String? descripcion,
+  }) {
+    if (idCatalogo == null) {
+      return _runMutation(
+        opCode: 'INSERT_CATALOGO',
+        summary: 'Nuevo artículo en catálogo "$nombre"',
+        mutator: (wdb) =>
+            wdb.createCatalogo(nombre: nombre, descripcion: descripcion),
+        successToast: 'Agregado al catálogo reutilizable.',
+      );
+    }
+    return _runMutation(
+      opCode: 'UPDATE_CATALOGO',
+      summary: 'Actualizado catálogo #$idCatalogo',
+      mutator: (wdb) => wdb.updateCatalogo(
+        idCatalogo: idCatalogo,
+        nombre: nombre,
+        descripcion: descripcion,
+      ),
+      successToast: 'Catálogo actualizado.',
+    );
+  }
+
+  Future<bool> archiveCatalogo(int idCatalogo) {
+    return _runMutation(
+      opCode: 'ARCHIVE_CATALOGO',
+      summary: 'Catálogo #$idCatalogo enviado a papelera',
+      mutator: (wdb) => wdb.archiveCatalogo(idCatalogo),
+      successToast: 'Artículo quitado del catálogo (enviado a papelera).',
+      undoLabel: 'Deshacer',
+      onUndo: () => restoreEntity('catalogo', idCatalogo),
+    );
+  }
+
+  Future<bool> saveItem({
+    int? idProductoXCaja,
+    required int idCaja,
+    required String nombre,
+    String? descripcion,
+    required bool mostrarCantidad,
+    required int cantidad,
+    int? idCatalogo,
+    bool saveToCatalog = false,
+  }) {
+    if (idProductoXCaja == null) {
+      return _runMutation(
+        opCode: 'INSERT_ITEM',
+        summary: 'Agregado "$nombre" en caja #$idCaja',
+        mutator: (wdb) => wdb.addItemToCaja(
+          idCaja: idCaja,
+          nombre: nombre,
+          descripcion: descripcion,
+          mostrarCantidad: mostrarCantidad,
+          cantidad: cantidad,
+          idCatalogo: idCatalogo,
+          saveToCatalog: saveToCatalog,
+        ),
+        successToast: 'Producto guardado en la caja.',
+      );
+    }
+    return _runMutation(
+      opCode: 'UPDATE_ITEM',
+      summary: 'Editado ítem "$nombre"',
+      mutator: (wdb) => wdb.updateItem(
+        idProductoXCaja: idProductoXCaja,
+        nombre: nombre,
+        descripcion: descripcion,
+        mostrarCantidad: mostrarCantidad,
+        cantidad: cantidad,
+        idCatalogo: idCatalogo,
+        saveToCatalog: saveToCatalog,
+      ),
+      successToast: 'Producto actualizado.',
+    );
+  }
+
+  Future<bool> adjustItemQty(int idProductoXCaja, int delta) {
+    return _runMutation(
+      opCode: 'ADJUST_QTY',
+      summary: 'Stock ajustado (${delta > 0 ? '+$delta' : '$delta'})',
+      mutator: (wdb) => wdb.adjustItemQty(idProductoXCaja, delta),
+      successToast: 'Cantidad actualizada.',
+    );
+  }
+
+  Future<bool> moveItem({
+    required int idProductoXCaja,
+    required int targetCajaId,
+    required int qty,
+  }) {
+    return _runMutation(
+      opCode: 'MOVE_ATOMIC',
+      summary: 'Movimiento atómico hacia caja #$targetCajaId',
+      mutator: (wdb) => wdb.moveItemUnits(
+        idProductoXCaja: idProductoXCaja,
+        targetCajaId: targetCajaId,
+        qty: qty,
+      ),
+      successToast: 'Producto movido a la Caja #$targetCajaId.',
+    );
+  }
+
+  Future<bool> archiveItem(int idProductoXCaja) {
+    return _runMutation(
+      opCode: 'ARCHIVE_ITEM',
+      summary: 'Producto #$idProductoXCaja enviado a papelera',
+      mutator: (wdb) => wdb.archiveItem(idProductoXCaja),
+      successToast: 'Producto enviado a papelera.',
+      undoLabel: 'Deshacer',
+      onUndo: () => restoreEntity('producto', idProductoXCaja),
+    );
+  }
+
+  Future<bool> restoreEntity(String kind, int id) {
+    return _runMutation(
+      opCode: 'RESTORE_${kind.toUpperCase()}',
+      summary: 'Restaurado $kind #$id desde papelera',
+      mutator: (wdb) => switch (kind) {
+        'almacen' => wdb.restoreAlmacen(id),
+        'caja' => wdb.restoreCaja(id),
+        'catalogo' => wdb.restoreCatalogo(id),
+        _ => wdb.restoreItem(id),
+      },
+      successToast: 'Elemento restaurado al inventario activo.',
+    );
+  }
+
+  Future<bool> purgeEntity(String kind, int id) {
+    return _runMutation<List<String>>(
+      opCode: 'PURGE_DRIVE',
+      summary: 'Purga física de $kind #$id',
+      mutator: (wdb) => wdb.purgeEntity(kind, id),
+      photoIdsToDeleteOnDrive: (photoIds) => photoIds,
+      successToast: 'Elemento eliminado definitivamente.',
+    );
+  }
+
+  Future<bool> purgeAllArchived(String filterKind) {
+    return _runMutation<List<String>>(
+      opCode: 'PURGE_ALL_DRIVE',
+      summary: 'Vaciar papelera ($filterKind)',
+      mutator: (wdb) => wdb.purgeAllArchived(filterKind: filterKind),
+      photoIdsToDeleteOnDrive: (photoIds) => photoIds,
+      successToast: 'Papelera vaciada definitivamente.',
+    );
+  }
+
+  @override
+  void dispose() {
+    connectivity.removeListener(_onConnectivityChanged);
+    _readDb?.close();
+    super.dispose();
+  }
+}
