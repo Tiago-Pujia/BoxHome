@@ -403,7 +403,7 @@ class _DesktopNavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final bgColor = active
         ? BoxHomeTokens.amber50
-        : (hovered ? BoxHomeTokens.slate100 : Colors.transparent);
+        : (hovered ? BoxHomeTokens.slate100 : BoxHomeTokens.surface);
     final fgColor = active
         ? BoxHomeTokens.amber700
         : (hovered ? BoxHomeTokens.slate900 : BoxHomeTokens.slate700);
@@ -415,9 +415,7 @@ class _DesktopNavItem extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          curve: Curves.easeOut,
+        child: Container(
           decoration: BoxDecoration(
             color: bgColor,
             borderRadius: BorderRadius.circular(10),
@@ -428,7 +426,7 @@ class _DesktopNavItem extends StatelessWidget {
               children: [
                 Container(
                   width: 3,
-                  color: active ? BoxHomeTokens.amber600 : Colors.transparent,
+                  color: active ? BoxHomeTokens.amber600 : bgColor,
                 ),
                 Expanded(
                   child: Padding(
