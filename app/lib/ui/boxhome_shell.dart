@@ -383,111 +383,102 @@ class _BoxHomeShellState extends State<BoxHomeShell> {
   }
 }
 
-class _DesktopNavItem extends StatefulWidget {
+class _DesktopNavItem extends StatelessWidget {
   const _DesktopNavItem({
+    super.key,
     required this.item,
     required this.active,
+    required this.hovered,
+    required this.onHoverChanged,
     required this.onTap,
   });
 
   final _NavItemSpec item;
   final bool active;
+  final bool hovered;
+  final ValueChanged<bool> onHoverChanged;
   final VoidCallback onTap;
 
   @override
-  State<_DesktopNavItem> createState() => _DesktopNavItemState();
-}
-
-class _DesktopNavItemState extends State<_DesktopNavItem> {
-  bool _hovered = false;
-
-  @override
   Widget build(BuildContext context) {
-    final active = widget.active;
     final bgColor = active
         ? BoxHomeTokens.amber50
-        : (_hovered ? BoxHomeTokens.slate100 : Colors.transparent);
+        : (hovered ? BoxHomeTokens.slate100 : Colors.transparent);
     final fgColor = active
         ? BoxHomeTokens.amber700
-        : (_hovered ? BoxHomeTokens.slate900 : BoxHomeTokens.slate700);
+        : (hovered ? BoxHomeTokens.slate900 : BoxHomeTokens.slate700);
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: widget.onTap,
-          borderRadius: BorderRadius.circular(10),
-          hoverColor: Colors.transparent,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            curve: Curves.easeOut,
-            decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: IntrinsicHeight(
-              child: Row(
-                children: [
-                  Container(
-                    width: 3,
-                    color: active ? BoxHomeTokens.amber600 : Colors.transparent,
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(9, 10, 12, 10),
-                      child: Row(
-                        children: [
-                          Icon(widget.item.icon, size: 18, color: fgColor),
-                          const SizedBox(width: 10),
-                          Expanded(
+      onEnter: (_) => onHoverChanged(true),
+      onExit: (_) => onHoverChanged(false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: IntrinsicHeight(
+            child: Row(
+              children: [
+                Container(
+                  width: 3,
+                  color: active ? BoxHomeTokens.amber600 : Colors.transparent,
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(9, 10, 12, 10),
+                    child: Row(
+                      children: [
+                        Icon(item.icon, size: 18, color: fgColor),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            item.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: fgColor,
+                            ),
+                          ),
+                        ),
+                        if (item.badge != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? BoxHomeTokens.amber100
+                                  : BoxHomeTokens.slate200,
+                              borderRadius: BorderRadius.circular(
+                                BoxHomeTokens.radiusPill,
+                              ),
+                            ),
                             child: Text(
-                              widget.item.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              '${item.badge}',
                               style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: fgColor,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: active
+                                    ? BoxHomeTokens.amber700
+                                    : BoxHomeTokens.slate700,
                               ),
                             ),
                           ),
-                          if (widget.item.badge != null)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: active
-                                    ? BoxHomeTokens.amber100
-                                    : BoxHomeTokens.slate200,
-                                borderRadius: BorderRadius.circular(
-                                  BoxHomeTokens.radiusPill,
-                                ),
-                              ),
-                              child: Text(
-                                '${widget.item.badge}',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: active
-                                      ? BoxHomeTokens.amber700
-                                      : BoxHomeTokens.slate700,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -496,7 +487,7 @@ class _DesktopNavItemState extends State<_DesktopNavItem> {
   }
 }
 
-class _DesktopSidebar extends StatelessWidget {
+class _DesktopSidebar extends StatefulWidget {
   const _DesktopSidebar({
     required this.items,
     required this.isActive,
@@ -506,6 +497,23 @@ class _DesktopSidebar extends StatelessWidget {
   final List<_NavItemSpec> items;
   final bool Function(BoxHomeView view) isActive;
   final void Function(BoxHomeView view) onSelect;
+
+  @override
+  State<_DesktopSidebar> createState() => _DesktopSidebarState();
+}
+
+class _DesktopSidebarState extends State<_DesktopSidebar> {
+  BoxHomeView? _hoveredView;
+
+  void _setHovered(BoxHomeView view, bool isHovering) {
+    if (isHovering) {
+      if (_hoveredView != view) {
+        setState(() => _hoveredView = view);
+      }
+    } else if (_hoveredView == view) {
+      setState(() => _hoveredView = null);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -531,18 +539,29 @@ class _DesktopSidebar extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Expanded(
-            child: ListView.separated(
-              itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 4),
-              itemBuilder: (_, idx) {
-                final item = items[idx];
-                final active = isActive(item.view);
-                return _DesktopNavItem(
-                  item: item,
-                  active: active,
-                  onTap: () => onSelect(item.view),
-                );
+            child: MouseRegion(
+              onExit: (_) {
+                if (_hoveredView != null) {
+                  setState(() => _hoveredView = null);
+                }
               },
+              child: ListView.separated(
+                itemCount: widget.items.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 4),
+                itemBuilder: (_, idx) {
+                  final item = widget.items[idx];
+                  final active = widget.isActive(item.view);
+                  return _DesktopNavItem(
+                    key: ValueKey(item.view),
+                    item: item,
+                    active: active,
+                    hovered: !active && _hoveredView == item.view,
+                    onHoverChanged: (hovering) =>
+                        _setHovered(item.view, hovering),
+                    onTap: () => widget.onSelect(item.view),
+                  );
+                },
+              ),
             ),
           ),
           Container(

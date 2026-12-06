@@ -767,6 +767,7 @@ class _PdfLabelsViewState extends State<PdfLabelsView> {
                       final copies = controller.getPdfCopies(b.idCaja);
                       final alm = controller.db?.getAlmacenById(b.idAlmacen);
                       return _PdfBoxSelectableRow(
+                        key: ValueKey(b.idCaja),
                         box: b,
                         almacenUbicacion: alm?.ubicacion,
                         checked: checked,
@@ -843,6 +844,7 @@ class _PdfLabelsViewState extends State<PdfLabelsView> {
 
 class _PdfBoxSelectableRow extends StatefulWidget {
   const _PdfBoxSelectableRow({
+    super.key,
     required this.box,
     required this.almacenUbicacion,
     required this.checked,
@@ -1052,6 +1054,18 @@ class _PdfPaperStage extends StatelessWidget {
         ? 1
         : (controller.pdfTemplate == '3x7' ? 3 : 2);
 
+    final isLetter = controller.pdfPaper == 'letter';
+    final sheetMaxWidth = isThermal
+        ? (isMobile ? 240.0 : 248.0)
+        : (isLetter ? 700.0 : 680.0);
+    final sheetMinHeight = isMobile
+        ? 0.0
+        : (isThermal ? 320.0 : (isLetter ? 790.0 : 760.0));
+    final sheetPadding = isThermal
+        ? const EdgeInsets.symmetric(horizontal: 10, vertical: 12)
+        : EdgeInsets.all(isMobile ? 12 : 20);
+    final sheetRadius = isThermal ? 4.0 : (isMobile ? 10.0 : 0.0);
+
     return Container(
       padding: EdgeInsets.all(isMobile ? 10 : 16),
       decoration: BoxDecoration(
@@ -1061,17 +1075,21 @@ class _PdfPaperStage extends StatelessWidget {
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: isThermal
-              ? 248
-              : (controller.pdfPaper == 'letter' ? 700 : 680),
-          minHeight: isMobile ? 0 : (isThermal ? 320 : 560),
+          maxWidth: sheetMaxWidth,
+          minHeight: sheetMinHeight,
         ),
         child: Container(
-          padding: EdgeInsets.all(isThermal ? 12 : (isMobile ? 12 : 20)),
+          padding: sheetPadding,
           decoration: BoxDecoration(
             color: BoxHomeTokens.surface,
-            borderRadius: BorderRadius.circular(isThermal ? 4 : 8),
-            boxShadow: BoxHomeTokens.floatShadow,
+            borderRadius: BorderRadius.circular(sheetRadius),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x290F172A),
+                blurRadius: 30,
+                offset: Offset(0, 12),
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1083,30 +1101,53 @@ class _PdfPaperStage extends StatelessWidget {
                     bottom: BorderSide(color: BoxHomeTokens.slate200),
                   ),
                 ),
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  spacing: 8,
-                  runSpacing: 2,
-                  children: [
-                    const Text(
-                      'BoxHome · Etiquetas',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: BoxHomeTokens.slate600,
+                child: isThermal
+                    ? Column(
+                        children: [
+                          const Text(
+                            'BoxHome · Etiquetas',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: BoxHomeTokens.slate500,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '$paperName · $tplName${totalLabels > 0 ? ' · $totalLabels etiqueta(s)' : ''}',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: BoxHomeTokens.slate500,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 8,
+                        runSpacing: 2,
+                        children: [
+                          const Text(
+                            'BoxHome · Etiquetas',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: BoxHomeTokens.slate500,
+                            ),
+                          ),
+                          Text(
+                            '$paperName · $tplName${totalLabels > 0 ? ' · $totalLabels etiqueta(s)' : ''}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: BoxHomeTokens.slate500,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    Text(
-                      '$paperName · $tplName${totalLabels > 0 ? ' · $totalLabels etiqueta(s)' : ''}',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: BoxHomeTokens.slate500,
-                      ),
-                    ),
-                  ],
-                ),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: isMobile ? 10 : 12),
               if (expandedLabels.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(36),
@@ -1133,110 +1174,220 @@ class _PdfPaperStage extends StatelessWidget {
     final isLarge = !isThermal && controller.pdfTemplate == '1x1';
     final isCompact = !isThermal && controller.pdfTemplate == '3x7';
 
+    Widget buildIdBadge(int idCaja) {
+      if (isThermal) {
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+          decoration: BoxDecoration(
+            color: BoxHomeTokens.slate900,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: BoxHomeTokens.slate900),
+          ),
+          child: Text(
+            '#$idCaja',
+            style: const TextStyle(
+              fontFamily: BoxHomeTokens.fontMono,
+              fontWeight: FontWeight.w700,
+              fontSize: 16,
+              color: Colors.white,
+            ),
+          ),
+        );
+      }
+      return Container(
+        padding: isLarge
+            ? (isMobile
+                  ? const EdgeInsets.symmetric(horizontal: 12, vertical: 3)
+                  : const EdgeInsets.symmetric(horizontal: 14, vertical: 4))
+            : const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+        decoration: BoxDecoration(
+          color: BoxHomeTokens.amber100,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: BoxHomeTokens.amber500),
+        ),
+        child: Text(
+          '#$idCaja',
+          style: TextStyle(
+            fontFamily: BoxHomeTokens.fontMono,
+            fontWeight: FontWeight.w700,
+            fontSize: isLarge ? (isMobile ? 20 : 24) : 13,
+            color: BoxHomeTokens.amber700,
+          ),
+        ),
+      );
+    }
+
+    Widget buildLocationRow(String ubicacion, {required bool centered}) {
+      final fontSize = isThermal
+          ? 11.0
+          : (isLarge ? (isMobile ? 13.5 : 16.0) : 11.5);
+      final iconSize = isLarge ? (isMobile ? 15.0 : 17.5) : 13.0;
+      return Row(
+        mainAxisSize: centered ? MainAxisSize.min : MainAxisSize.max,
+        mainAxisAlignment: centered
+            ? MainAxisAlignment.center
+            : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.push_pin_rounded,
+            size: iconSize,
+            color: BoxHomeTokens.red500,
+          ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              ubicacion,
+              textAlign: centered ? TextAlign.center : TextAlign.start,
+              style: TextStyle(
+                fontSize: fontSize,
+                color: BoxHomeTokens.slate600,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     Widget buildLabel(CajaRecord box) {
       final alm = controller.db?.getAlmacenById(box.idAlmacen);
       final uri = 'boxhome://caja/${box.idCaja}';
       final qrSize = isThermal
-          ? 92.0
-          : (isLarge ? 140.0 : (isCompact ? 50.0 : 68.0));
+          ? 96.0
+          : (isLarge
+                ? (isMobile ? 132.0 : 165.0)
+                : (isCompact ? (isMobile ? 64.0 : 52.0) : 72.0));
+      final labelPadding = isThermal
+          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 10)
+          : (isLarge
+                ? EdgeInsets.all(isMobile ? 16 : 24)
+                : (isCompact && !isMobile
+                      ? const EdgeInsets.all(7)
+                      : const EdgeInsets.all(10)));
+      final radius = isThermal ? 6.0 : 10.0;
+      final strokeWidth = isLarge ? 2.0 : 1.5;
 
-      return Container(
-        padding: EdgeInsets.all(isLarge ? 20 : (isCompact ? 7 : 10)),
-        decoration: BoxDecoration(
-          color: BoxHomeTokens.surface,
-          borderRadius: BorderRadius.circular(isThermal ? 6 : 10),
-          border: Border.all(
-            color: BoxHomeTokens.slate400,
-            width: isLarge ? 1.8 : 1.2,
-          ),
-        ),
-        child: isThermal
-            ? Column(
+      Widget content;
+      if (isThermal) {
+        content = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            BoxHomeQrView(data: uri, size: qrSize, marginModules: 1),
+            const SizedBox(height: 6),
+            buildIdBadge(box.idCaja),
+            const SizedBox(height: 4),
+            Text(
+              box.nombre,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+                height: 1.2,
+                color: BoxHomeTokens.slate900,
+              ),
+            ),
+            if (controller.pdfIncludeLocation && alm != null) ...[
+              const SizedBox(height: 3),
+              buildLocationRow(alm.ubicacion, centered: true),
+            ],
+          ],
+        );
+      } else if (isLarge && isMobile) {
+        content = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            BoxHomeQrView(data: uri, size: qrSize, marginModules: 1),
+            const SizedBox(height: 12),
+            buildIdBadge(box.idCaja),
+            const SizedBox(height: 6),
+            Text(
+              box.nombre,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 20,
+                height: 1.2,
+                color: BoxHomeTokens.slate900,
+              ),
+            ),
+            if (controller.pdfIncludeLocation && alm != null) ...[
+              const SizedBox(height: 4),
+              buildLocationRow(alm.ubicacion, centered: true),
+            ],
+            const SizedBox(height: 3),
+            Text(
+              uri,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: BoxHomeTokens.fontMono,
+                fontSize: 10.5,
+                color: BoxHomeTokens.slate500,
+              ),
+            ),
+          ],
+        );
+      } else {
+        content = Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            BoxHomeQrView(data: uri, size: qrSize, marginModules: 1),
+            SizedBox(width: isLarge ? 24 : (isCompact && !isMobile ? 7 : 10)),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  BoxHomeQrView(data: uri, size: qrSize, marginModules: 1),
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: BoxHomeTokens.slate900,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      '#${box.idCaja}',
-                      style: const TextStyle(
-                        fontFamily: BoxHomeTokens.fontMono,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
+                  buildIdBadge(box.idCaja),
+                  SizedBox(height: isLarge ? 10 : 4),
                   Text(
                     box.nombre,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      fontSize: 14,
+                      height: 1.2,
+                      color: BoxHomeTokens.slate900,
+                      fontSize: isLarge
+                          ? 28
+                          : (isCompact && !isMobile ? 12 : 14.5),
                     ),
                   ),
-                  if (controller.pdfIncludeLocation && alm != null)
-                    Text(
-                      alm.ubicacion,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: BoxHomeTokens.slate600,
-                      ),
-                    ),
-                ],
-              )
-            : Row(
-                children: [
-                  BoxHomeQrView(data: uri, size: qrSize, marginModules: 1),
-                  SizedBox(width: isLarge ? 20 : 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        BoxHomePill(
-                          text: '#${box.idCaja}',
-                          tone: BoxHomePillTone.id,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          box.nombre,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: isLarge
-                                ? 22
-                                : (isCompact ? 12 : 14.5),
-                          ),
-                        ),
-                        if (controller.pdfIncludeLocation && alm != null)
-                          Text(
-                            alm.ubicacion,
-                            style: TextStyle(
-                              fontSize: isLarge ? 14 : 11.5,
-                              color: BoxHomeTokens.slate600,
-                            ),
-                          ),
-                        Text(
-                          uri,
-                          style: const TextStyle(
-                            fontFamily: BoxHomeTokens.fontMono,
-                            fontSize: 10,
-                            color: BoxHomeTokens.slate400,
-                          ),
-                        ),
-                      ],
+                  if (controller.pdfIncludeLocation && alm != null) ...[
+                    SizedBox(height: isLarge ? 6 : 3),
+                    buildLocationRow(alm.ubicacion, centered: false),
+                  ],
+                  const SizedBox(height: 3),
+                  Text(
+                    uri,
+                    style: const TextStyle(
+                      fontFamily: BoxHomeTokens.fontMono,
+                      fontSize: 10.5,
+                      color: BoxHomeTokens.slate500,
                     ),
                   ),
                 ],
               ),
+            ),
+          ],
+        );
+      }
+
+      return CustomPaint(
+        foregroundPainter: _DashedRRectBorderPainter(
+          color: BoxHomeTokens.slate400,
+          strokeWidth: strokeWidth,
+          radius: radius,
+          dashLength: 6.0,
+          gapLength: 4.5,
+        ),
+        child: Container(
+          padding: labelPadding,
+          decoration: BoxDecoration(
+            color: BoxHomeTokens.surface,
+            borderRadius: BorderRadius.circular(radius),
+          ),
+          child: content,
+        ),
       );
     }
 
@@ -1245,7 +1396,7 @@ class _PdfPaperStage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < labels.length; i++) ...[
-            if (i > 0) const SizedBox(height: 10),
+            if (i > 0) SizedBox(height: isMobile ? 8 : 10),
             buildLabel(labels[i]),
           ],
         ],
@@ -1282,6 +1433,57 @@ class _PdfPaperStage extends StatelessWidget {
         ],
       ],
     );
+  }
+}
+
+class _DashedRRectBorderPainter extends CustomPainter {
+  const _DashedRRectBorderPainter({
+    required this.color,
+    required this.strokeWidth,
+    required this.radius,
+    required this.dashLength,
+    required this.gapLength,
+  });
+
+  final Color color;
+  final double strokeWidth;
+  final double radius;
+  final double dashLength;
+  final double gapLength;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final inset = strokeWidth / 2;
+    final rect = Rect.fromLTWH(
+      inset,
+      inset,
+      (size.width - strokeWidth).clamp(0.0, double.infinity),
+      (size.height - strokeWidth).clamp(0.0, double.infinity),
+    );
+    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    final path = Path()..addRRect(rrect);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = (distance + dashLength).clamp(0.0, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance = next + gapLength;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRRectBorderPainter oldDelegate) {
+    return oldDelegate.color != color ||
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.radius != radius ||
+        oldDelegate.dashLength != dashLength ||
+        oldDelegate.gapLength != gapLength;
   }
 }
 

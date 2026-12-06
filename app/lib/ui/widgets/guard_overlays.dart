@@ -551,38 +551,32 @@ class _ToastActionButtonState extends State<_ToastActionButton> {
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: widget.onTap,
-          borderRadius: BorderRadius.circular(8),
-          hoverColor: Colors.transparent,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            curve: Curves.easeOut,
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-            decoration: BoxDecoration(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+          decoration: BoxDecoration(
+            color: _hovered
+                ? BoxHomeTokens.amber500
+                : const Color(0x29F59E0B),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
               color: _hovered
                   ? BoxHomeTokens.amber500
-                  : const Color(0x29F59E0B),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: _hovered
-                    ? BoxHomeTokens.amber500
-                    : const Color(0x73F59E0B),
-              ),
+                  : const Color(0x73F59E0B),
             ),
-            child: Text(
-              widget.label,
-              style: TextStyle(
-                color: _hovered
-                    ? BoxHomeTokens.slate900
-                    : BoxHomeTokens.amber500,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-              ),
+          ),
+          child: Text(
+            widget.label,
+            style: TextStyle(
+              color: _hovered
+                  ? BoxHomeTokens.slate900
+                  : BoxHomeTokens.amber500,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
