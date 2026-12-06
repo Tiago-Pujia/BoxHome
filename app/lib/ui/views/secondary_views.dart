@@ -18,6 +18,7 @@ import '../../data/models/inventory_models.dart';
 import '../../state/boxhome_controller.dart';
 import '../modals/inventory_modals.dart';
 import '../widgets/boxhome_primitives.dart';
+import '../widgets/browser_ux_widgets.dart';
 
 /// Vista de Escáner QR y Acceso Manual (`viewQrScanner` en `prototipo/js/app.js`).
 class QrScannerView extends StatefulWidget {
@@ -36,6 +37,8 @@ class QrScannerView extends StatefulWidget {
 
 class _QrScannerViewState extends State<QrScannerView> {
   final TextEditingController _manualCtrl = TextEditingController();
+  final FocusNode _manualFocusNode = FocusNode();
+  int _lastFocusSignal = 0;
   MobileScannerController? _scannerController;
   bool _cameraActive = false;
   bool _handlingDetection = false;
@@ -48,8 +51,26 @@ class _QrScannerViewState extends State<QrScannerView> {
       defaultTargetPlatform == TargetPlatform.macOS;
 
   @override
+  void initState() {
+    super.initState();
+    _lastFocusSignal = widget.controller.focusPageFilterSignal;
+  }
+
+  @override
+  void didUpdateWidget(covariant QrScannerView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller.focusPageFilterSignal != _lastFocusSignal) {
+      _lastFocusSignal = widget.controller.focusPageFilterSignal;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _manualFocusNode.requestFocus();
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _manualCtrl.dispose();
+    _manualFocusNode.dispose();
     _scannerController?.dispose();
     super.dispose();
   }
@@ -336,6 +357,7 @@ class _QrScannerViewState extends State<QrScannerView> {
           const SizedBox(height: 5),
           TextField(
             controller: _manualCtrl,
+            focusNode: _manualFocusNode,
             onSubmitted: (_) => _submit(),
             decoration: const InputDecoration(
               hintText: 'Ej: 14, #14 o Cosas de Navidad',
@@ -397,7 +419,7 @@ class _QrScannerViewState extends State<QrScannerView> {
 }
 
 /// Vista de Etiquetas PDF (`viewPdfLabels` en `prototipo/js/app.js`).
-class PdfLabelsView extends StatelessWidget {
+class PdfLabelsView extends StatefulWidget {
   const PdfLabelsView({
     super.key,
     required this.controller,
@@ -406,6 +428,51 @@ class PdfLabelsView extends StatelessWidget {
 
   final BoxHomeController controller;
   final bool isMobile;
+
+  @override
+  State<PdfLabelsView> createState() => _PdfLabelsViewState();
+}
+
+class _PdfLabelsViewState extends State<PdfLabelsView> {
+  late final TextEditingController _filterCtrl;
+  final FocusNode _filterFocusNode = FocusNode();
+  int _lastFocusSignal = 0;
+
+  BoxHomeController get controller => widget.controller;
+  bool get isMobile => widget.isMobile;
+
+  @override
+  void initState() {
+    super.initState();
+    _filterCtrl = TextEditingController(text: controller.pdfFilterQuery);
+    _lastFocusSignal = controller.focusPageFilterSignal;
+  }
+
+  @override
+  void didUpdateWidget(covariant PdfLabelsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_filterCtrl.text != controller.pdfFilterQuery) {
+      _filterCtrl.value = TextEditingValue(
+        text: controller.pdfFilterQuery,
+        selection: TextSelection.collapsed(
+          offset: controller.pdfFilterQuery.length,
+        ),
+      );
+    }
+    if (controller.focusPageFilterSignal != _lastFocusSignal) {
+      _lastFocusSignal = controller.focusPageFilterSignal;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _filterFocusNode.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _filterCtrl.dispose();
+    _filterFocusNode.dispose();
+    super.dispose();
+  }
 
   String _defaultPdfFileName() {
     if (controller.pdfPaper == 'thermal57') {
@@ -711,6 +778,8 @@ class PdfLabelsView extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           TextField(
+            controller: _filterCtrl,
+            focusNode: _filterFocusNode,
             onChanged: controller.setPdfFilterQuery,
             decoration: const InputDecoration(
               hintText: 'Buscar por #ID o nombre...',
@@ -1275,11 +1344,22 @@ class TrashView extends StatelessWidget {
         ),
     ];
 
-    final filtered = controller.trashFilter == 'all'
+    final byCategory = controller.trashFilter == 'all'
         ? allRows
         : allRows
               .where((r) => r.kind == controller.trashFilter)
               .toList(growable: false);
+
+    final findQ = stripDiacritics(controller.inlineFindQuery);
+    final filtered = (controller.inlineFindOpen && findQ.isNotEmpty)
+        ? byCategory
+              .where(
+                (r) =>
+                    stripDiacritics(r.title).contains(findQ) ||
+                    stripDiacritics(r.contextText).contains(findQ),
+              )
+              .toList(growable: false)
+        : byCategory;
 
     final totalFilteredPhotos = filtered.fold<int>(
       0,
@@ -1297,6 +1377,13 @@ class TrashView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (controller.inlineFindOpen)
+          BrowserFindBar(
+            controller: controller,
+            matchCount: filtered.length,
+            totalCount: byCategory.length,
+            hintText: 'Filtrar elementos en la papelera...',
+          ),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -1766,26 +1853,160 @@ class SettingsAndShareView extends StatelessWidget {
       ),
     );
 
-    if (singleCol) {
-      return Column(
+    final browserUxCard = BoxHomeCard(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          shareCard,
-          const SizedBox(height: 18),
-          driveCard,
-        ],
-      );
-    }
-
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: shareCard),
-          const SizedBox(width: 18),
-          Expanded(child: driveCard),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Navegación y Apariencia',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 8),
+              BoxHomePill(
+                text: 'Zoom ${controller.uiScalePercent}%',
+                tone: BoxHomePillTone.id,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Los atajos estilo navegador (Mouse 4/5, Alt+←/→, Ctrl+K, Ctrl+F, F5 y Ctrl + +/-/0) están siempre activos en ventana única.',
+            style: TextStyle(fontSize: 12.5, color: BoxHomeTokens.slate500),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: BoxHomeTokens.slate50,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: BoxHomeTokens.slate200),
+            ),
+            child: Row(
+              children: [
+                Checkbox(
+                  value: controller.showBrowserToolbar,
+                  visualDensity: VisualDensity.compact,
+                  onChanged: (val) =>
+                      controller.setShowBrowserToolbar(val ?? false),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: InkWell(
+                    onTap: () => controller.setShowBrowserToolbar(
+                      !controller.showBrowserToolbar,
+                    ),
+                    child: const Text(
+                      'Mostrar controles discretos (← → ↻) en barra superior',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: BoxHomeTokens.slate800,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: BoxHomeTokens.slate50,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: BoxHomeTokens.slate200),
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                const Text(
+                  'Escala de interfaz (80% – 150%)',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: BoxHomeTokens.slate700,
+                  ),
+                ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    BoxHomeButton(
+                      label: '−',
+                      small: true,
+                      onPressed: controller.uiScalePercent <= 80
+                          ? null
+                          : controller.zoomOut,
+                    ),
+                    BoxHomePill(
+                      text: '${controller.uiScalePercent}%',
+                      tone: BoxHomePillTone.slate,
+                    ),
+                    BoxHomeButton(
+                      label: '+',
+                      small: true,
+                      onPressed: controller.uiScalePercent >= 150
+                          ? null
+                          : controller.zoomIn,
+                    ),
+                    BoxHomeButton(
+                      label: '100%',
+                      small: true,
+                      onPressed: controller.uiScalePercent == 100
+                          ? null
+                          : controller.resetZoom,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ],
       ),
+    );
+
+    final mainGrid = singleCol
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              shareCard,
+              const SizedBox(height: 18),
+              driveCard,
+            ],
+          )
+        : IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: shareCard),
+                const SizedBox(width: 18),
+                Expanded(child: driveCard),
+              ],
+            ),
+          );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (controller.inlineFindOpen)
+          BrowserFindBar(
+            controller: controller,
+            matchCount: 3,
+            totalCount: 3,
+            hintText: 'Buscar en Compartir y Ajustes...',
+          ),
+        mainGrid,
+        const SizedBox(height: 18),
+        browserUxCard,
+      ],
     );
   }
 }

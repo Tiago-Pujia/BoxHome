@@ -4,6 +4,7 @@ import 'core/theme/boxhome_theme.dart';
 import 'core/theme/boxhome_tokens.dart';
 import 'state/boxhome_controller.dart';
 import 'ui/boxhome_shell.dart';
+import 'ui/widgets/browser_ux_widgets.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,6 +26,7 @@ class BoxHomeRoot extends StatefulWidget {
 }
 
 class _BoxHomeRootState extends State<BoxHomeRoot> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   BoxHomeController? _ownedController;
   Object? _bootError;
 
@@ -69,10 +71,25 @@ class _BoxHomeRootState extends State<BoxHomeRoot> {
     final ctrl = _effectiveController;
     return MaterialApp(
       title: 'BoxHome',
+      navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
       theme: BoxHomeTheme.light(),
+      builder: (context, child) {
+        final content = child ?? const SizedBox.shrink();
+        if (ctrl == null) return content;
+        return AnimatedBuilder(
+          animation: ctrl,
+          builder: (_, _) => BrowserZoomViewport(
+            scale: ctrl.uiScale,
+            child: content,
+          ),
+        );
+      },
       home: ctrl != null
-          ? BoxHomeShell(controller: ctrl)
+          ? BoxHomeShell(
+              controller: ctrl,
+              navigatorKey: _navigatorKey,
+            )
           : Scaffold(
               backgroundColor: BoxHomeTokens.slate50,
               body: Center(

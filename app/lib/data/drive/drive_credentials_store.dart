@@ -216,6 +216,44 @@ class DriveInventoryBinding {
   }
 }
 
+/// Preferencias ergonómicas de interfaz tipo navegador web (`RNF-06`):
+/// - `uiScale`: factor de zoom (`0.8` a `1.5`, por defecto `1.0`).
+/// - `showBrowserToolbar`: oculta por defecto (`false`) los botones `← → ↻`
+///   en la barra superior para preservar la estética de `prototipo/`.
+class BrowserUxPreferences {
+  const BrowserUxPreferences({
+    this.uiScale = 1.0,
+    this.showBrowserToolbar = false,
+  });
+
+  final double uiScale;
+  final bool showBrowserToolbar;
+
+  BrowserUxPreferences copyWith({
+    double? uiScale,
+    bool? showBrowserToolbar,
+  }) {
+    return BrowserUxPreferences(
+      uiScale: uiScale ?? this.uiScale,
+      showBrowserToolbar: showBrowserToolbar ?? this.showBrowserToolbar,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'uiScale': uiScale,
+    'showBrowserToolbar': showBrowserToolbar,
+  };
+
+  factory BrowserUxPreferences.fromJson(Map<String, dynamic> json) {
+    final rawScale = (json['uiScale'] as num?)?.toDouble() ?? 1.0;
+    final clamped = (rawScale.clamp(0.8, 1.5) * 100).round() / 100.0;
+    return BrowserUxPreferences(
+      uiScale: clamped,
+      showBrowserToolbar: (json['showBrowserToolbar'] as bool?) ?? false,
+    );
+  }
+}
+
 /// Almacén cifrado de credenciales OAuth y metadatos de vinculación Drive
 /// cumpliendo la Regla 4 de `agents.md` (cero tokens en `.db` o texto plano).
 class DriveCredentialsStore {
@@ -228,6 +266,7 @@ class DriveCredentialsStore {
   static const _kOAuthConfigKey = 'boxhome.oauth_client_config.v1';
   static const _kOAuthTokensKey = 'boxhome.oauth_tokens.v1';
   static const _kDriveBindingKey = 'boxhome.drive_binding.v1';
+  static const _kBrowserUxPrefsKey = 'boxhome.browser_ux_prefs.v1';
 
   Future<String> getOrCreateDeviceId() async {
     final existing = await _backend.read(_kDeviceIdKey);
@@ -294,5 +333,23 @@ class DriveCredentialsStore {
   Future<void> clearSession() async {
     await _backend.delete(_kOAuthTokensKey);
     await _backend.delete(_kDriveBindingKey);
+  }
+
+  Future<BrowserUxPreferences> readBrowserUxPreferences() async {
+    final raw = await _backend.read(_kBrowserUxPrefsKey);
+    if (raw == null || raw.trim().isEmpty) {
+      return const BrowserUxPreferences();
+    }
+    try {
+      return BrowserUxPreferences.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      return const BrowserUxPreferences();
+    }
+  }
+
+  Future<void> saveBrowserUxPreferences(BrowserUxPreferences prefs) async {
+    await _backend.write(_kBrowserUxPrefsKey, jsonEncode(prefs.toJson()));
   }
 }

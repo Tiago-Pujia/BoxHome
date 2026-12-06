@@ -7,6 +7,7 @@ import '../state/boxhome_controller.dart';
 import 'modals/inventory_modals.dart';
 import 'views/almacenes_views.dart';
 import 'views/secondary_views.dart';
+import 'widgets/browser_ux_widgets.dart';
 import 'widgets/guard_overlays.dart';
 
 class _NavItemSpec {
@@ -31,19 +32,82 @@ class _NavItemSpec {
 /// - Barra inferior en vista móvil (`<= 860px`).
 /// - Guardas modales bloqueantes para conectividad (`RNF-04`) y `PRAGMA user_version`.
 class BoxHomeShell extends StatefulWidget {
-  const BoxHomeShell({super.key, required this.controller});
+  const BoxHomeShell({
+    super.key,
+    required this.controller,
+    this.navigatorKey,
+  });
 
   final BoxHomeController controller;
+  final GlobalKey<NavigatorState>? navigatorKey;
 
   @override
   State<BoxHomeShell> createState() => _BoxHomeShellState();
 }
 
 class _BoxHomeShellState extends State<BoxHomeShell> {
+  late final GlobalKey<NavigatorState> _fallbackNavigatorKey =
+      GlobalKey<NavigatorState>();
+  final ScrollController _mainScrollController = ScrollController();
   bool _inviteDialogOpen = false;
   String? _shownInviteFolderId;
 
   BoxHomeController get controller => widget.controller;
+  GlobalKey<NavigatorState> get _effectiveNavigatorKey =>
+      widget.navigatorKey ?? _fallbackNavigatorKey;
+
+  @override
+  void initState() {
+    super.initState();
+    _attachScrollBridge(widget.controller);
+    _mainScrollController.addListener(_onMainScroll);
+  }
+
+  @override
+  void didUpdateWidget(covariant BoxHomeShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.attachScrollOffsetReader(null);
+      _attachScrollBridge(widget.controller);
+    }
+  }
+
+  void _attachScrollBridge(BoxHomeController ctrl) {
+    ctrl.attachScrollOffsetReader(
+      () => _mainScrollController.hasClients
+          ? _mainScrollController.offset
+          : 0.0,
+    );
+  }
+
+  void _onMainScroll() {
+    if (_mainScrollController.hasClients) {
+      controller.history.recordCurrentScrollOffset(
+        _mainScrollController.offset,
+      );
+    }
+  }
+
+  void _maybeRestorePendingScroll() {
+    final targetOffset = controller.consumePendingScrollRestoreOffset();
+    if (targetOffset == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_mainScrollController.hasClients) return;
+      final maxExt = _mainScrollController.position.maxScrollExtent;
+      final clamped = targetOffset.clamp(0.0, maxExt);
+      if ((_mainScrollController.offset - clamped).abs() > 0.5) {
+        _mainScrollController.jumpTo(clamped);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.controller.attachScrollOffsetReader(null);
+    _mainScrollController.removeListener(_onMainScroll);
+    _mainScrollController.dispose();
+    super.dispose();
+  }
 
   void _maybePresentPendingInviteDialog() {
     final pendingFolderId = controller.pendingInviteModalFolderId;
@@ -136,6 +200,7 @@ class _BoxHomeShellState extends State<BoxHomeShell> {
         if (controller.isOnline && !controller.isVersionBlocked) {
           _maybePresentPendingInviteDialog();
         }
+        _maybeRestorePendingScroll();
         final width = MediaQuery.sizeOf(context).width;
         final isMobile = width <= BoxHomeTokens.mobileBreakpoint;
         final trashCount = controller.archivedEntities.totalCount;
@@ -177,93 +242,109 @@ class _BoxHomeShellState extends State<BoxHomeShell> {
 
         final meta = _computeHeaderMeta();
 
-        return Scaffold(
-          backgroundColor: BoxHomeTokens.slate50,
-          body: SafeArea(
-            child: Stack(
-              children: [
-                // Contenido principal absorbido si actúa una guarda bloqueante
-                AbsorbPointer(
-                  absorbing:
-                      !controller.isOnline || controller.isVersionBlocked,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!isMobile)
-                        _DesktopSidebar(
-                          items: navItems,
-                          isActive: _isNavActive,
-                          onSelect: controller.navigate,
-                        ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _AppHeaderBar(
-                              title: meta.title,
-                              subtitle: meta.subtitle,
-                              isMobile: isMobile,
-                              isOnline: controller.isOnline,
-                              isSyncing: controller.isSyncing,
-                              isRemoteLockBusy: controller.remoteLockBusy,
-                              isDriveLinked: controller.isDriveFolderLinked,
-                              onSyncTap: controller.toggleSyncDrawer,
-                            ),
-                            Expanded(
-                              child: SingleChildScrollView(
-                                key: ValueKey<String>(
-                                  '${controller.view.name}:${controller.selectedAlmacenId}:${controller.selectedCajaId}',
-                                ),
-                                padding: EdgeInsets.all(isMobile ? 14 : 22),
-                                child: Center(
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: BoxHomeTokens.mainMaxWidth,
+        return BrowserInputInterceptor(
+          controller: controller,
+          navigatorKey: _effectiveNavigatorKey,
+          scrollController: _mainScrollController,
+          child: Scaffold(
+            backgroundColor: BoxHomeTokens.slate50,
+            body: SafeArea(
+              child: Stack(
+                children: [
+                  // Contenido principal absorbido si actúa una guarda bloqueante
+                  AbsorbPointer(
+                    absorbing:
+                        !controller.isOnline || controller.isVersionBlocked,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!isMobile)
+                          _DesktopSidebar(
+                            items: navItems,
+                            isActive: _isNavActive,
+                            onSelect: controller.navigate,
+                          ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _AppHeaderBar(
+                                title: meta.title,
+                                subtitle: meta.subtitle,
+                                isMobile: isMobile,
+                                isOnline: controller.isOnline,
+                                isSyncing: controller.isSyncing,
+                                isRemoteLockBusy: controller.remoteLockBusy,
+                                isDriveLinked: controller.isDriveFolderLinked,
+                                showBrowserToolbar:
+                                    controller.showBrowserToolbar,
+                                showReloadProgress:
+                                    controller.isReloadingView &&
+                                    (controller.showBrowserToolbar ||
+                                        controller.isForcedReload),
+                                canGoBack: controller.canGoBack,
+                                canGoForward: controller.canGoForward,
+                                onBack: controller.goBack,
+                                onForward: controller.goForward,
+                                onReload: () => controller.reloadCurrentView(),
+                                onSyncTap: controller.toggleSyncDrawer,
+                              ),
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  controller: _mainScrollController,
+                                  padding: EdgeInsets.all(isMobile ? 14 : 22),
+                                  child: Center(
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: BoxHomeTokens.mainMaxWidth,
+                                      ),
+                                      child: _buildMainView(isMobile),
                                     ),
-                                    child: _buildMainView(isMobile),
                                   ),
                                 ),
                               ),
-                            ),
-                            if (isMobile)
-                              _MobileBottomNav(
-                                items: navItems,
-                                isActive: _isNavActive,
-                                onSelect: controller.navigate,
-                              ),
-                          ],
+                              if (isMobile)
+                                _MobileBottomNav(
+                                  items: navItems,
+                                  isActive: _isNavActive,
+                                  onSelect: controller.navigate,
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                if (controller.syncDrawerOpen)
-                  SyncLogDrawerPanel(
-                    userVersion: controller.currentLocalUserVersion,
-                    binding: controller.driveBinding,
-                    entries: controller.syncLog,
-                    onClose: () => controller.toggleSyncDrawer(false),
+                      ],
+                    ),
                   ),
 
-                // Guardia RNF-04: Bloqueo obligatorio sin conectividad
-                if (!controller.isOnline)
-                  OfflineBlockerOverlay(onRetry: controller.retryConnectivity),
+                  if (controller.syncDrawerOpen)
+                    SyncLogDrawerPanel(
+                      userVersion: controller.currentLocalUserVersion,
+                      binding: controller.driveBinding,
+                      entries: controller.syncLog,
+                      onClose: () => controller.toggleSyncDrawer(false),
+                    ),
 
-                // Guardia PRAGMA user_version: Protección hacia adelante
-                if (controller.isOnline && controller.isVersionBlocked)
-                  VersionBlockerOverlay(
-                    foundVersion: controller.unsupportedRemoteVersion!,
-                    supportedVersion: kSupportedDbUserVersion,
-                    onRecheck: controller.refreshFromDrive,
-                  ),
+                  // Guardia RNF-04: Bloqueo obligatorio sin conectividad
+                  if (!controller.isOnline)
+                    OfflineBlockerOverlay(
+                      onRetry: controller.retryConnectivity,
+                    ),
 
-                if (controller.activeToast != null)
-                  BoxHomeToastOverlay(
-                    toast: controller.activeToast!,
-                    onDismiss: controller.dismissToast,
-                  ),
-              ],
+                  // Guardia PRAGMA user_version: Protección hacia adelante
+                  if (controller.isOnline && controller.isVersionBlocked)
+                    VersionBlockerOverlay(
+                      foundVersion: controller.unsupportedRemoteVersion!,
+                      supportedVersion: kSupportedDbUserVersion,
+                      onRecheck: controller.refreshFromDrive,
+                    ),
+
+                  if (controller.activeToast != null)
+                    BoxHomeToastOverlay(
+                      toast: controller.activeToast!,
+                      onDismiss: controller.dismissToast,
+                    ),
+                ],
+              ),
             ),
           ),
         );
@@ -478,6 +559,13 @@ class _AppHeaderBar extends StatelessWidget {
     required this.isSyncing,
     required this.isRemoteLockBusy,
     required this.isDriveLinked,
+    required this.showBrowserToolbar,
+    required this.showReloadProgress,
+    required this.canGoBack,
+    required this.canGoForward,
+    required this.onBack,
+    required this.onForward,
+    required this.onReload,
     required this.onSyncTap,
   });
 
@@ -488,6 +576,13 @@ class _AppHeaderBar extends StatelessWidget {
   final bool isSyncing;
   final bool isRemoteLockBusy;
   final bool isDriveLinked;
+  final bool showBrowserToolbar;
+  final bool showReloadProgress;
+  final bool canGoBack;
+  final bool canGoForward;
+  final VoidCallback onBack;
+  final VoidCallback onForward;
+  final VoidCallback onReload;
   final VoidCallback onSyncTap;
 
   @override
@@ -525,92 +620,175 @@ class _AppHeaderBar extends StatelessWidget {
         color: BoxHomeTokens.surface,
         border: Border(bottom: BorderSide(color: BoxHomeTokens.slate200)),
       ),
-      padding: EdgeInsets.symmetric(
-        horizontal: isMobile ? 14 : 22,
-        vertical: isMobile ? 10 : 12,
-      ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          if (isMobile) ...[
-            SvgPicture.asset(
-              'assets/branding/isotipo.svg',
-              width: 28,
-              height: 28,
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: isMobile ? 14 : 22,
+              vertical: isMobile ? 10 : 12,
             ),
-            const SizedBox(width: 10),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: isMobile ? 16.5 : 19,
-                    fontWeight: FontWeight.w700,
-                    color: BoxHomeTokens.slate900,
-                    height: 1.2,
+                if (isMobile) ...[
+                  SvgPicture.asset(
+                    'assets/branding/isotipo.svg',
+                    width: 28,
+                    height: 28,
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                if (showBrowserToolbar) ...[
+                  _HeaderNavIconBtn(
+                    icon: Icons.arrow_back_rounded,
+                    tooltip: 'Atrás (Alt+←)',
+                    enabled: canGoBack,
+                    onTap: onBack,
+                  ),
+                  const SizedBox(width: 4),
+                  _HeaderNavIconBtn(
+                    icon: Icons.arrow_forward_rounded,
+                    tooltip: 'Adelante (Alt+→)',
+                    enabled: canGoForward,
+                    onTap: onForward,
+                  ),
+                  const SizedBox(width: 4),
+                  _HeaderNavIconBtn(
+                    icon: Icons.refresh_rounded,
+                    tooltip: 'Recargar inventario (F5 / Ctrl+R)',
+                    enabled: !isSyncing && isOnline,
+                    onTap: onReload,
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: isMobile ? 16.5 : 19,
+                          fontWeight: FontWeight.w700,
+                          color: BoxHomeTokens.slate900,
+                          height: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: BoxHomeTokens.slate500,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: BoxHomeTokens.slate500,
+                const SizedBox(width: 12),
+                Tooltip(
+                  message: 'Estado de sincronización y monitor técnico',
+                  child: InkWell(
+                    onTap: onSyncTap,
+                    borderRadius: BorderRadius.circular(
+                      BoxHomeTokens.radiusPill,
+                    ),
+                    child: Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isMobile ? 9 : 11,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: pillBg,
+                        borderRadius: BorderRadius.circular(
+                          BoxHomeTokens.radiusPill,
+                        ),
+                        border: Border.all(color: pillBorder),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: pillFg,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          if (!isMobile) ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              pillText,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: pillFg,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          Tooltip(
-            message: 'Estado de sincronización y monitor técnico',
-            child: InkWell(
-              onTap: onSyncTap,
-              borderRadius: BorderRadius.circular(BoxHomeTokens.radiusPill),
-              child: Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: isMobile ? 9 : 11,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: pillBg,
-                  borderRadius: BorderRadius.circular(BoxHomeTokens.radiusPill),
-                  border: Border.all(color: pillBorder),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: pillFg,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    if (!isMobile) ...[
-                      const SizedBox(width: 6),
-                      Text(
-                        pillText,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: pillFg,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+          if (showReloadProgress)
+            const LinearProgressIndicator(
+              minHeight: 2,
+              color: BoxHomeTokens.amber600,
+              backgroundColor: BoxHomeTokens.amber100,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeaderNavIconBtn extends StatelessWidget {
+  const _HeaderNavIconBtn({
+    required this.icon,
+    required this.tooltip,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Opacity(
+        opacity: enabled ? 1.0 : 0.38,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            width: 31,
+            height: 31,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: BoxHomeTokens.slate50,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: BoxHomeTokens.slate200),
+            ),
+            child: Icon(
+              icon,
+              size: 16,
+              color: BoxHomeTokens.slate700,
             ),
           ),
-        ],
+        ),
       ),
     );
   }

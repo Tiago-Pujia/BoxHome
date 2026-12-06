@@ -1,11 +1,15 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/qr/boxhome_qr.dart';
 import '../../core/theme/boxhome_tokens.dart';
+import '../../data/local/boxhome_database.dart';
 import '../../data/models/inventory_models.dart';
 import '../../state/boxhome_controller.dart';
 import '../modals/inventory_modals.dart';
 import '../widgets/boxhome_primitives.dart';
+import '../widgets/browser_ux_widgets.dart';
 import '../widgets/photo_widgets.dart';
 
 /// Vista principal de inicio (`viewAlmacenes` en `prototipo/js/app.js`):
@@ -27,11 +31,14 @@ class AlmacenesHomeView extends StatefulWidget {
 
 class _AlmacenesHomeViewState extends State<AlmacenesHomeView> {
   late final TextEditingController _searchCtrl;
+  final FocusNode _searchFocusNode = FocusNode();
+  int _lastFocusSignal = 0;
 
   @override
   void initState() {
     super.initState();
     _searchCtrl = TextEditingController(text: widget.controller.searchQuery);
+    _lastFocusSignal = widget.controller.focusGlobalSearchSignal;
   }
 
   @override
@@ -45,11 +52,24 @@ class _AlmacenesHomeViewState extends State<AlmacenesHomeView> {
         ),
       );
     }
+    if (widget.controller.focusGlobalSearchSignal != _lastFocusSignal) {
+      _lastFocusSignal = widget.controller.focusGlobalSearchSignal;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _searchFocusNode.requestFocus();
+          _searchCtrl.selection = TextSelection(
+            baseOffset: 0,
+            extentOffset: _searchCtrl.text.length,
+          );
+        }
+      });
+    }
   }
 
   @override
   void dispose() {
     _searchCtrl.dispose();
+    _searchFocusNode.dispose();
     super.dispose();
   }
 
@@ -82,6 +102,7 @@ class _AlmacenesHomeViewState extends State<AlmacenesHomeView> {
               Expanded(
                 child: TextField(
                   controller: _searchCtrl,
+                  focusNode: _searchFocusNode,
                   onChanged: c.setSearchQuery,
                   decoration: const InputDecoration(
                     hintText:
@@ -611,6 +632,66 @@ class _AlmacenEntityCard extends StatelessWidget {
   final BoxHomeController controller;
   final AlmacenRecord almacen;
 
+  Future<void> _showContextMenu(
+    BuildContext context,
+    Offset globalPosition,
+    bool hasPhoto,
+  ) async {
+    final overlay =
+        Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
+    if (overlay == null) return;
+    final selected = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        globalPosition & const Size(1, 1),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        const PopupMenuItem(
+          value: 'open',
+          child: Text('Abrir almacén (Ver cajas)'),
+        ),
+        PopupMenuItem(
+          value: 'copy_id',
+          child: Text('Copiar #${almacen.idAlmacen} · ${almacen.ubicacion}'),
+        ),
+        if (hasPhoto)
+          const PopupMenuItem(
+            value: 'photo',
+            child: Text('Ver foto'),
+          ),
+        const PopupMenuItem(
+          value: 'edit',
+          child: Text('Editar almacén'),
+        ),
+      ],
+    );
+    if (!context.mounted || selected == null) return;
+    switch (selected) {
+      case 'open':
+        controller.navigate(
+          BoxHomeView.almacenDetail,
+          idAlmacen: almacen.idAlmacen,
+        );
+      case 'copy_id':
+        await Clipboard.setData(
+          ClipboardData(
+            text: 'Almacén #${almacen.idAlmacen} · ${almacen.ubicacion}',
+          ),
+        );
+        controller.showToast('Referencia de almacén copiada.');
+      case 'photo':
+        await showPhotoGalleryModal(
+          context,
+          controller,
+          photoIds: almacen.fotos,
+          entityTitle: almacen.ubicacion,
+        );
+      case 'edit':
+        await showAlmacenModal(context, controller, existing: almacen);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final boxCount =
@@ -619,113 +700,134 @@ class _AlmacenEntityCard extends StatelessWidget {
         controller.db?.countActiveItemsInAlmacen(almacen.idAlmacen) ?? 0;
     final hasPhoto = almacen.fotos.isNotEmpty;
 
-    return BoxHomeCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                BoxHomePill(
-                  text: 'Almacén #${almacen.idAlmacen}',
-                  tone: BoxHomePillTone.id,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  almacen.ubicacion,
-                  style: const TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w700,
-                    color: BoxHomeTokens.slate900,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  (almacen.descripcion ?? '').trim().isNotEmpty
-                      ? almacen.descripcion!
-                      : 'Sin descripción registrada.',
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    color: BoxHomeTokens.slate600,
-                    height: 1.45,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (ev) {
+        if ((ev.buttons & kMiddleMouseButton) != 0) {
+          controller.navigate(
+            BoxHomeView.almacenDetail,
+            idAlmacen: almacen.idAlmacen,
+          );
+        }
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onSecondaryTapDown: (details) =>
+            _showContextMenu(context, details.globalPosition, hasPhoto),
+        child: BoxHomeCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              BoxHomePill(
-                text: '$boxCount ${boxCount == 1 ? 'caja' : 'cajas'}',
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    BoxHomePill(
+                      text: 'Almacén #${almacen.idAlmacen}',
+                      tone: BoxHomePillTone.id,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      almacen.ubicacion,
+                      style: const TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w700,
+                        color: BoxHomeTokens.slate900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      (almacen.descripcion ?? '').trim().isNotEmpty
+                          ? almacen.descripcion!
+                          : 'Sin descripción registrada.',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        color: BoxHomeTokens.slate600,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              BoxHomePill(
-                text: '$itemCount ${itemCount == 1 ? 'artículo' : 'artículos'}',
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  BoxHomePill(
+                    text: '$boxCount ${boxCount == 1 ? 'caja' : 'cajas'}',
+                  ),
+                  BoxHomePill(
+                    text:
+                        '$itemCount ${itemCount == 1 ? 'artículo' : 'artículos'}',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const Divider(height: 1, color: BoxHomeTokens.slate200),
+              const SizedBox(height: 10),
+              // Fila 1: Ver cajas → + Ver foto
+              Row(
+                children: [
+                  Expanded(
+                    child: BoxHomeButton(
+                      label: 'Ver cajas →',
+                      small: true,
+                      expandWidth: true,
+                      variant: BoxHomeButtonVariant.dark,
+                      onPressed: () => controller.navigate(
+                        BoxHomeView.almacenDetail,
+                        idAlmacen: almacen.idAlmacen,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: BoxHomeButton(
+                      label: 'Ver foto',
+                      small: true,
+                      expandWidth: true,
+                      leadingIcon: Icons.image_outlined,
+                      tooltip: hasPhoto ? null : 'Este almacén no tiene foto',
+                      onPressed: hasPhoto
+                          ? () => showPhotoGalleryModal(
+                              context,
+                              controller,
+                              photoIds: almacen.fotos,
+                              entityTitle: almacen.ubicacion,
+                            )
+                          : null,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              // Fila 2: Editar + Ícono Papelera
+              Row(
+                children: [
+                  Expanded(
+                    child: BoxHomeButton(
+                      label: 'Editar',
+                      small: true,
+                      expandWidth: true,
+                      onPressed: () => showAlmacenModal(
+                        context,
+                        controller,
+                        existing: almacen,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  BoxHomeTrashIconButton(
+                    tooltip: 'Enviar almacén a papelera',
+                    onPressed: () =>
+                        controller.archiveAlmacen(almacen.idAlmacen),
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          const Divider(height: 1, color: BoxHomeTokens.slate200),
-          const SizedBox(height: 10),
-          // Fila 1: Ver cajas → + Ver foto
-          Row(
-            children: [
-              Expanded(
-                child: BoxHomeButton(
-                  label: 'Ver cajas →',
-                  small: true,
-                  expandWidth: true,
-                  variant: BoxHomeButtonVariant.dark,
-                  onPressed: () => controller.navigate(
-                    BoxHomeView.almacenDetail,
-                    idAlmacen: almacen.idAlmacen,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: BoxHomeButton(
-                  label: 'Ver foto',
-                  small: true,
-                  expandWidth: true,
-                  leadingIcon: Icons.image_outlined,
-                  tooltip: hasPhoto ? null : 'Este almacén no tiene foto',
-                  onPressed: hasPhoto
-                      ? () => showPhotoGalleryModal(
-                          context,
-                          controller,
-                          photoIds: almacen.fotos,
-                          entityTitle: almacen.ubicacion,
-                        )
-                      : null,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          // Fila 2: Editar + Ícono Papelera
-          Row(
-            children: [
-              Expanded(
-                child: BoxHomeButton(
-                  label: 'Editar',
-                  small: true,
-                  expandWidth: true,
-                  onPressed: () =>
-                      showAlmacenModal(context, controller, existing: almacen),
-                ),
-              ),
-              const SizedBox(width: 6),
-              BoxHomeTrashIconButton(
-                tooltip: 'Enviar almacén a papelera',
-                onPressed: () => controller.archiveAlmacen(almacen.idAlmacen),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -924,14 +1026,33 @@ class AlmacenDetailView extends StatelessWidget {
       return const BoxHomeCard(child: Text('Almacén no encontrado.'));
     }
 
-    final boxes =
+    final allBoxes =
         controller.db?.getActiveCajas(idAlmacen: alm.idAlmacen) ?? const [];
+    final findQ = stripDiacritics(controller.inlineFindQuery);
+    final boxes = (controller.inlineFindOpen && findQ.isNotEmpty)
+        ? allBoxes
+              .where(
+                (b) =>
+                    stripDiacritics(b.nombre).contains(findQ) ||
+                    stripDiacritics(b.descripcion ?? '').contains(findQ) ||
+                    '#${b.idCaja}'.contains(findQ) ||
+                    '${b.idCaja}'.contains(findQ),
+              )
+              .toList(growable: false)
+        : allBoxes;
     final totalItems =
         controller.db?.countActiveItemsInAlmacen(alm.idAlmacen) ?? 0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (controller.inlineFindOpen)
+          BrowserFindBar(
+            controller: controller,
+            matchCount: boxes.length,
+            totalCount: allBoxes.length,
+            hintText: 'Filtrar cajas en este almacén (#ID, nombre, notas)...',
+          ),
         // Breadcrumb
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -1020,7 +1141,7 @@ class AlmacenDetailView extends StatelessWidget {
                       children: [
                         BoxHomePill(
                           text:
-                              '${boxes.length} ${boxes.length == 1 ? 'caja' : 'cajas'}',
+                              '${allBoxes.length} ${allBoxes.length == 1 ? 'caja' : 'cajas'}',
                         ),
                         BoxHomePill(
                           text:
@@ -1106,10 +1227,12 @@ class AlmacenDetailView extends StatelessWidget {
         const SizedBox(height: 14),
 
         if (boxes.isEmpty)
-          const BoxHomeCard(
+          BoxHomeCard(
             child: Text(
-              'Este almacén aún no tiene cajas activas. Creá la primera con el botón "+ Nueva Caja".',
-              style: TextStyle(color: BoxHomeTokens.slate500),
+              allBoxes.isEmpty
+                  ? 'Este almacén aún no tiene cajas activas. Creá la primera con el botón "+ Nueva Caja".'
+                  : 'Ninguna caja coincide con el filtro "${controller.inlineFindQuery}".',
+              style: const TextStyle(color: BoxHomeTokens.slate500),
             ),
           )
         else
@@ -1134,145 +1257,220 @@ class _CajaEntityCard extends StatelessWidget {
   final BoxHomeController controller;
   final CajaRecord box;
 
+  Future<void> _showCajaContextMenu(
+    BuildContext context,
+    Offset globalPosition,
+    bool hasPhoto,
+  ) async {
+    final overlay =
+        Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
+    if (overlay == null) return;
+    final deepLink = 'boxhome://caja/${box.idCaja}';
+    final selected = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        globalPosition & const Size(1, 1),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        const PopupMenuItem(
+          value: 'open',
+          child: Text('Abrir caja'),
+        ),
+        PopupMenuItem(
+          value: 'copy_link',
+          child: Text('Copiar enlace $deepLink'),
+        ),
+        PopupMenuItem(
+          value: 'copy_id',
+          child: Text('Copiar #ID (#${box.idCaja})'),
+        ),
+        if (hasPhoto)
+          const PopupMenuItem(
+            value: 'photo',
+            child: Text('Ver foto'),
+          ),
+        const PopupMenuItem(
+          value: 'pdf',
+          child: Text('Generar etiqueta PDF'),
+        ),
+      ],
+    );
+    if (!context.mounted || selected == null) return;
+    switch (selected) {
+      case 'open':
+        controller.navigate(BoxHomeView.cajaDetail, idCaja: box.idCaja);
+      case 'copy_link':
+        await Clipboard.setData(ClipboardData(text: deepLink));
+        controller.showToast('Enlace $deepLink copiado.');
+      case 'copy_id':
+        await Clipboard.setData(ClipboardData(text: '#${box.idCaja}'));
+        controller.showToast('Copiado #${box.idCaja}.');
+      case 'photo':
+        await showPhotoGalleryModal(
+          context,
+          controller,
+          photoIds: box.fotos,
+          entityTitle: 'Caja #${box.idCaja} · ${box.nombre}',
+        );
+      case 'pdf':
+        controller.openSingleBoxPdfPreview(box.idCaja);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final itemsCount =
         controller.db?.getActiveItemsInCaja(box.idCaja).length ?? 0;
     final hasPhoto = box.fotos.isNotEmpty;
 
-    return BoxHomeCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      BoxHomePill(
-                        text: '#${box.idCaja}',
-                        tone: BoxHomePillTone.id,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        box.nombre,
-                        style: const TextStyle(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        (box.descripcion ?? '').trim().isNotEmpty
-                            ? box.descripcion!
-                            : 'Sin notas.',
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          color: BoxHomeTokens.slate600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Container(
-                  width: 52,
-                  height: 52,
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: BoxHomeTokens.surface,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: BoxHomeTokens.slate200),
-                  ),
-                  child: BoxHomeQrView(
-                    data: 'boxhome://caja/${box.idCaja}',
-                    size: 42,
-                    marginModules: 1,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: BoxHomePill(
-              text:
-                  '$itemsCount ${itemsCount == 1 ? 'artículo' : 'artículos'}',
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Divider(height: 1, color: BoxHomeTokens.slate200),
-          const SizedBox(height: 10),
-          // Fila 1: Abrir caja → + Ver foto
-          Row(
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (ev) {
+        if ((ev.buttons & kMiddleMouseButton) != 0) {
+          controller.navigate(BoxHomeView.cajaDetail, idCaja: box.idCaja);
+        }
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onSecondaryTapDown: (details) =>
+            _showCajaContextMenu(context, details.globalPosition, hasPhoto),
+        child: BoxHomeCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                child: BoxHomeButton(
-                  label: 'Abrir caja →',
-                  small: true,
-                  expandWidth: true,
-                  variant: BoxHomeButtonVariant.dark,
-                  onPressed: () => controller.navigate(
-                    BoxHomeView.cajaDetail,
-                    idCaja: box.idCaja,
-                  ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          BoxHomePill(
+                            text: '#${box.idCaja}',
+                            tone: BoxHomePillTone.id,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            box.nombre,
+                            style: const TextStyle(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            (box.descripcion ?? '').trim().isNotEmpty
+                                ? box.descripcion!
+                                : 'Sin notas.',
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              color: BoxHomeTokens.slate600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Container(
+                      width: 52,
+                      height: 52,
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: BoxHomeTokens.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: BoxHomeTokens.slate200),
+                      ),
+                      child: BoxHomeQrView(
+                        data: 'boxhome://caja/${box.idCaja}',
+                        size: 42,
+                        marginModules: 1,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: BoxHomeButton(
-                  label: 'Ver foto',
-                  small: true,
-                  expandWidth: true,
-                  leadingIcon: Icons.image_outlined,
-                  tooltip: hasPhoto ? null : 'Esta caja no tiene foto',
-                  onPressed: hasPhoto
-                      ? () => showPhotoGalleryModal(
-                          context,
-                          controller,
-                          photoIds: box.fotos,
-                          entityTitle: 'Caja #${box.idCaja} · ${box.nombre}',
-                        )
-                      : null,
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: BoxHomePill(
+                  text:
+                      '$itemsCount ${itemsCount == 1 ? 'artículo' : 'artículos'}',
                 ),
+              ),
+              const SizedBox(height: 12),
+              const Divider(height: 1, color: BoxHomeTokens.slate200),
+              const SizedBox(height: 10),
+              // Fila 1: Abrir caja → + Ver foto
+              Row(
+                children: [
+                  Expanded(
+                    child: BoxHomeButton(
+                      label: 'Abrir caja →',
+                      small: true,
+                      expandWidth: true,
+                      variant: BoxHomeButtonVariant.dark,
+                      onPressed: () => controller.navigate(
+                        BoxHomeView.cajaDetail,
+                        idCaja: box.idCaja,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: BoxHomeButton(
+                      label: 'Ver foto',
+                      small: true,
+                      expandWidth: true,
+                      leadingIcon: Icons.image_outlined,
+                      tooltip: hasPhoto ? null : 'Esta caja no tiene foto',
+                      onPressed: hasPhoto
+                          ? () => showPhotoGalleryModal(
+                              context,
+                              controller,
+                              photoIds: box.fotos,
+                              entityTitle:
+                                  'Caja #${box.idCaja} · ${box.nombre}',
+                            )
+                          : null,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              // Fila 2: Editar / Mover + Etiqueta PDF + Ícono Papelera
+              Row(
+                children: [
+                  Expanded(
+                    child: BoxHomeButton(
+                      label: 'Editar / Mover',
+                      small: true,
+                      expandWidth: true,
+                      onPressed: () =>
+                          showCajaModal(context, controller, existing: box),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: BoxHomeButton(
+                      label: 'Etiqueta PDF',
+                      small: true,
+                      expandWidth: true,
+                      onPressed: () =>
+                          controller.openSingleBoxPdfPreview(box.idCaja),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  BoxHomeTrashIconButton(
+                    tooltip: 'Enviar caja a papelera',
+                    onPressed: () => controller.archiveCaja(box.idCaja),
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          // Fila 2: Editar / Mover + Etiqueta PDF + Ícono Papelera
-          Row(
-            children: [
-              Expanded(
-                child: BoxHomeButton(
-                  label: 'Editar / Mover',
-                  small: true,
-                  expandWidth: true,
-                  onPressed: () =>
-                      showCajaModal(context, controller, existing: box),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: BoxHomeButton(
-                  label: 'Etiqueta PDF',
-                  small: true,
-                  expandWidth: true,
-                  onPressed: () =>
-                      controller.openSingleBoxPdfPreview(box.idCaja),
-                ),
-              ),
-              const SizedBox(width: 6),
-              BoxHomeTrashIconButton(
-                tooltip: 'Enviar caja a papelera',
-                onPressed: () => controller.archiveCaja(box.idCaja),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1297,11 +1495,28 @@ class CajaDetailView extends StatelessWidget {
     }
 
     final alm = controller.db?.getAlmacenById(box.idAlmacen);
-    final items = controller.db?.getActiveItemsInCaja(box.idCaja) ?? const [];
+    final allItems = controller.db?.getActiveItemsInCaja(box.idCaja) ?? const [];
+    final findQ = stripDiacritics(controller.inlineFindQuery);
+    final items = (controller.inlineFindOpen && findQ.isNotEmpty)
+        ? allItems
+              .where(
+                (it) =>
+                    stripDiacritics(it.nombre).contains(findQ) ||
+                    stripDiacritics(it.descripcion ?? '').contains(findQ),
+              )
+              .toList(growable: false)
+        : allItems;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (controller.inlineFindOpen)
+          BrowserFindBar(
+            controller: controller,
+            matchCount: items.length,
+            totalCount: allItems.length,
+            hintText: 'Filtrar artículos dentro de esta caja...',
+          ),
         // Breadcrumb
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -1512,10 +1727,12 @@ class CajaDetailView extends StatelessWidget {
         const SizedBox(height: 14),
 
         if (items.isEmpty)
-          const BoxHomeCard(
+          BoxHomeCard(
             child: Text(
-              'Esta caja todavía no tiene objetos cargados. Tocá "+ Agregar objeto" para empezar.',
-              style: TextStyle(color: BoxHomeTokens.slate500),
+              allItems.isEmpty
+                  ? 'Esta caja todavía no tiene objetos cargados. Tocá "+ Agregar objeto" para empezar.'
+                  : 'Ningún objeto coincide con el filtro "${controller.inlineFindQuery}".',
+              style: const TextStyle(color: BoxHomeTokens.slate500),
             ),
           )
         else
