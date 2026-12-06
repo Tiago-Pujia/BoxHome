@@ -22,20 +22,20 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Fase 2 — Núcleo Flutter, SQLite y Sincronización Google Drive *(Siguiente)*
+## Fase 2 — Núcleo Flutter, SQLite y Sincronización Google Drive *(Completada)*
 
 * Inicialización de la aplicación **Flutter** en `app/`, trasladando con fidelidad estricta los estilos, márgenes, botones, tokens (`branding/tokens.json`) y layouts escritorio/móvil validados en `prototipo/`.
-* Implementación de base de datos local SQLite (`sqlite3` + `sqlite3_flutter_libs` / `drift`) con:
+* Implementación de base de datos local SQLite (`sqlite3` con *Native Assets*) con:
   * Esquema de 4 tablas (`tbl_almacen`, `tbl_caja`, `tbl_catalogo`, `tbl_producto_x_caja`), `snake_case`, fechas **ISO-8601 UTC** y `PRAGMA foreign_keys = ON`.
   * Índice virtual `FTS5` (`fts_inventario`) con triggers automáticos.
   * Control de migraciones y protección hacia adelante mediante `PRAGMA user_version`.
-* Integración con **Google Drive REST API v3** (`drive.file` + *Google Picker*).
-* Implementación del protocolo de bloqueo exclusivo sobre `inventario.db.lock` (`If-Match` / `ETag`, TTL de `60 segundos`, `PRAGMA integrity_check` y respaldo rotativo).
+* Integración con **Google Drive REST API v3** (`drive.file` + *Google Picker*) y credenciales cifradas en `flutter_secure_storage`.
+* Implementación del protocolo de bloqueo exclusivo sobre `inventario.db.lock` (`If-Match` / `ETag`, TTL de `60 segundos`, `PRAGMA integrity_check` y respaldo rotativo `inventario.db.bak`).
 * Guardia de **conectividad obligatoria** (bloqueo de interacción ante pérdida de red).
 
 ---
 
-## Fase 3 — Funcionalidades Core de Inventario, Fotos y Papelera
+## Fase 3 — Funcionalidades Core de Inventario, Fotos y Papelera *(Siguiente)*
 
 * CRUD completo de **Almacenes**, **Cajas** (incluyendo reubicación) y **Contenido** (carga directa sin catálogo o vínculo opcional a `tbl_catalogo`).
 * Movimiento atómico rápido de unidades entre cajas (**RF-04**).
