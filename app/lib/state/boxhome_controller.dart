@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../core/connectivity/connectivity_monitor.dart';
 import '../core/deeplinks/deep_link_service.dart';
+import '../core/navigation/navigation_history_controller.dart';
 import '../data/drive/drive_api_client.dart';
 import '../data/drive/drive_credentials_store.dart';
 import '../data/drive/drive_sync_engine.dart';
@@ -16,17 +17,8 @@ import '../data/local/schema_sql.dart';
 import '../data/models/inventory_models.dart';
 import '../data/photos/photo_cache_and_sync_service.dart';
 
-enum BoxHomeView {
-  almacenes,
-  almacenDetail,
-  cajaDetail,
-  qrScanner,
-  pdfLabels,
-  trash,
-  settings,
-}
-
-enum HomeModeTab { almacenes, catalogo }
+export '../core/navigation/navigation_history_controller.dart'
+    show BoxHomeView, HomeModeTab;
 
 class BoxHomeToastMessage {
   const BoxHomeToastMessage({
@@ -119,6 +111,8 @@ class BoxHomeController extends ChangeNotifier {
   BoxHomeDatabase? _readDb;
   bool _initialized = false;
   bool _isSyncing = false;
+  bool _isReloadingView = false;
+  bool _isForcedReload = false;
   bool _remoteLockBusy = false;
   int? _unsupportedRemoteVersion;
   String? _pendingPickerFolderId;
@@ -127,6 +121,18 @@ class BoxHomeController extends ChangeNotifier {
   OAuthClientConfig _oauthConfig = const OAuthClientConfig();
   OAuthSessionTokens? _sessionTokens;
   DriveInventoryBinding? _driveBinding;
+
+  // Historial Back / Forward, formularios sucios y preferencias UX (Fase 5)
+  final NavigationHistoryController history = NavigationHistoryController();
+  final DraftDirtyRegistry dirtyRegistry = DraftDirtyRegistry();
+  double Function()? _scrollOffsetReader;
+  double? _pendingScrollRestoreOffset;
+  double _uiScale = 1.0;
+  bool _showBrowserToolbar = false;
+  bool _inlineFindOpen = false;
+  String _inlineFindQuery = '';
+  int _focusGlobalSearchSignal = 0;
+  int _focusPageFilterSignal = 0;
 
   // Estado de navegación y UI fiel a `prototipo/js/app.js`
   BoxHomeView _view = BoxHomeView.almacenes;
@@ -153,6 +159,8 @@ class BoxHomeController extends ChangeNotifier {
   bool get initialized => _initialized;
   bool get isOnline => connectivity.isOnline;
   bool get isSyncing => _isSyncing;
+  bool get isReloadingView => _isReloadingView;
+  bool get isForcedReload => _isForcedReload;
   bool get remoteLockBusy => _remoteLockBusy;
   int? get unsupportedRemoteVersion => _unsupportedRemoteVersion;
   bool get isVersionBlocked => _unsupportedRemoteVersion != null;
@@ -172,6 +180,16 @@ class BoxHomeController extends ChangeNotifier {
   String get searchQuery => _searchQuery;
   String get trashFilter => _trashFilter;
   bool get syncDrawerOpen => _syncDrawerOpen;
+
+  bool get canGoBack => history.canGoBack;
+  bool get canGoForward => history.canGoForward;
+  double get uiScale => _uiScale;
+  int get uiScalePercent => (_uiScale * 100).round();
+  bool get showBrowserToolbar => _showBrowserToolbar;
+  bool get inlineFindOpen => _inlineFindOpen;
+  String get inlineFindQuery => _inlineFindQuery;
+  int get focusGlobalSearchSignal => _focusGlobalSearchSignal;
+  int get focusPageFilterSignal => _focusPageFilterSignal;
 
   String get pdfPaper => _pdfPaper;
   String get pdfTemplate => _pdfTemplate;
@@ -232,6 +250,9 @@ class BoxHomeController extends ChangeNotifier {
     _oauthConfig = await credentialsStore.readOAuthClientConfig();
     _sessionTokens = await credentialsStore.readSessionTokens();
     _driveBinding = await credentialsStore.readDriveBinding();
+    final uxPrefs = await credentialsStore.readBrowserUxPreferences();
+    _uiScale = uxPrefs.uiScale;
+    _showBrowserToolbar = uxPrefs.showBrowserToolbar;
 
     await _reopenLocalReadDb();
 
@@ -340,7 +361,62 @@ class BoxHomeController extends ChangeNotifier {
     }
   }
 
-  // ================= NAVEGACIÓN Y VISTAS =================
+  // ================= NAVEGACIÓN, HISTORIAL Y EXPERIENCIA BROWSER (FASE 5) =================
+
+  void attachScrollOffsetReader(double Function()? reader) {
+    _scrollOffsetReader = reader;
+  }
+
+  double? consumePendingScrollRestoreOffset() {
+    final pending = _pendingScrollRestoreOffset;
+    _pendingScrollRestoreOffset = null;
+    return pending;
+  }
+
+  NavigationSnapshot _buildCurrentSnapshot({double? scrollOffset}) {
+    return NavigationSnapshot(
+      view: _view,
+      homeTab: _homeTab,
+      selectedAlmacenId: _selectedAlmacenId,
+      selectedCajaId: _selectedCajaId,
+      searchQuery: _searchQuery,
+      trashFilter: _trashFilter,
+      scrollOffset: scrollOffset ?? (_scrollOffsetReader?.call() ?? 0.0),
+    );
+  }
+
+  void _applySnapshotFromHistory(NavigationSnapshot snap) {
+    _view = snap.view;
+    _homeTab = snap.homeTab;
+    _selectedAlmacenId = snap.selectedAlmacenId;
+    _selectedCajaId = snap.selectedCajaId;
+    _searchQuery = snap.searchQuery;
+    _trashFilter = snap.trashFilter;
+    _inlineFindOpen = false;
+    _inlineFindQuery = '';
+    _pendingScrollRestoreOffset = snap.scrollOffset;
+    notifyListeners();
+  }
+
+  /// Limpia inmediatamente la pila Back/Forward al cambiar o desvincular
+  /// la carpeta compartida de Google Drive (`RNF-06`).
+  void resetHistoryToRoot({BoxHomeView rootView = BoxHomeView.almacenes}) {
+    _view = rootView;
+    _homeTab = HomeModeTab.almacenes;
+    _searchQuery = '';
+    _trashFilter = 'all';
+    _inlineFindOpen = false;
+    _inlineFindQuery = '';
+    _pendingScrollRestoreOffset = 0.0;
+    history.resetWithRoot(
+      NavigationSnapshot(
+        view: rootView,
+        homeTab: _homeTab,
+        selectedAlmacenId: _selectedAlmacenId,
+        selectedCajaId: _selectedCajaId,
+      ),
+    );
+  }
 
   void navigate(
     BoxHomeView target, {
@@ -349,6 +425,9 @@ class BoxHomeController extends ChangeNotifier {
     int? idCaja,
     String? searchQuery,
   }) {
+    final outgoingOffset = _scrollOffsetReader?.call() ?? 0.0;
+    final viewChanged = _view != target;
+
     _view = target;
     if (homeTab != null) _homeTab = homeTab;
     if (idAlmacen != null) _selectedAlmacenId = idAlmacen;
@@ -358,27 +437,200 @@ class BoxHomeController extends ChangeNotifier {
     } else if (target == BoxHomeView.almacenes) {
       _searchQuery = '';
     }
+    if (viewChanged) {
+      _inlineFindOpen = false;
+      _inlineFindQuery = '';
+    }
+
+    final nextSnap = _buildCurrentSnapshot(scrollOffset: 0.0);
+    history.push(nextSnap, outgoingScrollOffset: outgoingOffset);
+    _pendingScrollRestoreOffset = 0.0;
     notifyListeners();
   }
 
+  void navigateHomeRoot() {
+    navigate(BoxHomeView.almacenes, homeTab: HomeModeTab.almacenes);
+  }
+
+  /// Retrocede un paso en el historial restaurando vista y `scrollOffset`
+  /// desde la sesión local (cero tráfico de red y sin adquirir `.lock`).
+  bool goBack() {
+    final prev = history.goBack(
+      outgoingScrollOffset: _scrollOffsetReader?.call() ?? 0.0,
+    );
+    if (prev == null) return false;
+    _applySnapshotFromHistory(prev);
+    return true;
+  }
+
+  /// Avanza un paso en el historial restaurando vista y `scrollOffset`
+  /// desde la sesión local (cero tráfico de red y sin adquirir `.lock`).
+  bool goForward() {
+    final next = history.goForward(
+      outgoingScrollOffset: _scrollOffsetReader?.call() ?? 0.0,
+    );
+    if (next == null) return false;
+    _applySnapshotFromHistory(next);
+    return true;
+  }
+
   void setHomeTab(HomeModeTab tab) {
+    if (_homeTab == tab && _view == BoxHomeView.almacenes) return;
+    final outgoingOffset = _scrollOffsetReader?.call() ?? 0.0;
     _homeTab = tab;
+    history.push(
+      _buildCurrentSnapshot(scrollOffset: 0.0),
+      outgoingScrollOffset: outgoingOffset,
+    );
+    _pendingScrollRestoreOffset = 0.0;
     notifyListeners();
   }
 
   void setSearchQuery(String query) {
+    final wasEmpty = _searchQuery.trim().isEmpty;
+    final isNowEmpty = query.trim().isEmpty;
+    final outgoingOffset = _scrollOffsetReader?.call() ?? 0.0;
     _searchQuery = query;
+    if (wasEmpty != isNowEmpty) {
+      history.push(
+        _buildCurrentSnapshot(scrollOffset: 0.0),
+        outgoingScrollOffset: outgoingOffset,
+      );
+      _pendingScrollRestoreOffset = 0.0;
+    } else {
+      history.updateCurrentInPlace(_buildCurrentSnapshot());
+    }
     notifyListeners();
   }
 
   void setTrashFilter(String filter) {
+    if (_trashFilter == filter) return;
+    final outgoingOffset = _scrollOffsetReader?.call() ?? 0.0;
     _trashFilter = filter;
+    history.push(
+      _buildCurrentSnapshot(scrollOffset: 0.0),
+      outgoingScrollOffset: outgoingOffset,
+    );
+    _pendingScrollRestoreOffset = 0.0;
     notifyListeners();
   }
 
   void toggleSyncDrawer([bool? open]) {
     _syncDrawerOpen = open ?? !_syncDrawerOpen;
     notifyListeners();
+  }
+
+  /// `Ctrl + K`: abre/enfoca el buscador global `FTS5` en la raíz `Almacenes`.
+  void triggerGlobalQuickSearch() {
+    if (_view != BoxHomeView.almacenes) {
+      navigate(BoxHomeView.almacenes);
+    }
+    _focusGlobalSearchSignal += 1;
+    notifyListeners();
+  }
+
+  /// `Ctrl + F`: enfoca el buscador nativo de la pantalla activa (`Almacenes`,
+  /// `Etiquetas PDF`, `Escáner QR`) o abre `BrowserFindBar` en vistas de detalle
+  /// y papelera.
+  void triggerInPageFind() {
+    switch (_view) {
+      case BoxHomeView.almacenes:
+        _focusGlobalSearchSignal += 1;
+      case BoxHomeView.pdfLabels:
+      case BoxHomeView.qrScanner:
+        _focusPageFilterSignal += 1;
+      case BoxHomeView.almacenDetail:
+      case BoxHomeView.cajaDetail:
+      case BoxHomeView.trash:
+      case BoxHomeView.settings:
+        _inlineFindOpen = true;
+        _focusPageFilterSignal += 1;
+    }
+    notifyListeners();
+  }
+
+  void setInlineFindQuery(String query) {
+    _inlineFindQuery = query;
+    notifyListeners();
+  }
+
+  void closeInlineFind() {
+    if (!_inlineFindOpen && _inlineFindQuery.isEmpty) return;
+    _inlineFindOpen = false;
+    _inlineFindQuery = '';
+    notifyListeners();
+  }
+
+  Future<void> setUiScale(double nextScale, {bool showFeedback = false}) async {
+    final normalized = normalizeUiZoomScale(nextScale);
+    if ((normalized - _uiScale).abs() < 0.001) return;
+    _uiScale = normalized;
+    notifyListeners();
+    await credentialsStore.saveBrowserUxPreferences(
+      BrowserUxPreferences(
+        uiScale: _uiScale,
+        showBrowserToolbar: _showBrowserToolbar,
+      ),
+    );
+    if (showFeedback) {
+      showToast('Zoom de interfaz: ${(_uiScale * 100).round()}%');
+    }
+  }
+
+  Future<void> zoomIn() =>
+      setUiScale(_uiScale + kUiZoomStep, showFeedback: true);
+
+  Future<void> zoomOut() =>
+      setUiScale(_uiScale - kUiZoomStep, showFeedback: true);
+
+  Future<void> resetZoom() => setUiScale(1.0, showFeedback: true);
+
+  Future<void> setShowBrowserToolbar(bool enabled) async {
+    if (_showBrowserToolbar == enabled) return;
+    _showBrowserToolbar = enabled;
+    notifyListeners();
+    await credentialsStore.saveBrowserUxPreferences(
+      BrowserUxPreferences(
+        uiScale: _uiScale,
+        showBrowserToolbar: _showBrowserToolbar,
+      ),
+    );
+  }
+
+  /// Recarga contextual de vista activa (`F5`, `Ctrl + R`, `Ctrl + Shift + R`)
+  /// respetando estrictamente `RNF-04` y verificando `PRAGMA user_version`.
+  Future<void> reloadCurrentView({bool force = false}) async {
+    if (!isOnline) {
+      showToast(
+        'Conectate a Internet para recargar el inventario (RNF-04).',
+        isError: true,
+      );
+      return;
+    }
+    if (_isReloadingView || _isSyncing) return;
+
+    final preservedOffset = _scrollOffsetReader?.call() ?? 0.0;
+    _isReloadingView = true;
+    _isForcedReload = force;
+    notifyListeners();
+    try {
+      if (force && _driveBinding != null) {
+        await photoService.clearLocalCache();
+      }
+      await refreshFromDrive(silentToast: true);
+      _pendingScrollRestoreOffset = preservedOffset;
+      showToast(
+        _driveBinding != null
+            ? (force
+                  ? 'Vista recargada desde Google Drive (recarga forzada).'
+                  : 'Vista sincronizada con Google Drive.')
+            : 'Vista recargada desde SQLite local.',
+      );
+    } finally {
+      _isReloadingView = false;
+      _isForcedReload = false;
+      notifyListeners();
+    }
   }
 
   // ================= ETIQUETAS PDF (VISTA PREVIA) =================
@@ -617,6 +869,7 @@ class BoxHomeController extends ChangeNotifier {
         folderName: folderName,
       );
       await _reopenLocalReadDb();
+      resetHistoryToRoot(rootView: _view);
       showToast('Carpeta "$folderName" creada y sincronizada en Google Drive.');
     } catch (e) {
       await _reopenLocalReadDb();
@@ -642,6 +895,7 @@ class BoxHomeController extends ChangeNotifier {
       _driveBinding = await syncEngine.bindExistingInventoryFolder(folderId);
       _pendingPickerFolderId = null;
       await _reopenLocalReadDb();
+      resetHistoryToRoot(rootView: _view);
       showToast('Conectado a carpeta "${_driveBinding!.folderName}".');
     } on PickerAuthorizationRequiredException catch (e) {
       _pendingPickerFolderId = e.folderId;
@@ -717,6 +971,7 @@ class BoxHomeController extends ChangeNotifier {
     _unsupportedRemoteVersion = null;
     _remoteLockBusy = false;
     await _reopenLocalReadDb();
+    resetHistoryToRoot(rootView: _view);
     showToast('Cuenta de Google Drive desvinculada de este dispositivo.');
     notifyListeners();
   }
