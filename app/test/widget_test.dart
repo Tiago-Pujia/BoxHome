@@ -1,11 +1,13 @@
 import 'dart:io';
 
 import 'package:boxhome/core/connectivity/connectivity_monitor.dart';
+import 'package:boxhome/core/theme/boxhome_tokens.dart';
 import 'package:boxhome/data/drive/drive_credentials_store.dart';
 import 'package:boxhome/data/drive/drive_sync_engine.dart';
 import 'package:boxhome/data/drive/google_oauth_service.dart';
 import 'package:boxhome/main.dart';
 import 'package:boxhome/state/boxhome_controller.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -160,6 +162,86 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
 
       expect(find.text('Actualizá BoxHome para continuar'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'hover de barra lateral usa colores exactos del prototipo sin grises intermedios ni resaltado múltiple',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 840);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final dir = Directory.systemTemp.createTempSync('boxhome_hover_test_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+
+      final connectivity = ControllableConnectivityService(initialOnline: true);
+      late final BoxHomeController controller;
+      await tester.runAsync(() async {
+        controller = await _createTestController(
+          dir: dir,
+          connectivity: connectivity,
+        );
+      });
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(BoxHomeRoot(controller: controller));
+      await tester.pumpAndSettle();
+
+      Color navBgOf(String label) {
+        final textFinder = find.text(label).first;
+        final decorated = tester.widgetList<Container>(
+          find.ancestor(of: textFinder, matching: find.byType(Container)),
+        ).firstWhere((c) {
+          final dec = c.decoration;
+          return dec is BoxDecoration && dec.borderRadius == BorderRadius.circular(10);
+        });
+        return (decorated.decoration! as BoxDecoration).color!;
+      }
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(600, 400));
+      addTearDown(mouse.removePointer);
+      await tester.pump();
+
+      const inactiveLabels = [
+        'Escáner QR / #ID',
+        'Etiquetas PDF',
+        'Papelera',
+        'Compartir y Ajustes',
+      ];
+
+      expect(navBgOf('Almacenes'), equals(BoxHomeTokens.amber50));
+      for (final l in inactiveLabels) {
+        expect(navBgOf(l), equals(BoxHomeTokens.surface));
+      }
+
+      // Barrer el cursor rápidamente por cada pestaña verificando en el primer frame (16 ms)
+      for (final target in inactiveLabels) {
+        await mouse.moveTo(tester.getCenter(find.text(target).first));
+        await tester.pump(const Duration(milliseconds: 16));
+
+        expect(navBgOf('Almacenes'), equals(BoxHomeTokens.amber50));
+        for (final candidate in inactiveLabels) {
+          expect(
+            navBgOf(candidate),
+            equals(
+              candidate == target
+                  ? BoxHomeTokens.slate100
+                  : BoxHomeTokens.surface,
+            ),
+            reason: 'Al pasar por "$target", "$candidate" tuvo un color inesperado',
+          );
+        }
+      }
+
+      // Salir de la barra lateral limpia cualquier hover residual
+      await mouse.moveTo(const Offset(600, 400));
+      await tester.pump(const Duration(milliseconds: 16));
+      for (final l in inactiveLabels) {
+        expect(navBgOf(l), equals(BoxHomeTokens.surface));
+      }
     },
   );
 }
