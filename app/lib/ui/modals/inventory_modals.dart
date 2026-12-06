@@ -8,6 +8,7 @@ import '../../data/models/inventory_models.dart';
 import '../../data/photos/photo_cache_and_sync_service.dart';
 import '../../state/boxhome_controller.dart';
 import '../widgets/boxhome_primitives.dart';
+import '../widgets/browser_ux_widgets.dart';
 import '../widgets/photo_widgets.dart';
 
 class _BoxHomeModalShell extends StatelessWidget {
@@ -72,7 +73,7 @@ class _BoxHomeModalShell extends StatelessWidget {
                     ),
                   ),
                   InkWell(
-                    onTap: () => Navigator.of(context).pop(),
+                    onTap: () => Navigator.of(context).maybePop(),
                     borderRadius: BorderRadius.circular(10),
                     child: Container(
                       width: 36,
@@ -114,80 +115,176 @@ Widget _fieldLabel(String text) {
   );
 }
 
+bool _sameDraftPhotos(List<DraftPhotoItem> current, List<String> initialIds) {
+  if (current.length != initialIds.length) return false;
+  for (var i = 0; i < current.length; i++) {
+    if (!current[i].isExisting || current[i].fileId != initialIds[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+class _GuardedFormModalScope extends StatefulWidget {
+  const _GuardedFormModalScope({
+    required this.controller,
+    required this.formId,
+    required this.isDirty,
+    required this.builder,
+  });
+
+  final BoxHomeController controller;
+  final String formId;
+  final bool Function() isDirty;
+  final Widget Function(BuildContext context, VoidCallback closeForSubmit)
+  builder;
+
+  @override
+  State<_GuardedFormModalScope> createState() => _GuardedFormModalScopeState();
+}
+
+class _GuardedFormModalScopeState extends State<_GuardedFormModalScope> {
+  bool _submittingOrConfirmed = false;
+  bool _prompting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.dirtyRegistry.register(
+      widget.formId,
+      () => !_submittingOrConfirmed && widget.isDirty(),
+    );
+  }
+
+  @override
+  void dispose() {
+    widget.controller.dirtyRegistry.unregister(widget.formId);
+    super.dispose();
+  }
+
+  void _closeForSubmit() {
+    _submittingOrConfirmed = true;
+    widget.controller.dirtyRegistry.unregister(widget.formId);
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _onAttemptClose() async {
+    if (_submittingOrConfirmed || !widget.isDirty()) {
+      _submittingOrConfirmed = true;
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    if (_prompting) return;
+    _prompting = true;
+    try {
+      final discard = await showDiscardUnsavedChangesDialog(context);
+      if (discard && mounted) {
+        _submittingOrConfirmed = true;
+        widget.controller.dirtyRegistry.unregister(widget.formId);
+        Navigator.of(context).pop();
+      }
+    } finally {
+      _prompting = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope<void>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _onAttemptClose();
+      },
+      child: widget.builder(context, _closeForSubmit),
+    );
+  }
+}
+
 Future<void> showAlmacenModal(
   BuildContext context,
   BoxHomeController controller, {
   AlmacenRecord? existing,
 }) async {
-  final ubicCtrl = TextEditingController(text: existing?.ubicacion ?? '');
-  final descCtrl = TextEditingController(text: existing?.descripcion ?? '');
+  final initUbic = existing?.ubicacion ?? '';
+  final initDesc = existing?.descripcion ?? '';
+  final initFotos = List<String>.from(existing?.fotos ?? const <String>[]);
+  final ubicCtrl = TextEditingController(text: initUbic);
+  final descCtrl = TextEditingController(text: initDesc);
   var draftPhotos = <DraftPhotoItem>[
-    for (final fid in existing?.fotos ?? const <String>[])
-      DraftPhotoItem.existing(fileId: fid),
+    for (final fid in initFotos) DraftPhotoItem.existing(fileId: fid),
   ];
 
   await showDialog<void>(
     context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setModalState) => _BoxHomeModalShell(
-        title: existing != null
-            ? 'Editar Almacén #${existing.idAlmacen}'
-            : 'Nuevo Almacén',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _fieldLabel('Ubicación *'),
-            TextField(
-              controller: ubicCtrl,
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: 'Ej: Galpón - Piso de arriba',
-              ),
-            ),
-            const SizedBox(height: 12),
-            _fieldLabel('Descripción'),
-            TextField(
-              controller: descCtrl,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                hintText: 'Estantería o referencia visual...',
-              ),
-            ),
-            const SizedBox(height: 12),
-            ModalPhotoPickerField(
-              controller: controller,
-              label: 'Foto del espacio (opcional)',
-              items: draftPhotos,
-              sampleScene: 'warehouse',
-              onChanged: (next) => setModalState(() => draftPhotos = next),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                BoxHomeButton(
-                  label: 'Cancelar',
-                  onPressed: () => Navigator.of(ctx).pop(),
+    builder: (ctx) => _GuardedFormModalScope(
+      controller: controller,
+      formId: 'almacen_${existing?.idAlmacen ?? 'new'}',
+      isDirty: () =>
+          ubicCtrl.text != initUbic ||
+          descCtrl.text != initDesc ||
+          !_sameDraftPhotos(draftPhotos, initFotos),
+      builder: (ctx, closeForSubmit) => StatefulBuilder(
+        builder: (ctx, setModalState) => _BoxHomeModalShell(
+          title: existing != null
+              ? 'Editar Almacén #${existing.idAlmacen}'
+              : 'Nuevo Almacén',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _fieldLabel('Ubicación *'),
+              TextField(
+                controller: ubicCtrl,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: 'Ej: Galpón - Piso de arriba',
                 ),
-                const SizedBox(width: 8),
-                BoxHomeButton(
-                  label: 'Guardar',
-                  variant: BoxHomeButtonVariant.primary,
-                  onPressed: () async {
-                    final ubic = ubicCtrl.text.trim();
-                    if (ubic.isEmpty) return;
-                    Navigator.of(ctx).pop();
-                    await controller.saveAlmacen(
-                      idAlmacen: existing?.idAlmacen,
-                      ubicacion: ubic,
-                      descripcion: descCtrl.text,
-                      draftPhotos: draftPhotos,
-                    );
-                  },
+              ),
+              const SizedBox(height: 12),
+              _fieldLabel('Descripción'),
+              TextField(
+                controller: descCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  hintText: 'Estantería o referencia visual...',
                 ),
-              ],
-            ),
-          ],
+              ),
+              const SizedBox(height: 12),
+              ModalPhotoPickerField(
+                controller: controller,
+                label: 'Foto del espacio (opcional)',
+                items: draftPhotos,
+                sampleScene: 'warehouse',
+                onChanged: (next) => setModalState(() => draftPhotos = next),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  BoxHomeButton(
+                    label: 'Cancelar',
+                    onPressed: () => Navigator.of(ctx).maybePop(),
+                  ),
+                  const SizedBox(width: 8),
+                  BoxHomeButton(
+                    label: 'Guardar',
+                    variant: BoxHomeButtonVariant.primary,
+                    onPressed: () async {
+                      final ubic = ubicCtrl.text.trim();
+                      if (ubic.isEmpty) return;
+                      closeForSubmit();
+                      await controller.saveAlmacen(
+                        idAlmacen: existing?.idAlmacen,
+                        ubicacion: ubic,
+                        descripcion: descCtrl.text,
+                        draftPhotos: draftPhotos,
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -215,89 +312,107 @@ Future<void> showCajaModal(
     selectedAlmId = almacenes.first.idAlmacen;
   }
 
-  final nombreCtrl = TextEditingController(text: existing?.nombre ?? '');
-  final descCtrl = TextEditingController(text: existing?.descripcion ?? '');
+  final initAlmId = selectedAlmId;
+  final initNombre = existing?.nombre ?? '';
+  final initDesc = existing?.descripcion ?? '';
+  final initFotos = List<String>.from(existing?.fotos ?? const <String>[]);
+  final nombreCtrl = TextEditingController(text: initNombre);
+  final descCtrl = TextEditingController(text: initDesc);
   var draftPhotos = <DraftPhotoItem>[
-    for (final fid in existing?.fotos ?? const <String>[])
-      DraftPhotoItem.existing(fileId: fid),
+    for (final fid in initFotos) DraftPhotoItem.existing(fileId: fid),
   ];
 
   await showDialog<void>(
     context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setModalState) => _BoxHomeModalShell(
-        title: existing != null
-            ? 'Editar / Reubicar Caja #${existing.idCaja}'
-            : 'Nueva Caja',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _fieldLabel('Almacén *'),
-            DropdownButtonFormField<int>(
-              initialValue: selectedAlmId,
-              items: [
-                for (final a in almacenes)
-                  DropdownMenuItem(
-                    value: a.idAlmacen,
-                    child: Text(a.ubicacion),
-                  ),
-              ],
-              onChanged: (val) {
-                if (val != null) setModalState(() => selectedAlmId = val);
-              },
-            ),
-            const SizedBox(height: 12),
-            _fieldLabel('Nombre de la caja *'),
-            TextField(
-              controller: nombreCtrl,
-              autofocus: true,
-              decoration: const InputDecoration(hintText: 'Ej: Cosas de Navidad'),
-            ),
-            const SizedBox(height: 12),
-            _fieldLabel('Descripción'),
-            TextField(
-              controller: descCtrl,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                hintText: 'Color, tapa, tamaño...',
+    builder: (ctx) => _GuardedFormModalScope(
+      controller: controller,
+      formId: 'caja_${existing?.idCaja ?? 'new'}',
+      isDirty: () =>
+          selectedAlmId != initAlmId ||
+          nombreCtrl.text != initNombre ||
+          descCtrl.text != initDesc ||
+          !_sameDraftPhotos(draftPhotos, initFotos),
+      builder: (ctx, closeForSubmit) => StatefulBuilder(
+        builder: (ctx, setModalState) => _BoxHomeModalShell(
+          title: existing != null
+              ? 'Editar / Reubicar Caja #${existing.idCaja}'
+              : 'Nueva Caja',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _fieldLabel('Almacén *'),
+              DropdownButtonFormField<int>(
+                isExpanded: true,
+                initialValue: selectedAlmId,
+                items: [
+                  for (final a in almacenes)
+                    DropdownMenuItem(
+                      value: a.idAlmacen,
+                      child: Text(
+                        a.ubicacion,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (val) {
+                  if (val != null) setModalState(() => selectedAlmId = val);
+                },
               ),
-            ),
-            const SizedBox(height: 12),
-            ModalPhotoPickerField(
-              controller: controller,
-              label: 'Foto de la caja (opcional)',
-              items: draftPhotos,
-              sampleScene: 'christmas_box',
-              onChanged: (next) => setModalState(() => draftPhotos = next),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                BoxHomeButton(
-                  label: 'Cancelar',
-                  onPressed: () => Navigator.of(ctx).pop(),
+              const SizedBox(height: 12),
+              _fieldLabel('Nombre de la caja *'),
+              TextField(
+                controller: nombreCtrl,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: 'Ej: Cosas de Navidad',
                 ),
-                const SizedBox(width: 8),
-                BoxHomeButton(
-                  label: 'Guardar',
-                  variant: BoxHomeButtonVariant.primary,
-                  onPressed: () async {
-                    final nombre = nombreCtrl.text.trim();
-                    if (nombre.isEmpty) return;
-                    Navigator.of(ctx).pop();
-                    await controller.saveCaja(
-                      idCaja: existing?.idCaja,
-                      idAlmacen: selectedAlmId,
-                      nombre: nombre,
-                      descripcion: descCtrl.text,
-                      draftPhotos: draftPhotos,
-                    );
-                  },
+              ),
+              const SizedBox(height: 12),
+              _fieldLabel('Descripción'),
+              TextField(
+                controller: descCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  hintText: 'Color, tapa, tamaño...',
                 ),
-              ],
-            ),
-          ],
+              ),
+              const SizedBox(height: 12),
+              ModalPhotoPickerField(
+                controller: controller,
+                label: 'Foto de la caja (opcional)',
+                items: draftPhotos,
+                sampleScene: 'christmas_box',
+                onChanged: (next) => setModalState(() => draftPhotos = next),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  BoxHomeButton(
+                    label: 'Cancelar',
+                    onPressed: () => Navigator.of(ctx).maybePop(),
+                  ),
+                  const SizedBox(width: 8),
+                  BoxHomeButton(
+                    label: 'Guardar',
+                    variant: BoxHomeButtonVariant.primary,
+                    onPressed: () async {
+                      final nombre = nombreCtrl.text.trim();
+                      if (nombre.isEmpty) return;
+                      closeForSubmit();
+                      await controller.saveCaja(
+                        idCaja: existing?.idCaja,
+                        idAlmacen: selectedAlmId,
+                        nombre: nombre,
+                        descripcion: descCtrl.text,
+                        draftPhotos: draftPhotos,
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -309,61 +424,69 @@ Future<void> showCatalogoModal(
   BoxHomeController controller, {
   CatalogoRecord? existing,
 }) async {
-  final nombreCtrl = TextEditingController(text: existing?.nombre ?? '');
-  final descCtrl = TextEditingController(text: existing?.descripcion ?? '');
+  final initNombre = existing?.nombre ?? '';
+  final initDesc = existing?.descripcion ?? '';
+  final nombreCtrl = TextEditingController(text: initNombre);
+  final descCtrl = TextEditingController(text: initDesc);
 
   await showDialog<void>(
     context: context,
-    builder: (ctx) => _BoxHomeModalShell(
-      title: existing != null
-          ? 'Editar artículo del catálogo'
-          : 'Nuevo artículo reutilizable',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _fieldLabel('Nombre base *'),
-          TextField(
-            controller: nombreCtrl,
-            autofocus: true,
-            decoration: const InputDecoration(
-              hintText: 'Ej: Pilas AA recargables',
-            ),
-          ),
-          const SizedBox(height: 12),
-          _fieldLabel('Descripción general (opcional)'),
-          TextField(
-            controller: descCtrl,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              hintText: 'Modelo, voltaje, medida estándar...',
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              BoxHomeButton(
-                label: 'Cancelar',
-                onPressed: () => Navigator.of(ctx).pop(),
+    builder: (ctx) => _GuardedFormModalScope(
+      controller: controller,
+      formId: 'catalogo_${existing?.idCatalogo ?? 'new'}',
+      isDirty: () =>
+          nombreCtrl.text != initNombre || descCtrl.text != initDesc,
+      builder: (ctx, closeForSubmit) => _BoxHomeModalShell(
+        title: existing != null
+            ? 'Editar artículo del catálogo'
+            : 'Nuevo artículo reutilizable',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _fieldLabel('Nombre base *'),
+            TextField(
+              controller: nombreCtrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'Ej: Pilas AA recargables',
               ),
-              const SizedBox(width: 8),
-              BoxHomeButton(
-                label: 'Guardar',
-                variant: BoxHomeButtonVariant.primary,
-                onPressed: () async {
-                  final nombre = nombreCtrl.text.trim();
-                  if (nombre.isEmpty) return;
-                  Navigator.of(ctx).pop();
-                  await controller.saveCatalogo(
-                    idCatalogo: existing?.idCatalogo,
-                    nombre: nombre,
-                    descripcion: descCtrl.text,
-                  );
-                },
+            ),
+            const SizedBox(height: 12),
+            _fieldLabel('Descripción general (opcional)'),
+            TextField(
+              controller: descCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                hintText: 'Modelo, voltaje, medida estándar...',
               ),
-            ],
-          ),
-        ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                BoxHomeButton(
+                  label: 'Cancelar',
+                  onPressed: () => Navigator.of(ctx).maybePop(),
+                ),
+                const SizedBox(width: 8),
+                BoxHomeButton(
+                  label: 'Guardar',
+                  variant: BoxHomeButtonVariant.primary,
+                  onPressed: () async {
+                    final nombre = nombreCtrl.text.trim();
+                    if (nombre.isEmpty) return;
+                    closeForSubmit();
+                    await controller.saveCatalogo(
+                      idCatalogo: existing?.idCatalogo,
+                      nombre: nombre,
+                      descripcion: descCtrl.text,
+                    );
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -529,25 +652,38 @@ Future<void> showItemModal(
   required int idCaja,
   ProductoXCajaRecord? existing,
 }) async {
-  final nameCtrl = TextEditingController(text: existing?.nombre ?? '');
-  final qtyCtrl = TextEditingController(
-    text: (existing != null && existing.mostrarCantidad)
-        ? '${existing.cantidad}'
-        : '',
-  );
-  final descCtrl = TextEditingController(text: existing?.descripcion ?? '');
-  var linkedCatalogId = existing?.idCatalogo;
+  final initNombre = existing?.nombre ?? '';
+  final initQty = (existing != null && existing.mostrarCantidad)
+      ? '${existing.cantidad}'
+      : '';
+  final initDesc = existing?.descripcion ?? '';
+  final initCatId = existing?.idCatalogo;
+  final initFotos = List<String>.from(existing?.fotos ?? const <String>[]);
+
+  final nameCtrl = TextEditingController(text: initNombre);
+  final qtyCtrl = TextEditingController(text: initQty);
+  final descCtrl = TextEditingController(text: initDesc);
+  var linkedCatalogId = initCatId;
   var browseCatalog = false;
   var saveToCatalog = false;
   var draftPhotos = <DraftPhotoItem>[
-    for (final fid in existing?.fotos ?? const <String>[])
-      DraftPhotoItem.existing(fileId: fid),
+    for (final fid in initFotos) DraftPhotoItem.existing(fileId: fid),
   ];
 
   await showDialog<void>(
     context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setModalState) {
+    builder: (ctx) => _GuardedFormModalScope(
+      controller: controller,
+      formId: 'item_${existing?.idProductoXCaja ?? 'new'}',
+      isDirty: () =>
+          nameCtrl.text != initNombre ||
+          qtyCtrl.text != initQty ||
+          descCtrl.text != initDesc ||
+          linkedCatalogId != initCatId ||
+          saveToCatalog ||
+          !_sameDraftPhotos(draftPhotos, initFotos),
+      builder: (ctx, closeForSubmit) => StatefulBuilder(
+        builder: (ctx, setModalState) {
         final allCatalog = controller.activeCatalogo;
         final linkedCat = linkedCatalogId != null
             ? controller.db?.getCatalogoById(linkedCatalogId!)
@@ -763,7 +899,7 @@ Future<void> showItemModal(
                 children: [
                   BoxHomeButton(
                     label: 'Cancelar',
-                    onPressed: () => Navigator.of(ctx).pop(),
+                    onPressed: () => Navigator.of(ctx).maybePop(),
                   ),
                   const SizedBox(width: 8),
                   BoxHomeButton(
@@ -777,7 +913,7 @@ Future<void> showItemModal(
                       final parsedQty = showQty
                           ? (int.tryParse(rawQty) ?? 1).clamp(0, 999999)
                           : 1;
-                      Navigator.of(ctx).pop();
+                      closeForSubmit();
                       await controller.saveItem(
                         idProductoXCaja: existing?.idProductoXCaja,
                         idCaja: idCaja,
@@ -797,6 +933,7 @@ Future<void> showItemModal(
           ),
         );
       },
+      ),
     ),
   );
 }
@@ -819,14 +956,22 @@ Future<void> showMoveItemModal(
 
   int? filterAlm;
   var filterQuery = '';
-  int? selectedCajaId = candidates.first.idCaja;
+  final initSelectedCajaId = candidates.first.idCaja;
+  int? selectedCajaId = initSelectedCajaId;
   final askQty = item.mostrarCantidad && item.cantidad > 1;
-  final qtyCtrl = TextEditingController(text: '${item.cantidad}');
+  final initQtyText = '${item.cantidad}';
+  final qtyCtrl = TextEditingController(text: initQtyText);
 
   await showDialog<void>(
     context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setModalState) {
+    builder: (ctx) => _GuardedFormModalScope(
+      controller: controller,
+      formId: 'move_${item.idProductoXCaja}',
+      isDirty: () =>
+          selectedCajaId != initSelectedCajaId ||
+          (askQty && qtyCtrl.text != initQtyText),
+      builder: (ctx, closeForSubmit) => StatefulBuilder(
+        builder: (ctx, setModalState) {
         final q = stripDiacritics(filterQuery);
         final filtered = candidates.where((b) {
           if (filterAlm != null && b.idAlmacen != filterAlm) return false;
@@ -864,6 +1009,7 @@ Future<void> showMoveItemModal(
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<int?>(
+                      isExpanded: true,
                       initialValue: filterAlm,
                       items: [
                         const DropdownMenuItem(
@@ -1008,7 +1154,7 @@ Future<void> showMoveItemModal(
                 children: [
                   BoxHomeButton(
                     label: 'Cancelar',
-                    onPressed: () => Navigator.of(ctx).pop(),
+                    onPressed: () => Navigator.of(ctx).maybePop(),
                   ),
                   const SizedBox(width: 8),
                   BoxHomeButton(
@@ -1022,7 +1168,7 @@ Future<void> showMoveItemModal(
                                       item.cantidad)
                                 : 1;
                             final target = selectedCajaId!;
-                            Navigator.of(ctx).pop();
+                            closeForSubmit();
                             await controller.moveItem(
                               idProductoXCaja: item.idProductoXCaja,
                               targetCajaId: target,
@@ -1036,6 +1182,7 @@ Future<void> showMoveItemModal(
           ),
         );
       },
+      ),
     ),
   );
 }
