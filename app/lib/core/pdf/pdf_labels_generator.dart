@@ -58,6 +58,7 @@ abstract final class PdfLabelsGenerator {
   static const PdfColor _amber700 = PdfColor.fromInt(0xFFB45309);
   static const PdfColor _amber500 = PdfColor.fromInt(0xFFF59E0B);
   static const PdfColor _amber100 = PdfColor.fromInt(0xFFFEF3C7);
+  static const PdfColor _red500 = PdfColor.fromInt(0xFFEF4444);
 
   static Future<ByteData> _loadFontAssetOrDisk(String assetPath) async {
     try {
@@ -224,29 +225,25 @@ abstract final class PdfLabelsGenerator {
                 ),
               ),
               pw.SizedBox(height: 8),
-              pw.Expanded(
-                child: cols == 1
-                    ? pw.Center(
-                        child: _buildSheetLabelCard(
-                          slice.first,
-                          template: '1x1',
-                          includeLocation: job.includeLocation,
-                          fontBold: fontBold,
-                          fontRegular: fontRegular,
-                          fontMono: fontMono,
-                        ),
-                      )
-                    : _buildGridSheetBody(
-                        slice,
-                        cols: cols,
-                        rowsPerSheet: rowsPerSheet,
-                        template: job.template,
-                        includeLocation: job.includeLocation,
-                        fontBold: fontBold,
-                        fontRegular: fontRegular,
-                        fontMono: fontMono,
-                      ),
-              ),
+              if (cols == 1)
+                _buildSheetLabelCard(
+                  slice.first,
+                  template: '1x1',
+                  includeLocation: job.includeLocation,
+                  fontBold: fontBold,
+                  fontRegular: fontRegular,
+                  fontMono: fontMono,
+                )
+              else
+                _buildGridSheetBody(
+                  slice,
+                  cols: cols,
+                  template: job.template,
+                  includeLocation: job.includeLocation,
+                  fontBold: fontBold,
+                  fontRegular: fontRegular,
+                  fontMono: fontMono,
+                ),
             ],
           ),
         ),
@@ -259,7 +256,6 @@ abstract final class PdfLabelsGenerator {
   static pw.Widget _buildGridSheetBody(
     List<PdfLabelBoxEntry> slice, {
     required int cols,
-    required int rowsPerSheet,
     required String template,
     required bool includeLocation,
     required pw.Font fontBold,
@@ -269,9 +265,10 @@ abstract final class PdfLabelsGenerator {
     final gap = template == '3x7'
         ? 2.4 * PdfPageFormat.mm
         : 3.5 * PdfPageFormat.mm;
+    final actualRows = (slice.length / cols).ceil();
 
     final rowWidgets = <pw.Widget>[];
-    for (var r = 0; r < rowsPerSheet; r++) {
+    for (var r = 0; r < actualRows; r++) {
       final cells = <pw.Widget>[];
       for (var c = 0; c < cols; c++) {
         final idx = r * cols + c;
@@ -287,22 +284,21 @@ abstract final class PdfLabelsGenerator {
                     fontRegular: fontRegular,
                     fontMono: fontMono,
                   )
-                : pw.SizedBox.expand(),
+                : pw.SizedBox(),
           ),
         );
       }
       if (r > 0) rowWidgets.add(pw.SizedBox(height: gap));
       rowWidgets.add(
-        pw.Expanded(
-          child: pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-            children: cells,
-          ),
+        pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: cells,
         ),
       );
     }
 
     return pw.Column(
+      mainAxisSize: pw.MainAxisSize.min,
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: rowWidgets,
     );
@@ -319,7 +315,7 @@ abstract final class PdfLabelsGenerator {
     final isLarge = template == '1x1';
     final isCompact = template == '3x7';
     final qrSize = isLarge
-        ? 58 * PdfPageFormat.mm
+        ? 48 * PdfPageFormat.mm
         : (isCompact ? 15.5 * PdfPageFormat.mm : 22 * PdfPageFormat.mm);
     final hasLoc =
         includeLocation && (item.ubicacion ?? '').trim().isNotEmpty;
@@ -327,15 +323,15 @@ abstract final class PdfLabelsGenerator {
     return pw.Container(
       padding: pw.EdgeInsets.all(
         isLarge
-            ? 8 * PdfPageFormat.mm
-            : (isCompact ? 2.2 * PdfPageFormat.mm : 3.2 * PdfPageFormat.mm),
+            ? 7.5 * PdfPageFormat.mm
+            : (isCompact ? 2.3 * PdfPageFormat.mm : 3.2 * PdfPageFormat.mm),
       ),
       decoration: pw.BoxDecoration(
         color: PdfColors.white,
-        borderRadius: pw.BorderRadius.circular(isLarge ? 10 : 6),
+        borderRadius: pw.BorderRadius.circular(isLarge ? 9 : 7),
         border: pw.Border.all(
           color: _slate400,
-          width: isLarge ? 1.4 : 0.9,
+          width: isLarge ? 1.5 : 1.0,
           style: pw.BorderStyle.dashed,
         ),
       ),
@@ -345,23 +341,27 @@ abstract final class PdfLabelsGenerator {
           _buildVectorQr(item.deepLinkUri, qrSize),
           pw.SizedBox(
             width: isLarge
-                ? 7 * PdfPageFormat.mm
-                : (isCompact ? 2.2 * PdfPageFormat.mm : 3.2 * PdfPageFormat.mm),
+                ? 7.5 * PdfPageFormat.mm
+                : (isCompact ? 2.3 * PdfPageFormat.mm : 3.2 * PdfPageFormat.mm),
           ),
           pw.Expanded(
             child: pw.Column(
+              mainAxisSize: pw.MainAxisSize.min,
               mainAxisAlignment: pw.MainAxisAlignment.center,
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Container(
                   padding: pw.EdgeInsets.symmetric(
-                    horizontal: isLarge ? 10 : 5,
-                    vertical: isLarge ? 3 : 1.5,
+                    horizontal: isLarge ? 11 : (isCompact ? 4.5 : 5.5),
+                    vertical: isLarge ? 3 : 1.2,
                   ),
                   decoration: pw.BoxDecoration(
                     color: _amber100,
-                    borderRadius: pw.BorderRadius.circular(4),
-                    border: pw.Border.all(color: _amber500, width: 0.7),
+                    borderRadius: pw.BorderRadius.circular(4.5),
+                    border: pw.Border.all(
+                      color: _amber500,
+                      width: isLarge ? 1.0 : 0.75,
+                    ),
                   ),
                   child: pw.Text(
                     '#${item.idCaja}',
@@ -372,42 +372,52 @@ abstract final class PdfLabelsGenerator {
                     ),
                   ),
                 ),
-                pw.SizedBox(height: isLarge ? 8 : 3),
+                pw.SizedBox(height: isLarge ? 8 : (isCompact ? 2.5 : 3.5)),
                 pw.Text(
                   item.nombre,
                   maxLines: isLarge ? 3 : 2,
                   overflow: pw.TextOverflow.clip,
                   style: pw.TextStyle(
                     font: fontBold,
-                    fontSize: isLarge ? 22 : (isCompact ? 8.5 : 11),
+                    fontSize: isLarge ? 23 : (isCompact ? 9.2 : 12),
                     color: _slate900,
                   ),
                 ),
                 if (hasLoc) ...[
                   pw.SizedBox(height: isLarge ? 5 : 2),
-                  pw.Text(
-                    item.ubicacion!.trim(),
-                    maxLines: 1,
-                    overflow: pw.TextOverflow.clip,
-                    style: pw.TextStyle(
-                      font: fontRegular,
-                      fontSize: isLarge ? 13 : (isCompact ? 7 : 8.5),
-                      color: _slate600,
-                    ),
+                  pw.Row(
+                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                    children: [
+                      _buildPinIcon(
+                        sizePt: isLarge ? 13 : (isCompact ? 7.5 : 9),
+                      ),
+                      pw.SizedBox(width: isLarge ? 4 : 2.5),
+                      pw.Expanded(
+                        child: pw.Text(
+                          item.ubicacion!.trim(),
+                          maxLines: 1,
+                          overflow: pw.TextOverflow.clip,
+                          style: pw.TextStyle(
+                            font: fontRegular,
+                            fontSize: isLarge ? 13.5 : (isCompact ? 7.5 : 9.2),
+                            color: _slate600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-                if (!isCompact) ...[
-                  pw.SizedBox(height: isLarge ? 6 : 2),
-                  pw.Text(
-                    item.deepLinkUri,
-                    maxLines: 1,
-                    style: pw.TextStyle(
-                      font: fontMono,
-                      fontSize: isLarge ? 10 : 7,
-                      color: _slate500,
-                    ),
+                pw.SizedBox(height: isLarge ? 4 : 2),
+                pw.Text(
+                  item.deepLinkUri,
+                  maxLines: 1,
+                  overflow: pw.TextOverflow.clip,
+                  style: pw.TextStyle(
+                    font: fontMono,
+                    fontSize: isLarge ? 9.5 : (isCompact ? 6.5 : 8.2),
+                    color: _slate500,
                   ),
-                ],
+                ),
               ],
             ),
           ),
@@ -474,20 +484,76 @@ abstract final class PdfLabelsGenerator {
             ),
           ),
           if (hasLoc) ...[
-            pw.SizedBox(height: 2),
-            pw.Text(
-              item.ubicacion!.trim(),
-              textAlign: pw.TextAlign.center,
-              maxLines: 1,
-              overflow: pw.TextOverflow.clip,
-              style: pw.TextStyle(
-                font: fontRegular,
-                fontSize: 8,
-                color: PdfColors.black,
-              ),
+            pw.SizedBox(height: 2.5),
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.center,
+              crossAxisAlignment: pw.CrossAxisAlignment.center,
+              children: [
+                _buildPinIcon(
+                  sizePt: 8,
+                  headColor: PdfColors.black,
+                  needleColor: PdfColors.black,
+                  highlightColor: PdfColors.white,
+                ),
+                pw.SizedBox(width: 2.5),
+                pw.Flexible(
+                  child: pw.Text(
+                    item.ubicacion!.trim(),
+                    textAlign: pw.TextAlign.center,
+                    maxLines: 1,
+                    overflow: pw.TextOverflow.clip,
+                    style: pw.TextStyle(
+                      font: fontRegular,
+                      fontSize: 8,
+                      color: PdfColors.black,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  /// Dibuja un ícono vectorial de chincheta/pin de ubicación (`📍`) nítido en PDF
+  /// sin depender de fuentes de emoji instaladas en el visor o impresora.
+  static pw.Widget _buildPinIcon({
+    required double sizePt,
+    PdfColor headColor = _red500,
+    PdfColor needleColor = _slate500,
+    PdfColor highlightColor = PdfColors.white,
+  }) {
+    return pw.SizedBox(
+      width: sizePt,
+      height: sizePt,
+      child: pw.CustomPaint(
+        size: PdfPoint(sizePt, sizePt),
+        painter: (PdfGraphics canvas, PdfPoint size) {
+          final s = size.x;
+          final cx = s * 0.5;
+
+          // Aguja metálica vertical hacia abajo
+          canvas
+            ..setStrokeColor(needleColor)
+            ..setLineWidth(s * 0.11)
+            ..moveTo(cx, s * 0.08)
+            ..lineTo(cx, s * 0.56)
+            ..strokePath();
+
+          // Cabeza redonda roja del pin
+          canvas
+            ..setFillColor(headColor)
+            ..drawEllipse(cx, s * 0.72, s * 0.25, s * 0.25)
+            ..fillPath();
+
+          // Brillo sutil superior izquierdo
+          canvas
+            ..setFillColor(highlightColor)
+            ..drawEllipse(cx - s * 0.08, s * 0.79, s * 0.06, s * 0.06)
+            ..fillPath();
+        },
       ),
     );
   }
