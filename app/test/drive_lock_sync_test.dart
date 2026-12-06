@@ -1,11 +1,11 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:boxhome/data/drive/drive_api_client.dart';
 import 'package:boxhome/data/drive/drive_credentials_store.dart';
 import 'package:boxhome/data/drive/drive_sync_engine.dart';
 import 'package:boxhome/data/drive/google_oauth_service.dart';
 import 'package:boxhome/data/local/boxhome_database.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class FakeDriveNode {
@@ -282,5 +282,38 @@ void main() {
       expect(checkDb.getActiveAlmacenes().single.ubicacion, equals('Galpón'));
       checkDb.close();
     });
+
+    test(
+      'FlutterSecureKeyValueStore degrada a memoria de sesión ante Libsecret error',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        const channel = MethodChannel(
+          'plugins.it_nomads.com/flutter_secure_storage',
+        );
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+          throw PlatformException(
+            code: 'Libsecret error',
+            message: 'secret_service_get_sync: The name is not activatable',
+          );
+        });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null);
+        });
+
+        final backend = FlutterSecureKeyValueStore();
+        final store = DriveCredentialsStore(backend);
+
+        expect(await store.readOAuthClientConfig(), isA<OAuthClientConfig>());
+        expect(store.isUsingEphemeralFallback, isTrue);
+
+        await store.saveOAuthClientConfig(
+          const OAuthClientConfig(desktopClientId: 'demo-client-id'),
+        );
+        final saved = await store.readOAuthClientConfig();
+        expect(saved.desktopClientId, equals('demo-client-id'));
+      },
+    );
   });
 }

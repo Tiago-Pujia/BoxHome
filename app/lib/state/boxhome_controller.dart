@@ -206,6 +206,8 @@ class BoxHomeController extends ChangeNotifier {
           ? _readDb!.userVersion
           : kSupportedDbUserVersion;
 
+  bool get isUsingEphemeralKeyring => credentialsStore.isUsingEphemeralFallback;
+
   static Future<BoxHomeController> bootstrapProduction({
     List<String> cliArguments = const [],
   }) async {
@@ -271,6 +273,12 @@ class BoxHomeController extends ChangeNotifier {
 
     _initialized = true;
     notifyListeners();
+    if (credentialsStore.isUsingEphemeralFallback) {
+      showToast(
+        'Llavero del sistema no disponible: las credenciales solo se conservarán durante esta sesión. Activá KWallet o instalá gnome-keyring para persistirlas.',
+        isError: true,
+      );
+    }
   }
 
   Future<void> _reopenLocalReadDb() async {
