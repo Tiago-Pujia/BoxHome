@@ -174,7 +174,7 @@ abstract final class PdfLabelsGenerator {
 
     final (cols, rowsPerSheet, tplTitle) = switch (job.template) {
       '3x7' => (3, 7, 'Grilla 3 × 7'),
-      '1x1' => (1, 1, 'Etiqueta Grande Individual'),
+      '1x1' => (1, 4, 'Etiqueta Grande Individual'),
       _ => (2, 4, 'Grilla 2 × 4'),
     };
     final perPage = cols * rowsPerSheet;
@@ -225,25 +225,15 @@ abstract final class PdfLabelsGenerator {
                 ),
               ),
               pw.SizedBox(height: 8),
-              if (cols == 1)
-                _buildSheetLabelCard(
-                  slice.first,
-                  template: '1x1',
-                  includeLocation: job.includeLocation,
-                  fontBold: fontBold,
-                  fontRegular: fontRegular,
-                  fontMono: fontMono,
-                )
-              else
-                _buildGridSheetBody(
-                  slice,
-                  cols: cols,
-                  template: job.template,
-                  includeLocation: job.includeLocation,
-                  fontBold: fontBold,
-                  fontRegular: fontRegular,
-                  fontMono: fontMono,
-                ),
+              _buildGridSheetBody(
+                slice,
+                cols: cols,
+                template: job.template,
+                includeLocation: job.includeLocation,
+                fontBold: fontBold,
+                fontRegular: fontRegular,
+                fontMono: fontMono,
+              ),
             ],
           ),
         ),
@@ -262,9 +252,11 @@ abstract final class PdfLabelsGenerator {
     required pw.Font fontRegular,
     required pw.Font fontMono,
   }) {
-    final gap = template == '3x7'
-        ? 2.4 * PdfPageFormat.mm
-        : 3.5 * PdfPageFormat.mm;
+    final gap = switch (template) {
+      '3x7' => 2.4 * PdfPageFormat.mm,
+      '1x1' => 4.2 * PdfPageFormat.mm,
+      _ => 3.5 * PdfPageFormat.mm,
+    };
     final actualRows = (slice.length / cols).ceil();
 
     final rowWidgets = <pw.Widget>[];
@@ -315,7 +307,7 @@ abstract final class PdfLabelsGenerator {
     final isLarge = template == '1x1';
     final isCompact = template == '3x7';
     final qrSize = isLarge
-        ? 48 * PdfPageFormat.mm
+        ? 45 * PdfPageFormat.mm
         : (isCompact ? 15.5 * PdfPageFormat.mm : 22 * PdfPageFormat.mm);
     final hasLoc =
         includeLocation && (item.ubicacion ?? '').trim().isNotEmpty;
@@ -323,7 +315,7 @@ abstract final class PdfLabelsGenerator {
     return pw.Container(
       padding: pw.EdgeInsets.all(
         isLarge
-            ? 7.5 * PdfPageFormat.mm
+            ? 6.5 * PdfPageFormat.mm
             : (isCompact ? 2.3 * PdfPageFormat.mm : 3.2 * PdfPageFormat.mm),
       ),
       decoration: pw.BoxDecoration(
@@ -452,7 +444,7 @@ abstract final class PdfLabelsGenerator {
         children: [
           _buildVectorQr(
             item.deepLinkUri,
-            31 * PdfPageFormat.mm,
+            29 * PdfPageFormat.mm,
             darkColor: PdfColors.black,
           ),
           pw.SizedBox(height: 5),
@@ -512,6 +504,18 @@ abstract final class PdfLabelsGenerator {
               ],
             ),
           ],
+          pw.SizedBox(height: 2.5),
+          pw.Text(
+            item.deepLinkUri,
+            textAlign: pw.TextAlign.center,
+            maxLines: 1,
+            overflow: pw.TextOverflow.clip,
+            style: pw.TextStyle(
+              font: fontMono,
+              fontSize: 7.2,
+              color: PdfColors.black,
+            ),
+          ),
         ],
       ),
     );
