@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
 
@@ -12,21 +13,59 @@ abstract interface class SecureKeyValueStore {
 }
 
 class FlutterSecureKeyValueStore implements SecureKeyValueStore {
-  const FlutterSecureKeyValueStore([
+  FlutterSecureKeyValueStore([
     this._storage = const FlutterSecureStorage(),
   ]);
 
   final FlutterSecureStorage _storage;
+  final Map<String, String> _ephemeralFallback = {};
+  bool _usingEphemeralFallback = false;
+  String? _lastNativeError;
+
+  /// `true` si el llavero del sistema operativo (`libsecret`/Keychain) no estuvo
+  /// disponible y las credenciales se mantienen solo en memoria de sesión.
+  bool get isUsingEphemeralFallback => _usingEphemeralFallback;
+
+  /// Último detalle técnico si el almacenamiento seguro nativo falló.
+  String? get lastNativeError => _lastNativeError;
+
+  Future<T> _runWithFallback<T>(
+    Future<T> Function() nativeCall,
+    T Function() fallbackCall,
+  ) async {
+    if (_usingEphemeralFallback) {
+      return fallbackCall();
+    }
+    try {
+      return await nativeCall();
+    } on PlatformException catch (e) {
+      _usingEphemeralFallback = true;
+      _lastNativeError = e.message ?? e.code;
+      return fallbackCall();
+    } on MissingPluginException catch (e) {
+      _usingEphemeralFallback = true;
+      _lastNativeError = e.message ?? 'MissingPluginException';
+      return fallbackCall();
+    }
+  }
 
   @override
-  Future<String?> read(String key) => _storage.read(key: key);
+  Future<String?> read(String key) => _runWithFallback(
+        () => _storage.read(key: key),
+        () => _ephemeralFallback[key],
+      );
 
   @override
-  Future<void> write(String key, String value) =>
-      _storage.write(key: key, value: value);
+  Future<void> write(String key, String value) => _runWithFallback(
+        () => _storage.write(key: key, value: value),
+        () => _ephemeralFallback[key] = value,
+      );
 
   @override
-  Future<void> delete(String key) => _storage.delete(key: key);
+  Future<void> delete(String key) => _runWithFallback(
+        () => _storage.delete(key: key),
+        () => _ephemeralFallback.remove(key),
+      );
 }
 
 class InMemorySecureKeyValueStore implements SecureKeyValueStore {
@@ -258,9 +297,15 @@ class BrowserUxPreferences {
 /// cumpliendo la Regla 4 de `agents.md` (cero tokens en `.db` o texto plano).
 class DriveCredentialsStore {
   DriveCredentialsStore([SecureKeyValueStore? backend])
-    : _backend = backend ?? const FlutterSecureKeyValueStore();
+    : _backend = backend ?? FlutterSecureKeyValueStore();
 
   final SecureKeyValueStore _backend;
+
+  bool get isUsingEphemeralFallback {
+    final backend = _backend;
+    return backend is FlutterSecureKeyValueStore &&
+        backend.isUsingEphemeralFallback;
+  }
 
   static const _kDeviceIdKey = 'boxhome.device_id.v1';
   static const _kOAuthConfigKey = 'boxhome.oauth_client_config.v1';

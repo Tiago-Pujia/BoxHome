@@ -19,7 +19,9 @@ apply_standard_settings(${BINARY_NAME})
 # Add preprocessor definitions for the application ID.
 add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 
-# Add dependency libraries. Add any application-specific dependencies here.
+# Add dependency libraries. Link libgcc_s before Flutter so C++ exceptions thrown
+# inside Linux plugins unwind via libgcc_s instead of Flutter's bundled unwinder.
+target_link_libraries(${BINARY_NAME} PRIVATE -Wl,--no-as-needed gcc_s -Wl,--as-needed)
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
 
