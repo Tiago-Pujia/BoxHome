@@ -26,6 +26,17 @@ Desktop.ini
 *.keystore
 *.p12
 *.mobileprovision
+client_secret*.json
+oauth_config*.json
+
+# Bases de datos SQLite y bloqueos locales (nunca versionar datos personales)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+inventario.db*
 
 # Artefactos de compilación / dependencias (preparado para Flutter/Dart)
 .dart_tool/
@@ -33,3 +44,7 @@ Desktop.ini
 build/
 .flutter-plugins
 .flutter-plugins-dependencies
+app/.dart_tool/
+app/build/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies

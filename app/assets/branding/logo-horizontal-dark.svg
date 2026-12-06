@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" width="640" height="160" role="img" aria-labelledby="title desc">
+  <title id="title">BoxHome Logotipo Horizontal (Fondo Oscuro)</title>
+  <desc>Logotipo horizontal oficial de BoxHome adaptado para fondos oscuros</desc>
+  <defs>
+    <linearGradient id="d-roof" x1="88" y1="88" x2="424" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <linearGradient id="d-box" x1="120" y1="140" x2="392" y2="432" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F1F5F9"/>
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(16, 14) scale(0.258)">
+    <path d="M116 218 L256 114 L396 218 L396 398 A34 34 0 0 1 362 432 L150 432 A34 34 0 0 1 116 398 Z" fill="url(#d-box)"/>
+    <path d="M116 218 L256 114 L396 218 L396 242 L256 138 L116 242 Z" fill="#CBD5E1" opacity="0.65"/>
+    <path d="M256 78 C264 78 272 81 279 86 L430 198 C441 206 443 222 435 233 C427 244 411 246 400 238 L256 131 L112 238 C101 246 85 244 77 233 C69 222 71 206 82 198 L233 86 C240 81 248 78 256 78 Z" fill="url(#d-roof)"/>
+    <rect x="160" y="256" width="192" height="120" rx="18" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="5"/>
+    <rect x="182" y="283" width="66" height="66" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="4"/>
+    <rect x="193" y="294" width="18" height="18" rx="4" fill="#0F172A"/>
+    <rect x="219" y="294" width="18" height="18" rx="4" fill="#0F172A"/>
+    <rect x="193" y="320" width="18" height="18" rx="4" fill="#0F172A"/>
+    <rect x="219" y="320" width="18" height="18" rx="5" fill="#D97706"/>
+    <rect x="268" y="290" width="60" height="14" rx="7" fill="#D97706"/>
+    <rect x="268" y="316" width="64" height="11" rx="5.5" fill="#1E293B"/>
+    <rect x="268" y="336" width="44" height="10" rx="5" fill="#94A3B8"/>
+  </g>
+
+  <text x="168" y="88" font-family="'Fira Sans', 'Inter', system-ui, sans-serif" font-size="66" font-weight="700" letter-spacing="-1.5">
+    <tspan fill="#FFFFFF">Box</tspan><tspan fill="#FBBF24">Home</tspan>
+  </text>
+  <text x="171" y="122" font-family="'Fira Sans', 'Inter', system-ui, sans-serif" font-size="18" font-weight="500" fill="#CBD5E1" letter-spacing="0.3">
+    Almacenes · Cajas físicas · Etiquetas QR
+  </text>
+</svg>

@@ -1,0 +1,298 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:uuid/uuid.dart';
+
+/// Abstracción mínima sobre almacenamiento seguro para facilitar inyección
+/// en pruebas unitarias sin canales nativos y cifrado real en producción.
+abstract interface class SecureKeyValueStore {
+  Future<String?> read(String key);
+  Future<void> write(String key, String value);
+  Future<void> delete(String key);
+}
+
+class FlutterSecureKeyValueStore implements SecureKeyValueStore {
+  const FlutterSecureKeyValueStore([
+    this._storage = const FlutterSecureStorage(),
+  ]);
+
+  final FlutterSecureStorage _storage;
+
+  @override
+  Future<String?> read(String key) => _storage.read(key: key);
+
+  @override
+  Future<void> write(String key, String value) =>
+      _storage.write(key: key, value: value);
+
+  @override
+  Future<void> delete(String key) => _storage.delete(key: key);
+}
+
+class InMemorySecureKeyValueStore implements SecureKeyValueStore {
+  final Map<String, String> _map = {};
+
+  @override
+  Future<String?> read(String key) async => _map[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    _map[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    _map.remove(key);
+  }
+}
+
+class OAuthClientConfig {
+  const OAuthClientConfig({
+    this.desktopClientId = const String.fromEnvironment(
+      'BOXHOME_DESKTOP_CLIENT_ID',
+    ),
+    this.desktopClientSecret = const String.fromEnvironment(
+      'BOXHOME_DESKTOP_CLIENT_SECRET',
+    ),
+    this.androidClientId = const String.fromEnvironment(
+      'BOXHOME_ANDROID_CLIENT_ID',
+    ),
+    this.webClientId = const String.fromEnvironment('BOXHOME_WEB_CLIENT_ID'),
+    this.pickerApiKey = const String.fromEnvironment('BOXHOME_PICKER_API_KEY'),
+    this.pickerAppId = const String.fromEnvironment('BOXHOME_PICKER_APP_ID'),
+  });
+
+  final String desktopClientId;
+  final String desktopClientSecret;
+  final String androidClientId;
+  final String webClientId;
+  final String pickerApiKey;
+  final String pickerAppId;
+
+  bool get hasDesktopClient => desktopClientId.trim().isNotEmpty;
+  bool get hasAndroidClient => androidClientId.trim().isNotEmpty;
+  bool get hasPickerConfig =>
+      webClientId.trim().isNotEmpty && pickerApiKey.trim().isNotEmpty;
+
+  Map<String, dynamic> toJson() => {
+    'desktopClientId': desktopClientId,
+    'desktopClientSecret': desktopClientSecret,
+    'androidClientId': androidClientId,
+    'webClientId': webClientId,
+    'pickerApiKey': pickerApiKey,
+    'pickerAppId': pickerAppId,
+  };
+
+  factory OAuthClientConfig.fromJson(Map<String, dynamic> json) {
+    const defaults = OAuthClientConfig();
+    String pick(String key, String fallback) {
+      final v = (json[key] as String?)?.trim() ?? '';
+      return v.isNotEmpty ? v : fallback;
+    }
+
+    return OAuthClientConfig(
+      desktopClientId: pick('desktopClientId', defaults.desktopClientId),
+      desktopClientSecret: pick(
+        'desktopClientSecret',
+        defaults.desktopClientSecret,
+      ),
+      androidClientId: pick('androidClientId', defaults.androidClientId),
+      webClientId: pick('webClientId', defaults.webClientId),
+      pickerApiKey: pick('pickerApiKey', defaults.pickerApiKey),
+      pickerAppId: pick('pickerAppId', defaults.pickerAppId),
+    );
+  }
+}
+
+class OAuthSessionTokens {
+  const OAuthSessionTokens({
+    required this.accessToken,
+    this.refreshToken,
+    required this.expiresAtUtc,
+    this.accountEmail,
+    required this.scope,
+  });
+
+  final String accessToken;
+  final String? refreshToken;
+  final DateTime expiresAtUtc;
+  final String? accountEmail;
+  final String scope;
+
+  bool isExpiredAt(DateTime nowUtc) =>
+      !nowUtc.add(const Duration(seconds: 60)).isBefore(expiresAtUtc);
+
+  Map<String, dynamic> toJson() => {
+    'accessToken': accessToken,
+    'refreshToken': refreshToken,
+    'expiresAtUtc': expiresAtUtc.toUtc().toIso8601String(),
+    'accountEmail': accountEmail,
+    'scope': scope,
+  };
+
+  factory OAuthSessionTokens.fromJson(Map<String, dynamic> json) {
+    return OAuthSessionTokens(
+      accessToken: json['accessToken']! as String,
+      refreshToken: json['refreshToken'] as String?,
+      expiresAtUtc: DateTime.parse(json['expiresAtUtc']! as String).toUtc(),
+      accountEmail: json['accountEmail'] as String?,
+      scope: (json['scope'] as String?) ?? '',
+    );
+  }
+}
+
+/// Vínculo persistente de los `fileId` únicos dentro de la carpeta compartida
+/// en Google Drive (`inventario.db`, `inventario.db.lock`, `/fotos/` y `.bak`).
+class DriveInventoryBinding {
+  const DriveInventoryBinding({
+    required this.folderId,
+    required this.folderName,
+    required this.dbFileId,
+    required this.lockFileId,
+    required this.fotosFolderId,
+    this.backupFileId,
+    this.lastKnownDbEtag,
+    this.lastKnownLockEtag,
+    this.lastSyncAtIso,
+  });
+
+  final String folderId;
+  final String folderName;
+  final String dbFileId;
+  final String lockFileId;
+  final String fotosFolderId;
+  final String? backupFileId;
+  final String? lastKnownDbEtag;
+  final String? lastKnownLockEtag;
+  final String? lastSyncAtIso;
+
+  DriveInventoryBinding copyWith({
+    String? folderName,
+    String? dbFileId,
+    String? lockFileId,
+    String? fotosFolderId,
+    String? backupFileId,
+    String? lastKnownDbEtag,
+    String? lastKnownLockEtag,
+    String? lastSyncAtIso,
+  }) {
+    return DriveInventoryBinding(
+      folderId: folderId,
+      folderName: folderName ?? this.folderName,
+      dbFileId: dbFileId ?? this.dbFileId,
+      lockFileId: lockFileId ?? this.lockFileId,
+      fotosFolderId: fotosFolderId ?? this.fotosFolderId,
+      backupFileId: backupFileId ?? this.backupFileId,
+      lastKnownDbEtag: lastKnownDbEtag ?? this.lastKnownDbEtag,
+      lastKnownLockEtag: lastKnownLockEtag ?? this.lastKnownLockEtag,
+      lastSyncAtIso: lastSyncAtIso ?? this.lastSyncAtIso,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'folderId': folderId,
+    'folderName': folderName,
+    'dbFileId': dbFileId,
+    'lockFileId': lockFileId,
+    'fotosFolderId': fotosFolderId,
+    'backupFileId': backupFileId,
+    'lastKnownDbEtag': lastKnownDbEtag,
+    'lastKnownLockEtag': lastKnownLockEtag,
+    'lastSyncAtIso': lastSyncAtIso,
+  };
+
+  factory DriveInventoryBinding.fromJson(Map<String, dynamic> json) {
+    return DriveInventoryBinding(
+      folderId: json['folderId']! as String,
+      folderName: (json['folderName'] as String?) ?? 'Inventario BoxHome',
+      dbFileId: json['dbFileId']! as String,
+      lockFileId: json['lockFileId']! as String,
+      fotosFolderId: json['fotosFolderId']! as String,
+      backupFileId: json['backupFileId'] as String?,
+      lastKnownDbEtag: json['lastKnownDbEtag'] as String?,
+      lastKnownLockEtag: json['lastKnownLockEtag'] as String?,
+      lastSyncAtIso: json['lastSyncAtIso'] as String?,
+    );
+  }
+}
+
+/// Almacén cifrado de credenciales OAuth y metadatos de vinculación Drive
+/// cumpliendo la Regla 4 de `agents.md` (cero tokens en `.db` o texto plano).
+class DriveCredentialsStore {
+  DriveCredentialsStore([SecureKeyValueStore? backend])
+    : _backend = backend ?? const FlutterSecureKeyValueStore();
+
+  final SecureKeyValueStore _backend;
+
+  static const _kDeviceIdKey = 'boxhome.device_id.v1';
+  static const _kOAuthConfigKey = 'boxhome.oauth_client_config.v1';
+  static const _kOAuthTokensKey = 'boxhome.oauth_tokens.v1';
+  static const _kDriveBindingKey = 'boxhome.drive_binding.v1';
+
+  Future<String> getOrCreateDeviceId() async {
+    final existing = await _backend.read(_kDeviceIdKey);
+    if (existing != null && existing.trim().isNotEmpty) {
+      return existing.trim();
+    }
+    final created = const Uuid().v4();
+    await _backend.write(_kDeviceIdKey, created);
+    return created;
+  }
+
+  Future<OAuthClientConfig> readOAuthClientConfig() async {
+    final raw = await _backend.read(_kOAuthConfigKey);
+    if (raw == null || raw.trim().isEmpty) {
+      return const OAuthClientConfig();
+    }
+    try {
+      return OAuthClientConfig.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      return const OAuthClientConfig();
+    }
+  }
+
+  Future<void> saveOAuthClientConfig(OAuthClientConfig config) async {
+    await _backend.write(_kOAuthConfigKey, jsonEncode(config.toJson()));
+  }
+
+  Future<OAuthSessionTokens?> readSessionTokens() async {
+    final raw = await _backend.read(_kOAuthTokensKey);
+    if (raw == null || raw.trim().isEmpty) return null;
+    try {
+      return OAuthSessionTokens.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveSessionTokens(OAuthSessionTokens tokens) async {
+    await _backend.write(_kOAuthTokensKey, jsonEncode(tokens.toJson()));
+  }
+
+  Future<DriveInventoryBinding?> readDriveBinding() async {
+    final raw = await _backend.read(_kDriveBindingKey);
+    if (raw == null || raw.trim().isEmpty) return null;
+    try {
+      return DriveInventoryBinding.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveDriveBinding(DriveInventoryBinding binding) async {
+    await _backend.write(_kDriveBindingKey, jsonEncode(binding.toJson()));
+  }
+
+  Future<void> clearDriveBinding() => _backend.delete(_kDriveBindingKey);
+
+  Future<void> clearSession() async {
+    await _backend.delete(_kOAuthTokensKey);
+    await _backend.delete(_kDriveBindingKey);
+  }
+}

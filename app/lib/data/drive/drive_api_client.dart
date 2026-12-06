@@ -1,0 +1,384 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+
+/// Excepción HTTP `412 Precondition Failed` ante colisión de `If-Match: <etag>`.
+class DrivePreconditionFailedException implements Exception {
+  const DrivePreconditionFailedException({
+    required this.fileId,
+    required this.attemptedEtag,
+  });
+
+  final String fileId;
+  final String? attemptedEtag;
+
+  @override
+  String toString() =>
+      'Conflicto concurrente (412 Precondition Failed) en archivo Drive '
+      '$fileId con If-Match=$attemptedEtag.';
+}
+
+class DriveResourceNotAccessibleException implements Exception {
+  const DriveResourceNotAccessibleException({
+    required this.resourceId,
+    required this.statusCode,
+    this.details,
+  });
+
+  final String resourceId;
+  final int statusCode;
+  final String? details;
+
+  @override
+  String toString() =>
+      'Recurso Drive no accesible bajo drive.file ($statusCode) para '
+      '$resourceId. Autorizá la carpeta compartida mediante Google Picker.';
+}
+
+class DriveApiException implements Exception {
+  const DriveApiException({
+    required this.statusCode,
+    required this.message,
+  });
+
+  final int statusCode;
+  final String message;
+
+  @override
+  String toString() => 'DriveApiException($statusCode): $message';
+}
+
+class DriveFileMetadata {
+  const DriveFileMetadata({
+    required this.id,
+    required this.name,
+    required this.mimeType,
+    this.etag,
+    this.headRevisionId,
+    this.md5Checksum,
+    this.modifiedTimeIso,
+    this.trashed = false,
+  });
+
+  final String id;
+  final String name;
+  final String mimeType;
+  final String? etag;
+  final String? headRevisionId;
+  final String? md5Checksum;
+  final String? modifiedTimeIso;
+  final bool trashed;
+
+  /// Token de versión prioritario para `If-Match` en Drive API v3 (`ETag` HTTP).
+  String? get versionTag => etag ?? headRevisionId;
+
+  factory DriveFileMetadata.fromJson(
+    Map<String, dynamic> json, {
+    String? httpHeaderEtag,
+  }) {
+    final headerTag = httpHeaderEtag?.trim();
+    final bodyTag = (json['etag'] as String?)?.trim();
+    return DriveFileMetadata(
+      id: json['id']! as String,
+      name: (json['name'] as String?) ?? '',
+      mimeType: (json['mimeType'] as String?) ?? 'application/octet-stream',
+      etag: (headerTag != null && headerTag.isNotEmpty) ? headerTag : bodyTag,
+      headRevisionId: json['headRevisionId'] as String?,
+      md5Checksum: json['md5Checksum'] as String?,
+      modifiedTimeIso: json['modifiedTime'] as String?,
+      trashed: (json['trashed'] as bool?) ?? false,
+    );
+  }
+}
+
+class DriveDownloadedFile {
+  const DriveDownloadedFile({
+    required this.metadata,
+    required this.bytes,
+  });
+
+  final DriveFileMetadata metadata;
+  final Uint8List bytes;
+}
+
+/// Contrato de transporte contra Google Drive REST API v3.
+abstract interface class DriveRemoteDataSource {
+  Future<DriveFileMetadata> createFolder({
+    required String name,
+    String? parentId,
+  });
+
+  Future<DriveFileMetadata> getMetadata(String fileId);
+
+  Future<List<DriveFileMetadata>> listChildrenInFolder(String folderId);
+
+  Future<DriveDownloadedFile> downloadFile(String fileId);
+
+  Future<DriveFileMetadata> createFileOnce({
+    required String name,
+    required String parentId,
+    required String mimeType,
+    required List<int> bytes,
+    bool keepRevisionForever = false,
+  });
+
+  Future<DriveFileMetadata> updateFileConditional({
+    required String fileId,
+    required List<int> bytes,
+    required String mimeType,
+    String? ifMatchEtag,
+    bool keepRevisionForever = false,
+  });
+
+  Future<void> deleteFile(String fileId);
+}
+
+/// Implementación HTTP directa sobre Google Drive REST API v3 (`drive.file`),
+/// preservando cabeceras `ETag` e `If-Match` para bloqueo atómico.
+class GoogleDriveRestApiClient implements DriveRemoteDataSource {
+  GoogleDriveRestApiClient({
+    required this.accessTokenProvider,
+    http.Client? httpClient,
+  }) : _http = httpClient ?? http.Client();
+
+  final Future<String> Function() accessTokenProvider;
+  final http.Client _http;
+
+  static const _kFolderMime = 'application/vnd.google-apps.folder';
+  static const _kMetaFields =
+      'id,name,mimeType,etag,headRevisionId,md5Checksum,modifiedTime,trashed';
+
+  Future<Map<String, String>> _authHeaders([Map<String, String>? extra]) async {
+    final token = await accessTokenProvider();
+    return {
+      'Authorization': 'Bearer $token',
+      ...?extra,
+    };
+  }
+
+  static String? _extractEtag(Map<String, String> headers) {
+    for (final entry in headers.entries) {
+      if (entry.key.toLowerCase() == 'etag' && entry.value.trim().isNotEmpty) {
+        return entry.value.trim();
+      }
+    }
+    return null;
+  }
+
+  Never _throwHttpError(
+    http.Response res, {
+    String? resourceId,
+    String? attemptedEtag,
+  }) {
+    if (res.statusCode == 412 && resourceId != null) {
+      throw DrivePreconditionFailedException(
+        fileId: resourceId,
+        attemptedEtag: attemptedEtag,
+      );
+    }
+    if ((res.statusCode == 403 || res.statusCode == 404) &&
+        resourceId != null) {
+      throw DriveResourceNotAccessibleException(
+        resourceId: resourceId,
+        statusCode: res.statusCode,
+        details: res.body,
+      );
+    }
+    throw DriveApiException(
+      statusCode: res.statusCode,
+      message: res.body.isNotEmpty ? res.body : 'Error HTTP ${res.statusCode}',
+    );
+  }
+
+  @override
+  Future<DriveFileMetadata> createFolder({
+    required String name,
+    String? parentId,
+  }) async {
+    final payload = <String, dynamic>{
+      'name': name,
+      'mimeType': _kFolderMime,
+      if (parentId != null) 'parents': [parentId],
+    };
+    final res = await _http.post(
+      Uri.https('www.googleapis.com', '/drive/v3/files', {
+        'fields': _kMetaFields,
+      }),
+      headers: await _authHeaders({'Content-Type': 'application/json'}),
+      body: jsonEncode(payload),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(res);
+    }
+    return DriveFileMetadata.fromJson(
+      jsonDecode(res.body) as Map<String, dynamic>,
+      httpHeaderEtag: _extractEtag(res.headers),
+    );
+  }
+
+  @override
+  Future<DriveFileMetadata> getMetadata(String fileId) async {
+    final res = await _http.get(
+      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', {
+        'fields': _kMetaFields,
+      }),
+      headers: await _authHeaders(),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(res, resourceId: fileId);
+    }
+    return DriveFileMetadata.fromJson(
+      jsonDecode(res.body) as Map<String, dynamic>,
+      httpHeaderEtag: _extractEtag(res.headers),
+    );
+  }
+
+  @override
+  Future<List<DriveFileMetadata>> listChildrenInFolder(String folderId) async {
+    // Primero verificamos acceso directo a la carpeta bajo `drive.file`
+    await getMetadata(folderId);
+
+    final escapedId = folderId.replaceAll("'", r"\'");
+    final res = await _http.get(
+      Uri.https('www.googleapis.com', '/drive/v3/files', {
+        'q': "'$escapedId' in parents and trashed = false",
+        'pageSize': '100',
+        'orderBy': 'createdTime asc',
+        'fields': 'files($_kMetaFields)',
+      }),
+      headers: await _authHeaders(),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(res, resourceId: folderId);
+    }
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    final list = (data['files'] as List?) ?? const [];
+    return list
+        .map((e) => DriveFileMetadata.fromJson(e as Map<String, dynamic>))
+        .toList(growable: false);
+  }
+
+  @override
+  Future<DriveDownloadedFile> downloadFile(String fileId) async {
+    final meta = await getMetadata(fileId);
+    final mediaRes = await _http.get(
+      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', {
+        'alt': 'media',
+      }),
+      headers: await _authHeaders(),
+    );
+    if (mediaRes.statusCode < 200 || mediaRes.statusCode >= 300) {
+      _throwHttpError(mediaRes, resourceId: fileId);
+    }
+    final mediaEtag = _extractEtag(mediaRes.headers);
+    final mergedMeta = mediaEtag != null && mediaEtag != meta.etag
+        ? DriveFileMetadata(
+            id: meta.id,
+            name: meta.name,
+            mimeType: meta.mimeType,
+            etag: mediaEtag,
+            headRevisionId: meta.headRevisionId,
+            md5Checksum: meta.md5Checksum,
+            modifiedTimeIso: meta.modifiedTimeIso,
+            trashed: meta.trashed,
+          )
+        : meta;
+
+    return DriveDownloadedFile(
+      metadata: mergedMeta,
+      bytes: mediaRes.bodyBytes,
+    );
+  }
+
+  @override
+  Future<DriveFileMetadata> createFileOnce({
+    required String name,
+    required String parentId,
+    required String mimeType,
+    required List<int> bytes,
+    bool keepRevisionForever = false,
+  }) async {
+    const boundary = 'boxhome_multipart_boundary_v3';
+    final metaJson = jsonEncode({
+      'name': name,
+      'parents': [parentId],
+      'mimeType': mimeType,
+    });
+
+    final body = BytesBuilder(copy: false)
+      ..add(utf8.encode('--$boundary\r\n'))
+      ..add(utf8.encode('Content-Type: application/json; charset=UTF-8\r\n\r\n'))
+      ..add(utf8.encode('$metaJson\r\n'))
+      ..add(utf8.encode('--$boundary\r\n'))
+      ..add(utf8.encode('Content-Type: $mimeType\r\n\r\n'))
+      ..add(bytes)
+      ..add(utf8.encode('\r\n--$boundary--\r\n'));
+
+    final res = await _http.post(
+      Uri.https('www.googleapis.com', '/upload/drive/v3/files', {
+        'uploadType': 'multipart',
+        'fields': _kMetaFields,
+        if (keepRevisionForever) 'keepRevisionForever': 'true',
+      }),
+      headers: await _authHeaders({
+        'Content-Type': 'multipart/related; boundary=$boundary',
+      }),
+      body: body.takeBytes(),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(res);
+    }
+    return DriveFileMetadata.fromJson(
+      jsonDecode(res.body) as Map<String, dynamic>,
+      httpHeaderEtag: _extractEtag(res.headers),
+    );
+  }
+
+  @override
+  Future<DriveFileMetadata> updateFileConditional({
+    required String fileId,
+    required List<int> bytes,
+    required String mimeType,
+    String? ifMatchEtag,
+    bool keepRevisionForever = false,
+  }) async {
+    final extraHeaders = <String, String>{
+      'Content-Type': mimeType,
+      if (ifMatchEtag != null && ifMatchEtag.trim().isNotEmpty)
+        'If-Match': ifMatchEtag.trim(),
+    };
+    final res = await _http.patch(
+      Uri.https('www.googleapis.com', '/upload/drive/v3/files/$fileId', {
+        'uploadType': 'media',
+        'fields': _kMetaFields,
+        if (keepRevisionForever) 'keepRevisionForever': 'true',
+      }),
+      headers: await _authHeaders(extraHeaders),
+      body: bytes,
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(
+        res,
+        resourceId: fileId,
+        attemptedEtag: ifMatchEtag,
+      );
+    }
+    return DriveFileMetadata.fromJson(
+      jsonDecode(res.body) as Map<String, dynamic>,
+      httpHeaderEtag: _extractEtag(res.headers),
+    );
+  }
+
+  @override
+  Future<void> deleteFile(String fileId) async {
+    final res = await _http.delete(
+      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId'),
+      headers: await _authHeaders(),
+    );
+    if (res.statusCode == 404) return;
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(res, resourceId: fileId);
+    }
+  }
+}
