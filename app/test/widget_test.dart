@@ -47,10 +47,13 @@ void main() {
       addTearDown(() => dir.deleteSync(recursive: true));
 
       final connectivity = ControllableConnectivityService(initialOnline: true);
-      final controller = await _createTestController(
-        dir: dir,
-        connectivity: connectivity,
-      );
+      late final BoxHomeController controller;
+      await tester.runAsync(() async {
+        controller = await _createTestController(
+          dir: dir,
+          connectivity: connectivity,
+        );
+      });
       addTearDown(controller.dispose);
 
       await tester.pumpWidget(BoxHomeRoot(controller: controller));

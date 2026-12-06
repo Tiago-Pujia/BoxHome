@@ -567,6 +567,7 @@ class DriveSyncEngine {
     required String summary,
     required T Function(BoxHomeDatabase db) mutator,
     List<String> Function(T result)? photoIdsToDeleteOnDrive,
+    Future<void> Function(T result)? onAfterCommit,
   }) async {
     await _assertOnline();
     final binding = await credentialsStore.readDriveBinding();
@@ -580,14 +581,18 @@ class DriveSyncEngine {
         migrations: migrations,
         clock: _clock,
       );
+      late final T localRes;
       try {
-        final res = mutator(localDb);
+        localRes = mutator(localDb);
         localDb.verifyIntegrity();
-        recordLog(operationCode, '$summary · SQLite local (sin carpeta Drive)');
-        return res;
       } finally {
         localDb.close();
       }
+      if (onAfterCommit != null) {
+        await onAfterCommit(localRes);
+      }
+      recordLog(operationCode, '$summary · SQLite local (sin carpeta Drive)');
+      return localRes;
     }
 
     final lock = await acquireLock(overrideBinding: binding);
@@ -637,6 +642,9 @@ class DriveSyncEngine {
             await remote.deleteFile(fid.trim());
           }
         }
+      }
+      if (onAfterCommit != null) {
+        await onAfterCommit(mutationResult);
       }
 
       await stagingFile.copy(workingDbPath);

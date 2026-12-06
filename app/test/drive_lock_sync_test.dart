@@ -32,9 +32,16 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
   final Map<String, FakeDriveNode> _nodes = {};
   int _seq = 1;
   int _rev = 100;
+  int downloadMediaCalls = 0;
   bool simulatePreconditionRaceOnNextPatch = false;
 
   String _nextEtag() => '"etag-rev-${++_rev}"';
+
+  bool hasFile(String id) => _nodes.containsKey(id) && !_nodes[id]!.trashed;
+
+  int countFilesInParent(String parentId) => _nodes.values
+      .where((n) => n.parentId == parentId && !n.trashed)
+      .length;
 
   int countFilesNamed(String name) =>
       _nodes.values.where((n) => n.name == name && !n.trashed).length;
@@ -110,6 +117,7 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
         statusCode: 404,
       );
     }
+    downloadMediaCalls++;
     return DriveDownloadedFile(
       metadata: _toMeta(node),
       bytes: Uint8List.fromList(node.bytes),

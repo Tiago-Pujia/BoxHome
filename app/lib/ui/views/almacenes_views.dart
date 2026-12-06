@@ -6,6 +6,7 @@ import '../../data/models/inventory_models.dart';
 import '../../state/boxhome_controller.dart';
 import '../modals/inventory_modals.dart';
 import '../widgets/boxhome_primitives.dart';
+import '../widgets/photo_widgets.dart';
 
 /// Vista principal de inicio (`viewAlmacenes` en `prototipo/js/app.js`):
 /// buscador instantáneo `FTS5`, tarjetas de resumen `.stats-strip`,
@@ -692,7 +693,14 @@ class _AlmacenEntityCard extends StatelessWidget {
                   expandWidth: true,
                   leadingIcon: Icons.image_outlined,
                   tooltip: hasPhoto ? null : 'Este almacén no tiene foto',
-                  onPressed: hasPhoto ? () {} : null,
+                  onPressed: hasPhoto
+                      ? () => showPhotoGalleryModal(
+                          context,
+                          controller,
+                          photoIds: almacen.fotos,
+                          entityTitle: almacen.ubicacion,
+                        )
+                      : null,
                 ),
               ),
             ],
@@ -1035,6 +1043,20 @@ class AlmacenDetailView extends StatelessWidget {
               const SizedBox(height: 10),
               Row(
                 children: [
+                  if (alm.fotos.isNotEmpty) ...[
+                    BoxHomeButton(
+                      label: 'Ver foto',
+                      small: true,
+                      leadingIcon: Icons.image_outlined,
+                      onPressed: () => showPhotoGalleryModal(
+                        context,
+                        controller,
+                        photoIds: alm.fotos,
+                        entityTitle: alm.ubicacion,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   BoxHomeButton(
                     label: 'Editar',
                     small: true,
@@ -1208,7 +1230,14 @@ class _CajaEntityCard extends StatelessWidget {
                   expandWidth: true,
                   leadingIcon: Icons.image_outlined,
                   tooltip: hasPhoto ? null : 'Esta caja no tiene foto',
-                  onPressed: hasPhoto ? () {} : null,
+                  onPressed: hasPhoto
+                      ? () => showPhotoGalleryModal(
+                          context,
+                          controller,
+                          photoIds: box.fotos,
+                          entityTitle: 'Caja #${box.idCaja} · ${box.nombre}',
+                        )
+                      : null,
                 ),
               ),
             ],
@@ -1441,6 +1470,18 @@ class CajaDetailView extends StatelessWidget {
                     onPressed: () =>
                         showCajaModal(context, controller, existing: box),
                   ),
+                  if (box.fotos.isNotEmpty)
+                    BoxHomeButton(
+                      label: 'Ver foto',
+                      small: true,
+                      leadingIcon: Icons.image_outlined,
+                      onPressed: () => showPhotoGalleryModal(
+                        context,
+                        controller,
+                        photoIds: box.fotos,
+                        entityTitle: 'Caja #${box.idCaja} · ${box.nombre}',
+                      ),
+                    ),
                   if (box.isActive)
                     BoxHomeButton(
                       label: 'Papelera',
@@ -1664,10 +1705,46 @@ class _CajaItemRow extends StatelessWidget {
           )
         : null;
 
+    void openItemPhotos() {
+      showPhotoGalleryModal(
+        context,
+        controller,
+        photoIds: item.fotos,
+        entityTitle: item.nombre,
+      );
+    }
+
+    final expandPhotoBtn = item.fotos.isNotEmpty
+        ? BoxHomeButton(
+            label: item.fotos.length > 1
+                ? 'Expandir fotos (${item.fotos.length})'
+                : 'Expandir foto',
+            small: true,
+            leadingIcon: Icons.open_in_full_rounded,
+            onPressed: openItemPhotos,
+          )
+        : null;
+
+    final extrasWidget = (expandPhotoBtn != null || qtyStepper != null)
+        ? Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ?expandPhotoBtn,
+              ?qtyStepper,
+            ],
+          )
+        : null;
+
     final leadSection = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const EmptyItemPhotoThumb(),
+        ItemCoverPhotoThumb(
+          controller: controller,
+          photoIds: item.fotos,
+          onOpenGallery: openItemPhotos,
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -1739,9 +1816,9 @@ class _CajaItemRow extends StatelessWidget {
                 const SizedBox(height: 12),
                 // En móvil: acciones primero y extras abajo (fiel a styles.css)
                 actionsWidget,
-                if (qtyStepper != null) ...[
+                if (extrasWidget != null) ...[
                   const SizedBox(height: 8),
-                  Align(alignment: Alignment.centerLeft, child: qtyStepper),
+                  extrasWidget,
                 ],
               ],
             )
@@ -1754,7 +1831,7 @@ class _CajaItemRow extends StatelessWidget {
                   runSpacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    ?qtyStepper,
+                    ?extrasWidget,
                     actionsWidget,
                   ],
                 ),

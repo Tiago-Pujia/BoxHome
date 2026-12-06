@@ -13,6 +13,7 @@ import '../data/local/boxhome_database.dart';
 import '../data/local/demo_seed.dart';
 import '../data/local/schema_sql.dart';
 import '../data/models/inventory_models.dart';
+import '../data/photos/photo_cache_and_sync_service.dart';
 
 enum BoxHomeView {
   almacenes,
@@ -77,18 +78,29 @@ class ParsedBoxHomeDeepLink {
   }
 }
 
-/// Controlador central de BoxHome (Fase 2) integrando:
+/// Controlador central de BoxHome (Fases 2 y 3) integrando:
 /// - Guardia reactiva de conectividad (`RNF-04`).
 /// - Protección hacia adelante de esquema (`PRAGMA user_version`).
 /// - Motor SQLite local (`fts_inventario` + 4 tablas).
 /// - Sincronización y bloqueo optimista en Google Drive (`inventario.db.lock`).
+/// - Gestión de fotos optimizadas (`máx. 1600 px`, JPEG `80%`), subida a `/fotos/`,
+///   descarga estrictamente bajo demanda, caché local y purga física en papelera.
 class BoxHomeController extends ChangeNotifier {
   BoxHomeController({
     required this.connectivity,
     required this.credentialsStore,
     required this.oauthService,
     required this.syncEngine,
-  }) {
+    PhotoStorageService? photoService,
+  }) : photoService =
+           photoService ??
+           PhotoStorageService(
+             remote: syncEngine.remote,
+             credentialsStore: credentialsStore,
+             workspaceDirectoryPath: syncEngine.workspaceDirectoryPath,
+             isOnlineCheck: syncEngine.isOnlineCheck,
+             onLog: syncEngine.recordLog,
+           ) {
     connectivity.addListener(_onConnectivityChanged);
   }
 
@@ -96,6 +108,7 @@ class BoxHomeController extends ChangeNotifier {
   final DriveCredentialsStore credentialsStore;
   final GoogleOAuthService oauthService;
   final DriveSyncEngine syncEngine;
+  final PhotoStorageService photoService;
 
   BoxHomeDatabase? _readDb;
   bool _initialized = false;
@@ -161,7 +174,9 @@ class BoxHomeController extends ChangeNotifier {
   List<SyncLogEntry> get syncLog => syncEngine.syncLog;
 
   int get currentLocalUserVersion =>
-      _readDb != null && !_readDb!.isClosed ? _readDb!.userVersion : kSupportedDbUserVersion;
+      _readDb != null && !_readDb!.isClosed
+          ? _readDb!.userVersion
+          : kSupportedDbUserVersion;
 
   static Future<BoxHomeController> bootstrapProduction() async {
     final appSupportDir = await getApplicationSupportDirectory();
@@ -180,12 +195,20 @@ class BoxHomeController extends ChangeNotifier {
       workspaceDirectoryPath: workspaceDir,
       isOnlineCheck: connectivity.checkNow,
     );
+    final photoService = PhotoStorageService(
+      remote: driveApi,
+      credentialsStore: credentials,
+      workspaceDirectoryPath: workspaceDir,
+      isOnlineCheck: connectivity.checkNow,
+      onLog: syncEngine.recordLog,
+    );
 
     final controller = BoxHomeController(
       connectivity: connectivity,
       credentialsStore: credentials,
       oauthService: oauth,
       syncEngine: syncEngine,
+      photoService: photoService,
     );
     await controller.initialize();
     return controller;
@@ -217,7 +240,6 @@ class BoxHomeController extends ChangeNotifier {
       );
       _unsupportedRemoteVersion = null;
 
-      // Inicializar selección PDF si está vacía
       if (_pdfSelectedBoxIds.isEmpty) {
         final boxes = _readDb!.getActiveCajas();
         for (final b in boxes.take(3)) {
@@ -272,6 +294,27 @@ class BoxHomeController extends ChangeNotifier {
       showToast('Seguís sin conexión a Internet.', isError: true);
     }
     notifyListeners();
+  }
+
+  // ================= FOTOS BAJO DEMANDA Y CACHÉ =================
+
+  /// Devuelve el archivo local en caché si ya fue descargado/subido antes,
+  /// sin realizar ninguna petición de red.
+  File? getCachedPhotoSync(String fileId) {
+    return photoService.getCachedFileIfPresentSync(fileId);
+  }
+
+  /// Descarga una fotografía bajo demanda desde `/fotos/` en Google Drive
+  /// (o la sirve desde caché local si ya se descargó) respetando `RNF-04`.
+  Future<CachedPhotoAsset?> loadPhotoOnDemand(String fileId) async {
+    try {
+      final asset = await photoService.loadPhotoOnDemand(fileId);
+      notifyListeners();
+      return asset;
+    } catch (e) {
+      _handleSyncException(e);
+      return null;
+    }
   }
 
   // ================= NAVEGACIÓN Y VISTAS =================
@@ -482,7 +525,10 @@ class BoxHomeController extends ChangeNotifier {
 
   Future<void> signInWithGoogleDrive() async {
     if (!isOnline) {
-      showToast('Necesitás conexión a Internet para iniciar sesión.', isError: true);
+      showToast(
+        'Necesitás conexión a Internet para iniciar sesión.',
+        isError: true,
+      );
       return;
     }
     _isSyncing = true;
@@ -612,6 +658,7 @@ class BoxHomeController extends ChangeNotifier {
 
   Future<void> disconnectGoogleDrive() async {
     await oauthService.signOutAndRevoke();
+    await photoService.clearLocalCache();
     _sessionTokens = null;
     _driveBinding = null;
     _pendingPickerFolderId = null;
@@ -622,12 +669,17 @@ class BoxHomeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> loadDemoDataIntoLocalSqlite() async {
+  Future<void> loadDemoDataIntoLocalSqlite({
+    bool includeSamplePhotos = true,
+  }) async {
+    if (includeSamplePhotos) {
+      await materializeDemoPhotosInCache(photoService);
+    }
     await _runMutation(
       opCode: 'SEED_DEMO',
       summary: 'Datos de demostración cargados en SQLite',
       mutator: (wdb) {
-        seedDemoInventory(wdb);
+        seedDemoInventory(wdb, includeSamplePhotos: includeSamplePhotos);
         return true;
       },
       successToast: 'Datos de ejemplo cargados en SQLite.',
@@ -648,8 +700,10 @@ class BoxHomeController extends ChangeNotifier {
   Future<bool> _runMutation<T>({
     required String opCode,
     required String summary,
+    Future<void> Function()? beforeLock,
     required T Function(BoxHomeDatabase db) mutator,
-    List<String> Function(T result)? photoIdsToDeleteOnDrive,
+    Future<void> Function(T result)? onAfterCommit,
+    String Function(T result)? successToastBuilder,
     String? successToast,
     String? undoLabel,
     Future<void> Function()? onUndo,
@@ -658,23 +712,27 @@ class BoxHomeController extends ChangeNotifier {
     _remoteLockBusy = false;
     notifyListeners();
 
-    _readDb?.close();
-    _readDb = null;
     try {
-      await syncEngine.executeWriteTransaction<T>(
+      if (beforeLock != null) {
+        await beforeLock();
+      }
+      _readDb?.close();
+      _readDb = null;
+
+      final res = await syncEngine.executeWriteTransaction<T>(
         operationCode: opCode,
         summary: summary,
         mutator: mutator,
-        photoIdsToDeleteOnDrive: photoIdsToDeleteOnDrive,
+        onAfterCommit: onAfterCommit,
       );
       _driveBinding = await credentialsStore.readDriveBinding();
       await _reopenLocalReadDb();
-      if (successToast != null) {
-        showToast(
-          successToast,
-          actionLabel: undoLabel,
-          onAction: onUndo,
-        );
+
+      final msg = successToastBuilder != null
+          ? successToastBuilder(res)
+          : successToast;
+      if (msg != null) {
+        showToast(msg, actionLabel: undoLabel, onAction: onUndo);
       }
       return true;
     } catch (e) {
@@ -710,31 +768,60 @@ class BoxHomeController extends ChangeNotifier {
     }
   }
 
-  // Operaciones de dominio (Almacenes, Cajas, Catálogo, Productos, Papelera)
+  // Operaciones CRUD completas con soporte de fotos, movimiento y purga física
 
   Future<bool> saveAlmacen({
     int? idAlmacen,
     required String ubicacion,
     String? descripcion,
-  }) {
-    if (idAlmacen == null) {
-      return _runMutation(
-        opCode: 'INSERT_ALMACEN',
-        summary: 'Nuevo almacén "$ubicacion"',
-        mutator: (wdb) =>
-            wdb.createAlmacen(ubicacion: ubicacion, descripcion: descripcion),
-        successToast: 'Almacén guardado.',
-      );
-    }
-    return _runMutation(
-      opCode: 'UPDATE_ALMACEN',
-      summary: 'Actualizado almacén #$idAlmacen',
-      mutator: (wdb) => wdb.updateAlmacen(
-        idAlmacen: idAlmacen,
-        ubicacion: ubicacion,
-        descripcion: descripcion,
-      ),
-      successToast: 'Almacén actualizado.',
+    List<DraftPhotoItem>? draftPhotos,
+  }) async {
+    final prevFotos = idAlmacen != null
+        ? (db?.getAlmacenById(idAlmacen)?.fotos ?? const <String>[])
+        : const <String>[];
+    List<String>? resolvedFotos;
+    var removedCandidates = const <String>[];
+
+    return _runMutation<List<String>>(
+      opCode: idAlmacen == null ? 'INSERT_ALMACEN' : 'UPDATE_ALMACEN',
+      summary: idAlmacen == null
+          ? 'Nuevo almacén "$ubicacion"'
+          : 'Actualizado almacén #$idAlmacen',
+      beforeLock: draftPhotos == null
+          ? null
+          : () async {
+              final r = await photoService.resolveDraftPhotos(
+                previousFileIds: prevFotos,
+                draftItems: draftPhotos,
+              );
+              resolvedFotos = r.finalFileIds;
+              removedCandidates = r.removedCandidateIds;
+            },
+      mutator: (wdb) {
+        if (idAlmacen == null) {
+          wdb.createAlmacen(
+            ubicacion: ubicacion,
+            descripcion: descripcion,
+            fotos: resolvedFotos ?? const [],
+          );
+          return const <String>[];
+        }
+        wdb.updateAlmacen(
+          idAlmacen: idAlmacen,
+          ubicacion: ubicacion,
+          descripcion: descripcion,
+          fotos: resolvedFotos,
+        );
+        return wdb.filterUnreferencedPhotoIds(removedCandidates);
+      },
+      onAfterCommit: (unreferencedIds) async {
+        if (unreferencedIds.isNotEmpty) {
+          await photoService.deletePhysicalPhotos(unreferencedIds);
+        }
+      },
+      successToast: idAlmacen == null
+          ? 'Almacén guardado.'
+          : 'Almacén actualizado.',
     );
   }
 
@@ -754,29 +841,56 @@ class BoxHomeController extends ChangeNotifier {
     required int idAlmacen,
     required String nombre,
     String? descripcion,
-  }) {
-    if (idCaja == null) {
-      return _runMutation(
-        opCode: 'INSERT_CAJA',
-        summary: 'Nueva caja "$nombre"',
-        mutator: (wdb) => wdb.createCaja(
+    List<DraftPhotoItem>? draftPhotos,
+  }) async {
+    final prevFotos = idCaja != null
+        ? (db?.getCajaById(idCaja)?.fotos ?? const <String>[])
+        : const <String>[];
+    List<String>? resolvedFotos;
+    var removedCandidates = const <String>[];
+
+    return _runMutation<(CajaRecord?, List<String>)>(
+      opCode: idCaja == null ? 'INSERT_CAJA' : 'UPDATE_CAJA',
+      summary: idCaja == null
+          ? 'Nueva caja "$nombre"'
+          : 'Actualizada caja #$idCaja',
+      beforeLock: draftPhotos == null
+          ? null
+          : () async {
+              final r = await photoService.resolveDraftPhotos(
+                previousFileIds: prevFotos,
+                draftItems: draftPhotos,
+              );
+              resolvedFotos = r.finalFileIds;
+              removedCandidates = r.removedCandidateIds;
+            },
+      mutator: (wdb) {
+        if (idCaja == null) {
+          final created = wdb.createCaja(
+            idAlmacen: idAlmacen,
+            nombre: nombre,
+            descripcion: descripcion,
+            fotos: resolvedFotos ?? const [],
+          );
+          return (created, const <String>[]);
+        }
+        final updated = wdb.updateCaja(
+          idCaja: idCaja,
           idAlmacen: idAlmacen,
           nombre: nombre,
           descripcion: descripcion,
-        ),
-        successToast: 'Caja creada.',
-      );
-    }
-    return _runMutation(
-      opCode: 'UPDATE_CAJA',
-      summary: 'Actualizada caja #$idCaja',
-      mutator: (wdb) => wdb.updateCaja(
-        idCaja: idCaja,
-        idAlmacen: idAlmacen,
-        nombre: nombre,
-        descripcion: descripcion,
-      ),
-      successToast: 'Caja actualizada.',
+          fotos: resolvedFotos,
+        );
+        return (updated, wdb.filterUnreferencedPhotoIds(removedCandidates));
+      },
+      onAfterCommit: (tuple) async {
+        if (tuple.$2.isNotEmpty) {
+          await photoService.deletePhysicalPhotos(tuple.$2);
+        }
+      },
+      successToastBuilder: (tuple) => idCaja == null && tuple.$1 != null
+          ? 'Caja #${tuple.$1!.idCaja} creada.'
+          : 'Caja actualizada.',
     );
   }
 
@@ -837,36 +951,63 @@ class BoxHomeController extends ChangeNotifier {
     required int cantidad,
     int? idCatalogo,
     bool saveToCatalog = false,
-  }) {
-    if (idProductoXCaja == null) {
-      return _runMutation(
-        opCode: 'INSERT_ITEM',
-        summary: 'Agregado "$nombre" en caja #$idCaja',
-        mutator: (wdb) => wdb.addItemToCaja(
-          idCaja: idCaja,
+    List<DraftPhotoItem>? draftPhotos,
+  }) async {
+    final prevFotos = idProductoXCaja != null
+        ? (db?.getItemById(idProductoXCaja)?.fotos ?? const <String>[])
+        : const <String>[];
+    List<String>? resolvedFotos;
+    var removedCandidates = const <String>[];
+
+    return _runMutation<List<String>>(
+      opCode: idProductoXCaja == null ? 'INSERT_ITEM' : 'UPDATE_ITEM',
+      summary: idProductoXCaja == null
+          ? 'Agregado "$nombre" en caja #$idCaja'
+          : 'Editado ítem "$nombre"',
+      beforeLock: draftPhotos == null
+          ? null
+          : () async {
+              final r = await photoService.resolveDraftPhotos(
+                previousFileIds: prevFotos,
+                draftItems: draftPhotos,
+              );
+              resolvedFotos = r.finalFileIds;
+              removedCandidates = r.removedCandidateIds;
+            },
+      mutator: (wdb) {
+        if (idProductoXCaja == null) {
+          wdb.addItemToCaja(
+            idCaja: idCaja,
+            nombre: nombre,
+            descripcion: descripcion,
+            fotos: resolvedFotos ?? const [],
+            mostrarCantidad: mostrarCantidad,
+            cantidad: cantidad,
+            idCatalogo: idCatalogo,
+            saveToCatalog: saveToCatalog,
+          );
+          return const <String>[];
+        }
+        wdb.updateItem(
+          idProductoXCaja: idProductoXCaja,
           nombre: nombre,
           descripcion: descripcion,
+          fotos: resolvedFotos,
           mostrarCantidad: mostrarCantidad,
           cantidad: cantidad,
           idCatalogo: idCatalogo,
           saveToCatalog: saveToCatalog,
-        ),
-        successToast: 'Producto guardado en la caja.',
-      );
-    }
-    return _runMutation(
-      opCode: 'UPDATE_ITEM',
-      summary: 'Editado ítem "$nombre"',
-      mutator: (wdb) => wdb.updateItem(
-        idProductoXCaja: idProductoXCaja,
-        nombre: nombre,
-        descripcion: descripcion,
-        mostrarCantidad: mostrarCantidad,
-        cantidad: cantidad,
-        idCatalogo: idCatalogo,
-        saveToCatalog: saveToCatalog,
-      ),
-      successToast: 'Producto actualizado.',
+        );
+        return wdb.filterUnreferencedPhotoIds(removedCandidates);
+      },
+      onAfterCommit: (unreferencedIds) async {
+        if (unreferencedIds.isNotEmpty) {
+          await photoService.deletePhysicalPhotos(unreferencedIds);
+        }
+      },
+      successToast: idProductoXCaja == null
+          ? 'Producto guardado en la caja.'
+          : 'Producto actualizado.',
     );
   }
 
@@ -884,6 +1025,7 @@ class BoxHomeController extends ChangeNotifier {
     required int targetCajaId,
     required int qty,
   }) {
+    final wasCounted = db?.getItemById(idProductoXCaja)?.mostrarCantidad ?? false;
     return _runMutation(
       opCode: 'MOVE_ATOMIC',
       summary: 'Movimiento atómico hacia caja #$targetCajaId',
@@ -892,7 +1034,9 @@ class BoxHomeController extends ChangeNotifier {
         targetCajaId: targetCajaId,
         qty: qty,
       ),
-      successToast: 'Producto movido a la Caja #$targetCajaId.',
+      successToast: wasCounted
+          ? 'Movidas $qty unidad(es) a la Caja #$targetCajaId.'
+          : 'Producto movido a la Caja #$targetCajaId.',
     );
   }
 
@@ -924,20 +1068,32 @@ class BoxHomeController extends ChangeNotifier {
   Future<bool> purgeEntity(String kind, int id) {
     return _runMutation<List<String>>(
       opCode: 'PURGE_DRIVE',
-      summary: 'Purga física de $kind #$id',
+      summary: 'Purga física de $kind #$id + borrado de .jpg en Drive',
       mutator: (wdb) => wdb.purgeEntity(kind, id),
-      photoIdsToDeleteOnDrive: (photoIds) => photoIds,
-      successToast: 'Elemento eliminado definitivamente.',
+      onAfterCommit: (unreferencedPhotoIds) async {
+        if (unreferencedPhotoIds.isNotEmpty) {
+          await photoService.deletePhysicalPhotos(unreferencedPhotoIds);
+        }
+      },
+      successToastBuilder: (photoIds) => photoIds.isEmpty
+          ? 'Elemento eliminado definitivamente.'
+          : 'Elemento y ${photoIds.length} foto(s) eliminados definitivamente.',
     );
   }
 
   Future<bool> purgeAllArchived(String filterKind) {
     return _runMutation<List<String>>(
       opCode: 'PURGE_ALL_DRIVE',
-      summary: 'Vaciar papelera ($filterKind)',
+      summary: 'Vaciar papelera ($filterKind) + borrado de .jpg en Drive',
       mutator: (wdb) => wdb.purgeAllArchived(filterKind: filterKind),
-      photoIdsToDeleteOnDrive: (photoIds) => photoIds,
-      successToast: 'Papelera vaciada definitivamente.',
+      onAfterCommit: (unreferencedPhotoIds) async {
+        if (unreferencedPhotoIds.isNotEmpty) {
+          await photoService.deletePhysicalPhotos(unreferencedPhotoIds);
+        }
+      },
+      successToastBuilder: (photoIds) => photoIds.isEmpty
+          ? 'Papelera vaciada definitivamente.'
+          : 'Papelera vaciada (${photoIds.length} foto(s) eliminadas de Drive).',
     );
   }
 

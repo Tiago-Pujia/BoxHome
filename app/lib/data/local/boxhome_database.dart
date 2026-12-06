@@ -1046,13 +1046,27 @@ class BoxHomeDatabase {
         final mergedQty = existingTarget.cantidad + amount;
         final showQty =
             existingTarget.mostrarCantidad || src.mostrarCantidad || mergedQty > 1;
+        final mergedFotos = <String>[
+          ...existingTarget.fotos,
+          for (final fid in src.fotos)
+            if (!existingTarget.fotos.contains(fid)) fid,
+        ];
+        final cappedFotos = mergedFotos.length > 8
+            ? mergedFotos.sublist(0, 8)
+            : mergedFotos;
         rawDb.execute(
           '''
           UPDATE tbl_producto_x_caja
-          SET cantidad = ?, mostrar_cantidad = ?, fecha_modificacion = ?
+          SET cantidad = ?, mostrar_cantidad = ?, fotos = ?, fecha_modificacion = ?
           WHERE id_producto_x_caja = ?;
           ''',
-          [mergedQty, showQty ? 1 : 0, ts, existingTarget.idProductoXCaja],
+          [
+            mergedQty,
+            showQty ? 1 : 0,
+            encodeFotosJson(cappedFotos),
+            ts,
+            existingTarget.idProductoXCaja,
+          ],
         );
       } else {
         rawDb.execute(
@@ -1146,10 +1160,85 @@ class BoxHomeDatabase {
     });
   }
 
+  /// Devuelve únicamente los `fileId` de `candidateIds` que ya no están
+  /// referenciados en ninguna fila activa ni archivada de SQLite.
+  List<String> filterUnreferencedPhotoIds(Iterable<String> candidateIds) {
+    final candidates = candidateIds
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toSet();
+    if (candidates.isEmpty) return const [];
+
+    final referenced = <String>{};
+    for (final table in const [
+      'tbl_almacen',
+      'tbl_caja',
+      'tbl_producto_x_caja',
+    ]) {
+      final rows = rawDb.select(
+        'SELECT fotos FROM $table WHERE fotos IS NOT NULL;',
+      );
+      for (final r in rows) {
+        referenced.addAll(decodeFotosJson(r['fotos']));
+      }
+    }
+
+    return candidates
+        .where((fid) => !referenced.contains(fid))
+        .toList(growable: false);
+  }
+
+  /// Calcula la cantidad total de fotos únicas asociadas a una entidad en
+  /// papelera (incluyendo hijos en cascada para almacenes y cajas).
+  int countCascadePhotosForEntity(String kind, int id) {
+    final ids = <String>{};
+    switch (kind) {
+      case 'producto':
+        final it = getItemById(id);
+        if (it != null) ids.addAll(it.fotos);
+      case 'caja':
+        final box = getCajaById(id);
+        if (box != null) {
+          ids.addAll(box.fotos);
+          final rows = rawDb.select(
+            'SELECT fotos FROM tbl_producto_x_caja WHERE id_caja = ?;',
+            [id],
+          );
+          for (final r in rows) {
+            ids.addAll(decodeFotosJson(r['fotos']));
+          }
+        }
+      case 'almacen':
+        final alm = getAlmacenById(id);
+        if (alm != null) {
+          ids.addAll(alm.fotos);
+          final boxes = rawDb.select(
+            'SELECT id_caja, fotos FROM tbl_caja WHERE id_almacen = ?;',
+            [id],
+          );
+          for (final b in boxes) {
+            final cid = b['id_caja']! as int;
+            ids.addAll(decodeFotosJson(b['fotos']));
+            final items = rawDb.select(
+              'SELECT fotos FROM tbl_producto_x_caja WHERE id_caja = ?;',
+              [cid],
+            );
+            for (final r in items) {
+              ids.addAll(decodeFotosJson(r['fotos']));
+            }
+          }
+        }
+    }
+    return ids.length;
+  }
+
   /// Purga físicamente un registro en papelera y devuelve la lista de `fileId`
-  /// de fotos asociadas para su eliminación coordinada en `/fotos/` de Drive.
+  /// de fotos asociadas que quedaron sin referencias para su eliminación en Drive.
   List<String> purgeEntity(String kind, int id) {
-    return runInTransaction(() => _purgeEntityInternal(kind, id));
+    return runInTransaction(() {
+      final candidates = _purgeEntityInternal(kind, id);
+      return filterUnreferencedPhotoIds(candidates);
+    });
   }
 
   List<String> purgeAllArchived({String filterKind = 'all'}) {
@@ -1181,7 +1270,7 @@ class BoxHomeDatabase {
           );
         }
       }
-      return deletedFileIds.toSet().toList(growable: false);
+      return filterUnreferencedPhotoIds(deletedFileIds);
     });
   }
 
