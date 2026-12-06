@@ -55,7 +55,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Fase 5 — Navegación y Experiencia tipo Navegador Web *(Siguiente)*
+## Fase 5 — Navegación y Experiencia tipo Navegador Web *(Completada)*
 
 **Objetivo:** Dotar al cliente final en Flutter (`app/`) de la ergonomía, atajos y flujo de navegación propios de un navegador web moderno manteniendo arquitectura de **ventana única**, fidelidad visual estricta respecto a `prototipo/` y respeto total por la conectividad obligatoria (`RNF-04`) y el protocolo de bloqueo en Google Drive:
 
@@ -81,7 +81,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Fase 6 — Empaquetado Multiplataforma, Releases y Sitio Informativo
+## Fase 6 — Empaquetado Multiplataforma, Releases y Sitio Informativo *(Siguiente)*
 
 * Automatización de compilación y publicación gratuita en **GitHub Releases** para:
   * **Android** (`.apk`)
