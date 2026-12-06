@@ -1,0 +1,278 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:boxhome/data/drive/drive_api_client.dart';
+import 'package:boxhome/data/drive/drive_credentials_store.dart';
+import 'package:boxhome/data/drive/drive_sync_engine.dart';
+import 'package:boxhome/data/drive/google_oauth_service.dart';
+import 'package:boxhome/data/local/boxhome_database.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class FakeDriveNode {
+  FakeDriveNode({
+    required this.id,
+    required this.name,
+    required this.mimeType,
+    this.parentId,
+    required this.bytes,
+    required this.etag,
+  });
+
+  final String id;
+  final String name;
+  final String mimeType;
+  final String? parentId;
+  Uint8List bytes;
+  String etag;
+  bool trashed = false;
+}
+
+/// Servidor Google Drive v3 simulado en memoria con validación estricta `If-Match`.
+class FakeGoogleDriveRemote implements DriveRemoteDataSource {
+  final Map<String, FakeDriveNode> _nodes = {};
+  int _seq = 1;
+  int _rev = 100;
+  bool simulatePreconditionRaceOnNextPatch = false;
+
+  String _nextEtag() => '"etag-rev-${++_rev}"';
+
+  int countFilesNamed(String name) =>
+      _nodes.values.where((n) => n.name == name && !n.trashed).length;
+
+  FakeDriveNode nodeById(String id) => _nodes[id]!;
+
+  @override
+  Future<DriveFileMetadata> createFolder({
+    required String name,
+    String? parentId,
+  }) async {
+    final id = 'folder_${_seq++}';
+    final node = FakeDriveNode(
+      id: id,
+      name: name,
+      mimeType: 'application/vnd.google-apps.folder',
+      parentId: parentId,
+      bytes: Uint8List(0),
+      etag: _nextEtag(),
+    );
+    _nodes[id] = node;
+    return _toMeta(node);
+  }
+
+  @override
+  Future<DriveFileMetadata> createFileOnce({
+    required String name,
+    required String parentId,
+    required String mimeType,
+    required List<int> bytes,
+    bool keepRevisionForever = false,
+  }) async {
+    final id = 'file_${_seq++}';
+    final node = FakeDriveNode(
+      id: id,
+      name: name,
+      mimeType: mimeType,
+      parentId: parentId,
+      bytes: Uint8List.fromList(bytes),
+      etag: _nextEtag(),
+    );
+    _nodes[id] = node;
+    return _toMeta(node);
+  }
+
+  @override
+  Future<DriveFileMetadata> getMetadata(String fileId) async {
+    final node = _nodes[fileId];
+    if (node == null || node.trashed) {
+      throw DriveResourceNotAccessibleException(
+        resourceId: fileId,
+        statusCode: 404,
+      );
+    }
+    return _toMeta(node);
+  }
+
+  @override
+  Future<List<DriveFileMetadata>> listChildrenInFolder(String folderId) async {
+    await getMetadata(folderId);
+    return _nodes.values
+        .where((n) => n.parentId == folderId && !n.trashed)
+        .map(_toMeta)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<DriveDownloadedFile> downloadFile(String fileId) async {
+    final node = _nodes[fileId];
+    if (node == null || node.trashed) {
+      throw DriveResourceNotAccessibleException(
+        resourceId: fileId,
+        statusCode: 404,
+      );
+    }
+    return DriveDownloadedFile(
+      metadata: _toMeta(node),
+      bytes: Uint8List.fromList(node.bytes),
+    );
+  }
+
+  @override
+  Future<DriveFileMetadata> updateFileConditional({
+    required String fileId,
+    required List<int> bytes,
+    required String mimeType,
+    String? ifMatchEtag,
+    bool keepRevisionForever = false,
+  }) async {
+    final node = _nodes[fileId]!;
+    if (simulatePreconditionRaceOnNextPatch) {
+      simulatePreconditionRaceOnNextPatch = false;
+      node.etag = _nextEtag();
+      throw DrivePreconditionFailedException(
+        fileId: fileId,
+        attemptedEtag: ifMatchEtag,
+      );
+    }
+    if (ifMatchEtag != null && ifMatchEtag != node.etag) {
+      throw DrivePreconditionFailedException(
+        fileId: fileId,
+        attemptedEtag: ifMatchEtag,
+      );
+    }
+    node
+      ..bytes = Uint8List.fromList(bytes)
+      ..etag = _nextEtag();
+    return _toMeta(node);
+  }
+
+  @override
+  Future<void> deleteFile(String fileId) async {
+    _nodes.remove(fileId);
+  }
+
+  DriveFileMetadata _toMeta(FakeDriveNode node) => DriveFileMetadata(
+    id: node.id,
+    name: node.name,
+    mimeType: node.mimeType,
+    etag: node.etag,
+  );
+}
+
+void main() {
+  group('Protocolo de bloqueo Google Drive (.lock + If-Match + TTL + .bak)', () {
+    test('valida alcances no sensibles drive.file y desafío PKCE S256', () {
+      expect(
+        () => GoogleOAuthService.assertNonSensitiveScopes([
+          'https://www.googleapis.com/auth/drive',
+        ]),
+        throwsArgumentError,
+      );
+      expect(
+        () => GoogleOAuthService.assertNonSensitiveScopes(kAllowedBoxHomeScopes),
+        returnsNormally,
+      );
+
+      // Vector oficial RFC 7636 Appendix B
+      const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+      expect(
+        GoogleOAuthService.computePkceChallengeS256(verifier),
+        equals('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'),
+      );
+    });
+
+    test('opera sobre un único lock_file_id sin recrearlo y libera a "free"', () async {
+      final tmpDir = Directory.systemTemp.createTempSync('boxhome_drive_sync_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+
+      var now = DateTime.utc(2026, 12, 5, 21, 0, 0);
+      var online = true;
+      final remote = FakeGoogleDriveRemote();
+      final store = DriveCredentialsStore(InMemorySecureKeyValueStore());
+      final engine = DriveSyncEngine(
+        remote: remote,
+        credentialsStore: store,
+        workspaceDirectoryPath: tmpDir.path,
+        isOnlineCheck: () async => online,
+        clock: () => now,
+      );
+
+      final binding = await engine.initializeNewInventoryFolder();
+      expect(remote.countFilesNamed('inventario.db.lock'), equals(1));
+      expect(remote.countFilesNamed('inventario.db'), equals(1));
+      expect(remote.countFilesNamed('inventario.db.bak'), equals(1));
+
+      // Dos transacciones sucesivas mantienen el mismo lock_file_id sin duplicados
+      await engine.executeWriteTransaction(
+        operationCode: 'TX_1',
+        summary: 'Alta almacén 1',
+        mutator: (db) => db.createAlmacen(ubicacion: 'Galpón'),
+      );
+      await engine.executeWriteTransaction(
+        operationCode: 'TX_2',
+        summary: 'Alta almacén 2',
+        mutator: (db) => db.createAlmacen(ubicacion: 'Cochera'),
+      );
+
+      expect(remote.countFilesNamed('inventario.db.lock'), equals(1));
+      final finalLock = LockPayload.fromUtf8Bytes(
+        remote.nodeById(binding.lockFileId).bytes,
+      );
+      expect(finalLock.status, equals('free'));
+
+      // Rechaza interacción sin red (RNF-04)
+      online = false;
+      await expectLater(
+        engine.syncReadFromDrive(),
+        throwsA(isA<OfflineOperationBlockedException>()),
+      );
+      online = true;
+
+      // Bloqueo retenido por otro dispositivo antes de vencer TTL (60s)
+      final foreignLock = LockPayload(
+        status: 'locked',
+        deviceId: 'otro-celular-hogar',
+        expiresAtUtc: now.add(const Duration(seconds: 45)),
+      );
+      await remote.updateFileConditional(
+        fileId: binding.lockFileId,
+        bytes: foreignLock.toUtf8Bytes(),
+        mimeType: 'application/json',
+      );
+
+      await expectLater(
+        engine.acquireLock(),
+        throwsA(isA<LockBusyException>()),
+      );
+
+      // Tras superar el TTL de 60 segundos, recupera el bloqueo legítimamente
+      now = now.add(const Duration(seconds: 61));
+      final recovered = await engine.acquireLock();
+      expect(recovered.lockFileId, equals(binding.lockFileId));
+      await engine.releaseLock(recovered);
+
+      // Detecta colisión concurrente HTTP 412 Precondition Failed
+      remote.simulatePreconditionRaceOnNextPatch = true;
+      await expectLater(
+        engine.acquireLock(),
+        throwsA(isA<LockConflictException>()),
+      );
+
+      // Verifica que inventario.db válido contiene los 2 almacenes antes del fallo
+      await engine.syncReadFromDrive();
+      final preCorruptDb = BoxHomeDatabase.open(engine.workingDbPath);
+      expect(preCorruptDb.getActiveAlmacenes().length, equals(2));
+      preCorruptDb.close();
+
+      // Recupera el respaldo previo (N-1: 'Galpón') desde inventario.db.bak si inventario.db se corrompe
+      await remote.updateFileConditional(
+        fileId: binding.dbFileId,
+        bytes: Uint8List.fromList('archivo-corrupto-no-sqlite'.codeUnits),
+        mimeType: 'application/x-sqlite3',
+      );
+      await engine.syncReadFromDrive();
+      final checkDb = BoxHomeDatabase.open(engine.workingDbPath);
+      expect(checkDb.getActiveAlmacenes().single.ubicacion, equals('Galpón'));
+      checkDb.close();
+    });
+  });
+}
