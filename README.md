@@ -3,7 +3,7 @@
 > **Tu inventario del hogar organizado por espacios, cajas y objetos — sin cuentas propias, sin servidores externos y compartido en tu Google Drive.**
 
 [![Licencia: GPL v3](https://img.shields.io/badge/Licencia-GPLv3-blue.svg)](LICENSE)
-[![Estado: Fase 4 Completada](https://img.shields.io/badge/Estado-Fase%204%20(QR%2C%20Deep%20Links%20y%20PDF)-success)](docs/status.md)
+[![Estado: Fase 5 Completada](https://img.shields.io/badge/Estado-Fase%205%20(Navegaci%C3%B3n%20y%20UX%20Browser)-success)](docs/status.md)
 
 ---
 
@@ -57,7 +57,7 @@ BoxHome organiza tus cosas en una jerarquía simple de tres niveles:
 
 ## Capturas de Pantalla e Instalación
 
-> **Estado actual del proyecto:** BoxHome completó las **Fases 1, 2, 3 y 4** ([identidad visual](branding/README.md), [prototipo interactivo](prototipo/README.md) y [aplicación Flutter en `app/`](app/README.md) con núcleo SQLite + `FTS5`, sincronización Google Drive `drive.file` + Picker, CRUD completo, movimiento atómico entre cajas, fotografías comprimidas bajo demanda, papelera con purga física, enlaces profundos `boxhome://`, escáner QR con cámara e imagen, y generación vectorial de etiquetas PDF en A4, Carta y térmica `57 mm`). Los instaladores finales se publicarán conforme avancen las próximas etapas del [roadmap](docs/roadmap.md).
+> **Estado actual del proyecto:** BoxHome completó las **Fases 1 a 5** ([identidad visual](branding/README.md), [prototipo interactivo](prototipo/README.md) y [aplicación Flutter en `app/`](app/README.md) con núcleo SQLite + `FTS5`, sincronización Google Drive `drive.file` + Picker, CRUD completo, movimiento atómico entre cajas, fotografías comprimidas bajo demanda, papelera con purga física, enlaces profundos `boxhome://`, escáner QR con cámara e imagen, generación vectorial de etiquetas PDF y experiencia ergonómica tipo navegador web con historial Back/Forward, atajos, zoom `80%–150%` y guarda de formularios). Los instaladores finales se publicarán en la próxima etapa del [roadmap](docs/roadmap.md).
 
 ### Plataformas Previstas y Distribución Gratuita
 
