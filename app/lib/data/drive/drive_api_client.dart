@@ -40,10 +40,14 @@ class DriveApiException implements Exception {
   const DriveApiException({
     required this.statusCode,
     required this.message,
+    this.activationUrl,
+    this.rawBody,
   });
 
   final int statusCode;
   final String message;
+  final String? activationUrl;
+  final String? rawBody;
 
   @override
   String toString() => 'DriveApiException($statusCode): $message';
@@ -146,8 +150,18 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
   final http.Client _http;
 
   static const _kFolderMime = 'application/vnd.google-apps.folder';
+  // Google Drive REST API v3 no expone `etag` como campo JSON en `fields`
+  // (se recibe únicamente en la cabecera HTTP `ETag`).
   static const _kMetaFields =
-      'id,name,mimeType,etag,headRevisionId,md5Checksum,modifiedTime,trashed';
+      'id,name,mimeType,version,headRevisionId,md5Checksum,modifiedTime,trashed';
+
+  static bool isValidHttpEtag(String? value) {
+    if (value == null) return false;
+    final trimmed = value.trim();
+    if (trimmed.length < 2) return false;
+    return (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+        (trimmed.startsWith('W/"') && trimmed.endsWith('"'));
+  }
 
   Future<Map<String, String>> _authHeaders([Map<String, String>? extra]) async {
     final token = await accessTokenProvider();
@@ -166,6 +180,69 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     return null;
   }
 
+  static ({String message, String? reason, String? activationUrl})
+  _parseGoogleErrorBody(int statusCode, String body) {
+    final trimmed = body.trim();
+    if (trimmed.isEmpty) {
+      return (
+        message: 'Error HTTP $statusCode al comunicar con Google Drive.',
+        reason: null,
+        activationUrl: null,
+      );
+    }
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is Map<String, dynamic>) {
+        final err = decoded['error'];
+        if (err is Map<String, dynamic>) {
+          final rawMsg = (err['message'] as String?)?.trim();
+          String? reason;
+          final errors = err['errors'];
+          if (errors is List && errors.isNotEmpty && errors.first is Map) {
+            reason = ((errors.first as Map)['reason'] as String?)?.trim();
+          }
+          String? activationUrl;
+          final details = err['details'];
+          if (details is List) {
+            for (final d in details) {
+              if (d is Map) {
+                final dReason = (d['reason'] as String?)?.trim();
+                if (dReason == 'SERVICE_DISABLED') {
+                  reason = 'SERVICE_DISABLED';
+                }
+                final meta = d['metadata'];
+                if (meta is Map && meta['activationUrl'] is String) {
+                  activationUrl = (meta['activationUrl'] as String).trim();
+                }
+              }
+            }
+          }
+          if (reason == 'SERVICE_DISABLED' || reason == 'accessNotConfigured') {
+            return (
+              message:
+                  'La API de Google Drive no está habilitada en tu proyecto de Google Cloud. Habilitala y volvé a intentar.',
+              reason: reason,
+              activationUrl: activationUrl,
+            );
+          }
+          if (rawMsg != null && rawMsg.isNotEmpty) {
+            return (
+              message: rawMsg,
+              reason: reason,
+              activationUrl: activationUrl,
+            );
+          }
+        }
+      }
+    } catch (_) {
+      // Cuerpo no JSON: devolvemos un resumen acotado
+    }
+    final compact = trimmed.length > 180
+        ? '${trimmed.substring(0, 180)}…'
+        : trimmed;
+    return (message: compact, reason: null, activationUrl: null);
+  }
+
   Never _throwHttpError(
     http.Response res, {
     String? resourceId,
@@ -177,17 +254,22 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
         attemptedEtag: attemptedEtag,
       );
     }
+    final parsed = _parseGoogleErrorBody(res.statusCode, res.body);
     if ((res.statusCode == 403 || res.statusCode == 404) &&
-        resourceId != null) {
+        resourceId != null &&
+        parsed.reason != 'SERVICE_DISABLED' &&
+        parsed.reason != 'accessNotConfigured') {
       throw DriveResourceNotAccessibleException(
         resourceId: resourceId,
         statusCode: res.statusCode,
-        details: res.body,
+        details: parsed.message,
       );
     }
     throw DriveApiException(
       statusCode: res.statusCode,
-      message: res.body.isNotEmpty ? res.body : 'Error HTTP ${res.statusCode}',
+      message: parsed.message,
+      activationUrl: parsed.activationUrl,
+      rawBody: res.body,
     );
   }
 
@@ -345,8 +427,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
   }) async {
     final extraHeaders = <String, String>{
       'Content-Type': mimeType,
-      if (ifMatchEtag != null && ifMatchEtag.trim().isNotEmpty)
-        'If-Match': ifMatchEtag.trim(),
+      if (isValidHttpEtag(ifMatchEtag)) 'If-Match': ifMatchEtag!.trim(),
     };
     final res = await _http.patch(
       Uri.https('www.googleapis.com', '/upload/drive/v3/files/$fileId', {

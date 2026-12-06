@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/connectivity/connectivity_monitor.dart';
 import '../core/deeplinks/deep_link_service.dart';
@@ -1078,6 +1079,21 @@ class BoxHomeController extends ChangeNotifier {
       showToast(error.message, isError: true);
     } else if (error is OfflineOperationBlockedException) {
       showToast(error.message, isError: true);
+    } else if (error is DriveApiException) {
+      final activationUrl = error.activationUrl;
+      showToast(
+        error.message,
+        isError: true,
+        actionLabel: activationUrl != null ? 'Habilitar API ↗' : null,
+        onAction: activationUrl != null
+            ? () async {
+                await launchUrl(
+                  Uri.parse(activationUrl),
+                  mode: LaunchMode.externalApplication,
+                );
+              }
+            : null,
+      );
     } else {
       showToast(error.toString(), isError: true);
     }

@@ -7,6 +7,8 @@ import 'package:boxhome/data/drive/google_oauth_service.dart';
 import 'package:boxhome/data/local/boxhome_database.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 class FakeDriveNode {
   FakeDriveNode({
@@ -377,6 +379,88 @@ void main() {
         expect(
           () => OAuthClientConfig.importFromGoogleJson('{"installed": {}}'),
           throwsA(isA<FormatException>()),
+        );
+      },
+    );
+
+    test(
+      'GoogleDriveRestApiClient usa campos v3 sin etag, envía If-Match solo con ETag HTTP y formatea SERVICE_DISABLED',
+      () async {
+        final capturedRequests = <http.Request>[];
+        final mockClient = MockClient((req) async {
+          capturedRequests.add(req);
+          if (req.method == 'POST' && req.url.path == '/drive/v3/files') {
+            return http.Response(
+              '{"id":"folder_1","name":"BoxHome","mimeType":"application/vnd.google-apps.folder"}',
+              200,
+              headers: {'etag': '"real-etag-1"'},
+            );
+          }
+          if (req.method == 'PATCH') {
+            return http.Response(
+              '{"id":"file_1","name":"inventario.db.lock","mimeType":"application/json"}',
+              200,
+              headers: {'etag': '"real-etag-2"'},
+            );
+          }
+          return http.Response(
+            '''
+{
+  "error": {
+    "code": 403,
+    "message": "Google Drive API has not been used in project 123 before or it is disabled.",
+    "errors": [{"reason": "accessNotConfigured"}],
+    "details": [
+      {
+        "reason": "SERVICE_DISABLED",
+        "metadata": {
+          "activationUrl": "https://console.developers.google.com/apis/api/drive.googleapis.com/overview?project=123"
+        }
+      }
+    ]
+  }
+}
+''',
+            403,
+          );
+        });
+
+        final api = GoogleDriveRestApiClient(
+          accessTokenProvider: () async => 'test-token',
+          httpClient: mockClient,
+        );
+
+        final folder = await api.createFolder(name: 'BoxHome');
+        expect(folder.etag, equals('"real-etag-1"'));
+        final fields = capturedRequests.first.url.queryParameters['fields']!;
+        expect(fields.split(','), isNot(contains('etag')));
+
+        // ETag HTTP entrecomillado -> incluye cabecera If-Match
+        await api.updateFileConditional(
+          fileId: 'file_1',
+          bytes: const [1, 2],
+          mimeType: 'application/json',
+          ifMatchEtag: '"real-etag-1"',
+        );
+        expect(capturedRequests[1].headers['If-Match'], equals('"real-etag-1"'));
+
+        // headRevisionId sin comillas -> no envía If-Match inválido
+        await api.updateFileConditional(
+          fileId: 'file_1',
+          bytes: const [1, 2],
+          mimeType: 'application/json',
+          ifMatchEtag: '0B_headRevisionIdSinComillas',
+        );
+        expect(capturedRequests[2].headers.containsKey('If-Match'), isFalse);
+
+        // Error SERVICE_DISABLED -> DriveApiException con mensaje claro y activationUrl
+        await expectLater(
+          api.getMetadata('folder_disabled'),
+          throwsA(
+            isA<DriveApiException>()
+                .having((e) => e.activationUrl, 'activationUrl', contains('drive.googleapis.com'))
+                .having((e) => e.message, 'message', contains('habilitada')),
+          ),
         );
       },
     );
