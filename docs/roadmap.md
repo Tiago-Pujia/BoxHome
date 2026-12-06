@@ -44,18 +44,18 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Fase 4 — Códigos QR, Deep Links y Etiquetas PDF *(Siguiente)*
+## Fase 4 — Códigos QR, Deep Links y Etiquetas PDF *(Completada)*
 
-* Implementación de Deep Links (`app_links`):
-  * `boxhome://caja/<id_caja>`
-  * `boxhome://conectar?folder=<id_carpeta_drive>`
-* Compartición de la carpeta del inventario mediante QR o enlace compartible (**RF-08**).
-* Escáner QR con cámara y búsqueda manual por `#ID` o nombre (**RF-06**).
-* Generación y exportación de etiquetas **PDF** en hojas **A4 / Carta** (plancha en grilla `2 × 4`, `3 × 7` y etiqueta grande individual) y formato continuo para **mini impresora térmica portátil (`57 mm`)** (**RF-05**).
+* Implementación de Deep Links (`app_links` + argumentos CLI y manifiestos nativos):
+  * `boxhome://caja/<id_caja>` (sincronización previa con Drive y apertura inmediata con detección de papelera).
+  * `boxhome://conectar?folder=<id_carpeta_drive>` (modal de vinculación de carpeta compartida).
+* Compartición de la carpeta del inventario mediante QR exportable en PNG o enlace compartible (**RF-08**).
+* Escáner QR con cámara nativa (`mobile_scanner`), decodificación desde archivo de imagen (`zxing2`) y búsqueda manual por `#ID` o nombre (**RF-06**).
+* Generación y exportación vectorial de etiquetas **PDF** en hojas **A4 / Carta** (plancha en grilla `2 × 4`, `3 × 7` y etiqueta grande individual `1 × 1`) y formato continuo para **mini impresora térmica portátil (`57 mm`)** (**RF-05**).
 
 ---
 
-## Fase 5 — Navegación y Experiencia tipo Navegador Web
+## Fase 5 — Navegación y Experiencia tipo Navegador Web *(Siguiente)*
 
 **Objetivo:** Dotar al cliente final en Flutter (`app/`) de la ergonomía, atajos y flujo de navegación propios de un navegador web moderno manteniendo arquitectura de **ventana única**, fidelidad visual estricta respecto a `prototipo/` y respeto total por la conectividad obligatoria (`RNF-04`) y el protocolo de bloqueo en Google Drive:
 
