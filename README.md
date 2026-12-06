@@ -3,7 +3,7 @@
 > **Tu inventario del hogar organizado por espacios, cajas y objetos — sin cuentas propias, sin servidores externos y compartido en tu Google Drive.**
 
 [![Licencia: GPL v3](https://img.shields.io/badge/Licencia-GPLv3-blue.svg)](LICENSE)
-[![Estado: Fase 1 Completada](https://img.shields.io/badge/Estado-Fase%201%20(Branding%20y%20Prototipo)-success)](docs/status.md)
+[![Estado: Fase 2 Completada](https://img.shields.io/badge/Estado-Fase%202%20(N%C3%BAcleo%20Flutter%2C%20SQLite%20y%20Drive)-success)](docs/status.md)
 
 ---
 
@@ -57,7 +57,7 @@ BoxHome organiza tus cosas en una jerarquía simple de tres niveles:
 
 ## Capturas de Pantalla e Instalación
 
-> **Estado actual del proyecto:** BoxHome completó la **Fase 1** ([identidad visual](branding/README.md) y [prototipo interactivo](prototipo/README.md)). Las capturas de pantalla de la aplicación Flutter y los instaladores finales se incorporarán conforme avancen las próximas etapas del [roadmap](docs/roadmap.md).
+> **Estado actual del proyecto:** BoxHome completó la **Fase 1** ([identidad visual](branding/README.md) y [prototipo interactivo](prototipo/README.md)) y la **Fase 2** ([núcleo Flutter en `app/`](app/README.md), motor SQLite + `FTS5`, autenticación `drive.file` + Google Picker, bloqueo optimista `.lock` y guardia de conectividad). Los instaladores finales se publicarán conforme avancen las próximas etapas del [roadmap](docs/roadmap.md).
 
 ### Plataformas Previstas y Distribución Gratuita
 
@@ -65,9 +65,9 @@ BoxHome se distribuirá de forma **100% gratuita y directa** a través de **GitH
 
 | Plataforma | Formato de Distribución | Estado |
 | :--- | :--- | :--- |
-| **Android** | Instalador directo `.apk` (con soporte de cámara QR y enlaces directos) | Planificado |
-| **Windows** | Instalador / ejecutable portable `.exe` | Planificado |
-| **Linux** | `AppImage`, `.deb` (Debian/Ubuntu), paquetes **Arch** y **Fedora** | Planificado |
+| **Android** | Instalador directo `.apk` (con soporte de cámara QR y enlaces directos) | En desarrollo (`app/`) |
+| **Windows** | Instalador / ejecutable portable `.exe` | En desarrollo (`app/`) |
+| **Linux** | `AppImage`, `.deb` (Debian/Ubuntu), paquetes **Arch** y **Fedora** | En desarrollo (`app/`) |
 | **iOS (iPhone) y macOS** | Documentado para evaluación futura *(sin suscripciones pagas de Apple Store)* | Futuro |
 
 ---
