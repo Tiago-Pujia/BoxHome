@@ -888,7 +888,12 @@ class TrashView extends StatelessWidget {
               ? a.descripcion!
               : 'Espacio archivado',
           fechaBaja: a.fechaBaja,
-          photoCount: a.fotos.length,
+          photoCount:
+              controller.db?.countCascadePhotosForEntity(
+                'almacen',
+                a.idAlmacen,
+              ) ??
+              a.fotos.length,
         ),
       for (final c in archived.cajas)
         _TrashItemRowData(
@@ -898,7 +903,9 @@ class TrashView extends StatelessWidget {
           contextText:
               'Almacén: ${controller.db?.getAlmacenById(c.idAlmacen)?.ubicacion ?? '—'}',
           fechaBaja: c.fechaBaja,
-          photoCount: c.fotos.length,
+          photoCount:
+              controller.db?.countCascadePhotosForEntity('caja', c.idCaja) ??
+              c.fotos.length,
         ),
       for (final p in archived.productos)
         _TrashItemRowData(

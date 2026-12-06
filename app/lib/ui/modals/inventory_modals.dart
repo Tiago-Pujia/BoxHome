@@ -5,8 +5,10 @@ import '../../core/theme/boxhome_tokens.dart';
 import '../../data/drive/drive_credentials_store.dart';
 import '../../data/local/boxhome_database.dart';
 import '../../data/models/inventory_models.dart';
+import '../../data/photos/photo_cache_and_sync_service.dart';
 import '../../state/boxhome_controller.dart';
 import '../widgets/boxhome_primitives.dart';
+import '../widgets/photo_widgets.dart';
 
 class _BoxHomeModalShell extends StatelessWidget {
   const _BoxHomeModalShell({
@@ -119,59 +121,74 @@ Future<void> showAlmacenModal(
 }) async {
   final ubicCtrl = TextEditingController(text: existing?.ubicacion ?? '');
   final descCtrl = TextEditingController(text: existing?.descripcion ?? '');
+  var draftPhotos = <DraftPhotoItem>[
+    for (final fid in existing?.fotos ?? const <String>[])
+      DraftPhotoItem.existing(fileId: fid),
+  ];
 
   await showDialog<void>(
     context: context,
-    builder: (ctx) => _BoxHomeModalShell(
-      title: existing != null
-          ? 'Editar Almacén #${existing.idAlmacen}'
-          : 'Nuevo Almacén',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _fieldLabel('Ubicación *'),
-          TextField(
-            controller: ubicCtrl,
-            autofocus: true,
-            decoration: const InputDecoration(
-              hintText: 'Ej: Galpón - Piso de arriba',
-            ),
-          ),
-          const SizedBox(height: 12),
-          _fieldLabel('Descripción'),
-          TextField(
-            controller: descCtrl,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              hintText: 'Estantería o referencia visual...',
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              BoxHomeButton(
-                label: 'Cancelar',
-                onPressed: () => Navigator.of(ctx).pop(),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModalState) => _BoxHomeModalShell(
+        title: existing != null
+            ? 'Editar Almacén #${existing.idAlmacen}'
+            : 'Nuevo Almacén',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _fieldLabel('Ubicación *'),
+            TextField(
+              controller: ubicCtrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'Ej: Galpón - Piso de arriba',
               ),
-              const SizedBox(width: 8),
-              BoxHomeButton(
-                label: 'Guardar',
-                variant: BoxHomeButtonVariant.primary,
-                onPressed: () async {
-                  final ubic = ubicCtrl.text.trim();
-                  if (ubic.isEmpty) return;
-                  Navigator.of(ctx).pop();
-                  await controller.saveAlmacen(
-                    idAlmacen: existing?.idAlmacen,
-                    ubicacion: ubic,
-                    descripcion: descCtrl.text,
-                  );
-                },
+            ),
+            const SizedBox(height: 12),
+            _fieldLabel('Descripción'),
+            TextField(
+              controller: descCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                hintText: 'Estantería o referencia visual...',
               ),
-            ],
-          ),
-        ],
+            ),
+            const SizedBox(height: 12),
+            ModalPhotoPickerField(
+              controller: controller,
+              label: 'Foto del espacio (opcional)',
+              items: draftPhotos,
+              sampleScene: 'warehouse',
+              onChanged: (next) => setModalState(() => draftPhotos = next),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                BoxHomeButton(
+                  label: 'Cancelar',
+                  onPressed: () => Navigator.of(ctx).pop(),
+                ),
+                const SizedBox(width: 8),
+                BoxHomeButton(
+                  label: 'Guardar',
+                  variant: BoxHomeButtonVariant.primary,
+                  onPressed: () async {
+                    final ubic = ubicCtrl.text.trim();
+                    if (ubic.isEmpty) return;
+                    Navigator.of(ctx).pop();
+                    await controller.saveAlmacen(
+                      idAlmacen: existing?.idAlmacen,
+                      ubicacion: ubic,
+                      descripcion: descCtrl.text,
+                      draftPhotos: draftPhotos,
+                    );
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -200,6 +217,10 @@ Future<void> showCajaModal(
 
   final nombreCtrl = TextEditingController(text: existing?.nombre ?? '');
   final descCtrl = TextEditingController(text: existing?.descripcion ?? '');
+  var draftPhotos = <DraftPhotoItem>[
+    for (final fid in existing?.fotos ?? const <String>[])
+      DraftPhotoItem.existing(fileId: fid),
+  ];
 
   await showDialog<void>(
     context: context,
@@ -241,6 +262,14 @@ Future<void> showCajaModal(
                 hintText: 'Color, tapa, tamaño...',
               ),
             ),
+            const SizedBox(height: 12),
+            ModalPhotoPickerField(
+              controller: controller,
+              label: 'Foto de la caja (opcional)',
+              items: draftPhotos,
+              sampleScene: 'christmas_box',
+              onChanged: (next) => setModalState(() => draftPhotos = next),
+            ),
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
@@ -262,6 +291,7 @@ Future<void> showCajaModal(
                       idAlmacen: selectedAlmId,
                       nombre: nombre,
                       descripcion: descCtrl.text,
+                      draftPhotos: draftPhotos,
                     );
                   },
                 ),
@@ -509,6 +539,10 @@ Future<void> showItemModal(
   var linkedCatalogId = existing?.idCatalogo;
   var browseCatalog = false;
   var saveToCatalog = false;
+  var draftPhotos = <DraftPhotoItem>[
+    for (final fid in existing?.fotos ?? const <String>[])
+      DraftPhotoItem.existing(fileId: fid),
+  ];
 
   await showDialog<void>(
     context: context,
@@ -663,6 +697,15 @@ Future<void> showItemModal(
                   hintText: 'Medidas, estado, color...',
                 ),
               ),
+              const SizedBox(height: 12),
+              ModalPhotoPickerField(
+                controller: controller,
+                label: 'Fotos del producto (opcional)',
+                items: draftPhotos,
+                allowMultiple: true,
+                sampleScene: 'lights',
+                onChanged: (next) => setModalState(() => draftPhotos = next),
+              ),
               if (linkedCat == null) ...[
                 const SizedBox(height: 12),
                 InkWell(
@@ -744,6 +787,7 @@ Future<void> showItemModal(
                         cantidad: parsedQty,
                         idCatalogo: linkedCatalogId,
                         saveToCatalog: saveToCatalog,
+                        draftPhotos: draftPhotos,
                       );
                     },
                   ),
