@@ -88,58 +88,81 @@ En el menú lateral, abrí **`Público`** (`/auth/audience`):
 
 * **`Tipo de usuario`**: **`Usuarios externos`** (`Marcar como interno` permanece deshabilitado fuera de organizaciones de Google Workspace).
 * **Durante desarrollo / pruebas privadas (`Prueba`):**
-  * Podés mantener la aplicación en estado **Prueba** y listar los correos de prueba en `Usuarios de prueba` (máximo 100 usuarios).
-  * **Limitación clave:** mientras permanezca en *Prueba*, Google hace caducar los *refresh tokens* cada **7 días**, obligando a volver a iniciar sesión semanalmente.
-* **Para lanzamiento público en GitHub Releases (`En producción`):**
-  * Pulsá publicar para pasar a **`En producción`** y completá las comprobaciones en **`Centro de verificación`** (`/auth/verification`): **`Branding status`** (`Ver información de la marca`) y **`Data access status`** (`Ver acceso a los datos`).
-  * Como se utiliza exclusivamente `.../auth/drive.file` (no sensible), **no hay auditoría CASA paga** ni límite operativo de usuarios una vez aprobada la marca/alcance.
+  * Podés mantener la aplicación en estado **Prueba** y listar los correos autorizados en `Usuarios de prueba` (máximo 100 usuarios).
+  * **Limitación clave:** mientras permanezca en *Prueba*, Google hace caducar los *refresh tokens* cada **7 días** (no se pierde ningún dato; simplemente pide volver a tocar *"Iniciar sesión con Google Drive"*).
+* **Para uso continuo o lanzamiento público (`En producción`):**
+  * Pulsá **Publicar aplicación** para pasar a **`En producción`**. Esto elimina el vencimiento de 7 días y permite que cualquier persona agregada con **Agregar persona** inicie sesión sin tener que cargarla en *Usuarios de prueba*.
+  * Completá luego las comprobaciones gratuitas en **`Centro de verificación`** (`/auth/verification`): **`Branding status`** (`Ver información de la marca`) y **`Data access status`** (`Ver acceso a los datos`). Como se utiliza exclusivamente `.../auth/drive.file` (no sensible), **no hay auditoría CASA paga** ni límite operativo de usuarios una vez aprobada.
 
 ![Google Auth Platform — Público y límite de usuarios de OAuth](imgs/gcp_3_oauth_publico.png)
 
 ---
 
-### Paso 5: Crear los Clientes OAuth 2.0 (`/auth/clients/create`) y Clave de API
+### Paso 5: Crear Cliente OAuth 2.0 (`/auth/clients/create`) y Clave de API
 
-Google exige crear **un ID de cliente distinto por plataforma**. Abrí **`Google Auth Platform → Clientes`** (`/auth/clients`) y tocá **`+ Crear cliente`** (`/auth/clients/create`). En **`Tipo de aplicación *`** la consola ofrece: `Aplicación web`, `Android`, `Extensión de Chrome`, `iOS`, `TVs y dispositivos de entrada limitada` y `App de escritorio`.
+Abrí **`Google Auth Platform → Clientes`** (`/auth/clients`) y tocá **`+ Crear cliente`** (`/auth/clients/create`).
 
-#### 5.1 Cliente para Android (`.apk`)
-1. Seleccioná **`Tipo de aplicación *`: `Android`**.
-2. Completá:
-   * **`Nombre *`**: por ejemplo `BoxHome Android Release` *(opcionalmente creá otro `BoxHome Android Debug` con la huella de debug)*.
-   * **`Nombre del paquete *`**: el `applicationId` definido en `app/android/` (por ejemplo `io.github.tiago_pujia.boxhome`).
-   * **`Huella digital del certificado SHA-1 *`**: obtenida desde la terminal sobre tu keystore de firma con:
-     ```bash
-     keytool -keystore ruta/a/tu-keystore.jks -list -v
-     ```
-3. *(Opcional)* Podés vincular `Verifica la propiedad de la app` cuando tengas listo el hosting / Asset Links.
-4. Pulsá **Crear** y conservá el `Client ID` generado (los clientes Android no llevan `client_secret`).
+#### 5.1 Cliente OAuth principal (`App de escritorio`, bloque `"installed"`) — Windows, Linux y Android
+1. Seleccioná **`Tipo de aplicación *`: `App de escritorio`**.
+2. Asigná **`Nombre *`**: `BoxHome` y pulsá **Crear**.
+3. Al finalizar, tocá **Descargar JSON** para bajar el archivo `client_secret_*.json` (bloque `"installed"`).
+4. En **BoxHome → Compartir y Ajustes → Configurar credenciales OAuth / Picker**, tocá **Cargar archivo JSON** y seleccioná ese archivo para autocompletar **Client ID Escritorio**, **Client Secret Escritorio** y el **Número de Proyecto GCP (App ID)** sin copiarlos a mano.
+5. En `app/` (Windows, Linux y Android), BoxHome ejecuta el flujo **OAuth 2.0 + PKCE (`S256`)** abriendo el navegador del sistema y recibiendo el código en un servidor *loopback* local (`http://127.0.0.1:<puerto>/oauth2callback`). En Android, tras completar la autorización la página redirige automáticamente a `boxhome://oauth-return` para devolver BoxHome al primer plano antes de canjear el token (evitando bloqueos DNS en segundo plano de Android/Samsung).
+
+*(Opcional: si deseás crear también un cliente nativo de tipo `Android`, cargá el `applicationId` `io.github.tiago_pujia.boxhome` y la huella SHA-1 obtenida con `keytool -keystore ruta/a/tu-keystore.jks -list -v`.)*
 
 ![Crear ID de cliente de OAuth para Android](imgs/gcp_4_oauth_cliente_android.png)
 
-#### 5.2 Cliente para Escritorio (Windows y Linux)
-1. Creá un segundo cliente seleccionando **`Tipo de aplicación *`: `App de escritorio`**.
-2. Asigná **`Nombre *`**: `BoxHome Desktop (Windows/Linux)` y pulsá **Crear**.
-3. Al finalizar, tocá **Descargar JSON** para bajar el archivo `client_secret_*.json` (bloque `"installed"`).
-4. En **BoxHome → Compartir y Ajustes → Configurar credenciales OAuth / Picker**, tocá **Cargar archivo JSON** y seleccioná ese archivo para autocompletar **Client ID Escritorio**, **Client Secret Escritorio** y el **Número de Proyecto GCP (App ID)** sin copiarlos a mano.
-5. En `app/` (Windows/Linux) BoxHome ejecuta el flujo **OAuth 2.0 + PKCE** abriendo el navegador del sistema y recibiendo el código de autorización en un servidor *loopback* local (`http://127.0.0.1:<puerto>/oauth2callback`).
+#### 5.2 Clave de API para Google Picker y Modo Solo Lectura sin cuenta
+*(No hace falta crear un cliente OAuth Web adicional: Google Picker reutiliza directamente el `access_token` activo de la sesión).*
 
-#### 5.3 Cliente Web + Clave de API para Google Picker *(cuando se comparta entre cuentas distintas)*
-1. En **`+ Crear cliente`**, seleccioná **`Aplicación web`**, definí **`Orígenes autorizados de JavaScript`** y **`URIs de redireccionamiento autorizados`** apuntando a la página de enlace/selector en GitHub Pages o al callback autorizado, y descargá su JSON (`"web"`) para importarlo desde **Cargar archivo JSON** (sin pisar las credenciales de Escritorio ya cargadas).
-2. En **`APIs y servicios → Credenciales`** (`/apis/credentials`) → **`+ Crear credenciales → Clave de API`**, generá una clave restringida únicamente por origen HTTP y limitada a la API **`Google Picker API`**.
+1. Abrí **`APIs y servicios → Credenciales`** (`/apis/credentials`) → **`+ Crear credenciales → Clave de API`**.
+2. Editá la clave recién creada (`AIza...`):
+   * **Nombre:** `BoxHome Google Picker`
+   * **Restricciones de aplicación:** **Ninguna** o **Sitios web** agregando `http://127.0.0.1/*` (el puente local de Picker se sirve en `127.0.0.1`).
+   * **Restricciones de API:** elegí **Restringir clave** y marcá únicamente:
+     * **`Google Picker API`** *(para autorizar carpetas compartidas entre distintas cuentas Google bajo `drive.file`)*.
+     * **`Google Drive API`** *(para permitir que usuarios anónimos en modo **Solo lectura sin cuenta** descarguen `inventario.db` y fotos cuando el dueño habilita el enlace público lector)*.
+3. Guardá los cambios y cargá esa clave en **Clave de API de Google Picker** (o en el archivo `--dart-define-from-file` de compilación).
+
+#### 5.3 Preconfiguración en compilaciones oficiales (`--dart-define-from-file`)
+Para distribuir binarios (`.apk`, paquete de Arch, etc.) listos para usar por cualquier persona sin tener que importar un `.json` ni claves manualmente, creá un archivo local **fuera del repositorio** (por ejemplo `~/.config/boxhome/oauth_defines.json` con `chmod 600`):
+
+```json
+{
+  "BOXHOME_DESKTOP_CLIENT_ID": "<tu-client-id>",
+  "BOXHOME_DESKTOP_CLIENT_SECRET": "<tu-client-secret>",
+  "BOXHOME_PICKER_APP_ID": "<numero-de-proyecto-gcp>",
+  "BOXHOME_PICKER_API_KEY": "<tu-api-key>"
+}
+```
+
+Y compilá pasando `--dart-define-from-file="$HOME/.config/boxhome/oauth_defines.json"`:
+```bash
+flutter build linux --release --dart-define-from-file="$HOME/.config/boxhome/oauth_defines.json"
+flutter build apk --release --dart-define-from-file="$HOME/.config/boxhome/oauth_defines.json"
+```
 
 ---
 
-## 4. Flujo Técnico en la App (`app/`) y Seguridad
+## 4. Flujo Técnico en la App (`app/`), Compartición y Seguridad
 
 ### Apertura de inventario propio vs carpeta compartida
 1. **Dispositivo creador o misma cuenta Google:**
-   * BoxHome crea la carpeta raíz en Drive y genera allí una única vez `inventario.db`, `inventario.db.lock` (`status: "free"`) y la subcarpeta `/fotos/`. Como los creó la propia app, `drive.file` autoriza todas las lecturas y escrituras por `fileId` sin pasos extra.
-2. **Otro integrante con cuenta Google distinta (`boxhome://conectar?folder=<ID_CARPETA>`):**
-   * Tras iniciar sesión OAuth en el nuevo dispositivo, si la carpeta compartida todavía no es accesible bajo el scope `drive.file` de esa cuenta, la app lanza el flujo de autorización con **Google Picker** sobre la carpeta compartida para obtener permiso de la app sobre la carpeta y los archivos del inventario.
-   * Todas las escrituras continúan regidas estrictamente por el protocolo optimista descrito en [arquitectura.md](arquitectura.md#3-protocolo-de-sincronización-bloqueo-y-versionado) (`If-Match: <etag>` sobre `lock_file_id`, TTL `60s`, verificación `PRAGMA integrity_check` y control hacia adelante con `PRAGMA user_version`).
+   * BoxHome crea la carpeta raíz en Drive y genera allí una única vez `inventario.db`, `inventario.db.lock` (`status: "free"`), `inventario.db.bak` y la subcarpeta `/fotos/`. Como los creó la propia app, `drive.file` autoriza todas las lecturas y escrituras por `fileId` sin pasos extra.
+   * Si volvés a instalar BoxHome o iniciás sesión en otro dispositivo con tu misma cuenta, el asistente **Crear o vincular carpeta en Google Drive** descubre automáticamente tus carpetas existentes (`name = 'inventario.db' and trashed = false`) para reconectarlas en 1 clic, o acepta pegar un enlace `https://drive.google.com/drive/folders/...` o `boxhome://conectar?folder=...`.
+2. **Invitar a otro integrante como Editor (**Agregar persona**):**
+   * En **Compartir y Ajustes**, tocá **Agregar persona** e ingresá el correo de Google del familiar. BoxHome otorga permiso de **Editor** (`role: writer`) sobre la carpeta mediante `POST /drive/v3/files/{folderId}/permissions`, muestra la lista de **Personas con acceso** y permite revocar permisos con `×`.
+   * El invitado escanea el QR (`boxhome://conectar?folder=<ID>`), toca **Conectar dispositivo** e inicia sesión con su Google. Si es la primera vez desde esa cuenta, BoxHome abre **Google Picker automáticamente** en la pestaña **Compartidos conmigo** para confirmar la carpeta bajo `drive.file` y vuelve solo a la app (`boxhome://oauth-return`).
+3. **Acceso anónimo en modo Solo lectura sin cuenta:**
+   * En **Compartir y Ajustes**, el dueño puede activar la casilla **Permitir ver sin cuenta (solo lectura)** (crea el permiso `type: anyone, role: reader` en la carpeta; desactivarla lo revoca al instante).
+   * Quien escanee el QR desde una app recién instalada puede elegir **Ver sin cuenta (solo lectura)** para explorar almacenes, cajas, búsqueda FTS5 y fotos sin iniciar sesión. Todas las escrituras permanecen bloqueadas y se muestra una barra superior con el botón **Iniciar sesión para editar** para promover el acceso cuando quiera.
+4. **Sincronización optimista en segundo plano y protocolo `.lock`:**
+   * Las escrituras actualizan SQLite local al instante y se encolan de forma serializada hacia Google Drive mostrando el avance porcentual (`Subiendo cambios · XX%`) en la barra superior.
+   * Cada escritura en Drive continúa regida estrictamente por el protocolo optimista de [arquitectura.md](arquitectura.md#3-protocolo-de-sincronización-bloqueo-y-versionado) (`If-Match: <etag>` sobre `lock_file_id`, TTL `60s`, verificación `PRAGMA integrity_check` y control hacia adelante con `PRAGMA user_version`).
 
 ### Reglas de seguridad para credenciales y secretos (Regla 4 de `agents.md`)
-* **Nunca commitear** archivos `client_secret_*.json`, `.jks` / `.keystore`, contraseñas ni tokens en el repositorio Git.
-* Pasar identificadores de compilación para los binarios de release mediante variables de entorno / `--dart-define` en el pipeline de CI o archivos locales ignorados por `.gitignore`.
-* Almacenar tokens OAuth de sesión en el dispositivo **exclusivamente** en **`flutter_secure_storage`** (nunca dentro de `inventario.db` ni en texto plano).
-* Al cerrar sesión o desconectar el inventario desde **Compartir y Ajustes**, revocar/limpiar los tokens locales y vaciar la pila de historial de navegación (ver Fase 5 en [roadmap.md](roadmap.md)).
+* **Nunca commitear** archivos `client_secret_*.json`, `oauth_defines.json`, `.jks` / `.keystore`, contraseñas ni tokens en el repositorio Git.
+* Pasar identificadores de compilación para los binarios de release mediante `--dart-define-from-file` o secretos de CI fuera del repositorio.
+* Almacenar tokens OAuth de sesión en el dispositivo **exclusivamente** en **`flutter_secure_storage`** (o en la **bóveda local cifrada** `0600` con SHA-256 CTR + HMAC-SHA256 cuando un escritorio Linux no dispone de KWallet ni `gnome-keyring`), nunca dentro de `inventario.db` ni en texto plano.
+* Al cerrar sesión o desvincular el inventario desde **Compartir y Ajustes**, revocar/limpiar los tokens locales, limpiar caché de fotos y vaciar la pila de historial de navegación (ver Fase 5 en [roadmap.md](roadmap.md)).
