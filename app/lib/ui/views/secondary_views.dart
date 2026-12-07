@@ -1289,6 +1289,16 @@ class _PdfPaperStage extends StatelessWidget {
               const SizedBox(height: 3),
               buildLocationRow(alm.ubicacion, centered: true),
             ],
+            const SizedBox(height: 3),
+            Text(
+              uri,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: BoxHomeTokens.fontMono,
+                fontSize: 10,
+                color: BoxHomeTokens.slate500,
+              ),
+            ),
           ],
         );
       } else if (isLarge && isMobile) {
