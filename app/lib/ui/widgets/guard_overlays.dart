@@ -466,63 +466,72 @@ class _BoxHomeToastOverlayState extends State<BoxHomeToastOverlay> {
     final borderColor = widget.toast.isError
         ? BoxHomeTokens.red500
         : BoxHomeTokens.emerald500;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final isMobile = screenW <= BoxHomeTokens.mobileBreakpoint;
+    final horizontalMargin = isMobile ? 12.0 : 20.0;
+    final maxToastWidth = (screenW - horizontalMargin * 2).clamp(200.0, 420.0);
 
     return Positioned(
-      right: 20,
-      bottom: 20,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Material(
-          color: Colors.transparent,
-          child: Container(
-            decoration: BoxDecoration(
-              color: BoxHomeTokens.slate900,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: BoxHomeTokens.floatShadow,
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: IntrinsicHeight(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(width: 4, color: borderColor),
-                  Flexible(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 11,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              widget.toast.message,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w500,
+      left: isMobile ? horizontalMargin : null,
+      right: horizontalMargin,
+      bottom: isMobile ? 76 : 20,
+      child: Align(
+        alignment: isMobile ? Alignment.bottomCenter : Alignment.bottomRight,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxToastWidth),
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              decoration: BoxDecoration(
+                color: BoxHomeTokens.slate900,
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: BoxHomeTokens.floatShadow,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: IntrinsicHeight(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(width: 4, color: borderColor),
+                    Flexible(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 11,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                widget.toast.message,
+                                softWrap: true,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
-                          ),
-                          if (widget.toast.actionLabel != null &&
-                              widget.toast.onAction != null) ...[
-                            const SizedBox(width: 12),
-                            _ToastActionButton(
-                              label: widget.toast.actionLabel!,
-                              onTap: () {
-                                final fn = widget.toast.onAction!;
-                                widget.onDismiss(widget.toast.id);
-                                fn();
-                              },
-                            ),
+                            if (widget.toast.actionLabel != null &&
+                                widget.toast.onAction != null) ...[
+                              const SizedBox(width: 12),
+                              _ToastActionButton(
+                                label: widget.toast.actionLabel!,
+                                onTap: () {
+                                  final fn = widget.toast.onAction!;
+                                  widget.onDismiss(widget.toast.id);
+                                  fn();
+                                },
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

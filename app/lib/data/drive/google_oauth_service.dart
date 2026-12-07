@@ -111,8 +111,8 @@ class GoogleOAuthService {
       return cfg.androidClientId.trim();
     }
     throw const OAuthFlowException(
-      'Configurá primero tu Client ID de OAuth 2.0 en Compartir y Ajustes '
-      '(o mediante --dart-define=BOXHOME_DESKTOP_CLIENT_ID).',
+      'Configurá primero tus credenciales OAuth en Compartir y Ajustes '
+      '(podés importar el archivo .json de Google Cloud Console).',
     );
   }
 
