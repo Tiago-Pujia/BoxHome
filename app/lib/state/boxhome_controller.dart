@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -262,7 +262,10 @@ class BoxHomeController extends ChangeNotifier {
         EncryptedLocalVaultStore(directoryPath: appSupportDir.path),
       ),
     );
-    final oauth = GoogleOAuthService(credentialsStore: credentials);
+    final oauth = GoogleOAuthService(
+      credentialsStore: credentials,
+      waitForForeground: _waitForMobileForeground,
+    );
     final driveApi = GoogleDriveRestApiClient(
       accessTokenProvider: oauth.ensureValidAccessToken,
     );
@@ -292,6 +295,35 @@ class BoxHomeController extends ChangeNotifier {
     );
     await controller.initialize();
     return controller;
+  }
+
+  /// En Android (especialmente Samsung One UI / Android 12+), el sistema congela
+  /// el acceso DNS/red mientras la app permanece en segundo plano detrás de Chrome.
+  /// Esperar a que vuelva al estado `resumed` evita `Failed host lookup`.
+  static Future<void> _waitForMobileForeground() async {
+    if (!Platform.isAndroid && !Platform.isIOS) return;
+    final binding = WidgetsBinding.instance;
+    if (binding.lifecycleState == AppLifecycleState.resumed) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      return;
+    }
+    final completer = Completer<void>();
+    late final AppLifecycleListener listener;
+    listener = AppLifecycleListener(
+      onResume: () {
+        if (!completer.isCompleted) completer.complete();
+      },
+    );
+    try {
+      await completer.future.timeout(
+        const Duration(seconds: 30),
+        onTimeout: () {},
+      );
+      // Breve margen para que el firewall de red de Android reactive DNS.
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+    } finally {
+      listener.dispose();
+    }
   }
 
   Future<void> initialize() async {
@@ -860,6 +892,9 @@ class BoxHomeController extends ChangeNotifier {
           'Invitación detectada hacia carpeta folder=$folderId',
         );
         notifyListeners();
+      case OAuthReturnDeepLink():
+        // Retorno silencioso desde Chrome al primer plano de BoxHome tras OAuth/Picker.
+        break;
     }
   }
 

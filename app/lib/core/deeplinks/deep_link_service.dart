@@ -82,6 +82,10 @@ sealed class BoxHomeDeepLinkTarget {
       return null;
     }
 
+    if (host == 'oauth-return') {
+      return const OAuthReturnDeepLink();
+    }
+
     return null;
   }
 }
@@ -96,6 +100,12 @@ final class ConnectFolderDeepLink extends BoxHomeDeepLinkTarget {
   const ConnectFolderDeepLink(this.folderId);
 
   final String folderId;
+}
+
+/// Enlace auxiliar usado en Android tras finalizar OAuth / Google Picker en el
+/// navegador para devolver BoxHome al primer plano antes de canjear el token.
+final class OAuthReturnDeepLink extends BoxHomeDeepLinkTarget {
+  const OAuthReturnDeepLink();
 }
 
 /// Coordinador de ciclo de vida para capturar `getInitialLink()`, `uriLinkStream`
