@@ -189,6 +189,8 @@ abstract interface class DriveRemoteDataSource {
     bool sendNotificationEmail = true,
   });
 
+  Future<DrivePermissionRecord> shareWithAnyoneReadOnly(String fileId);
+
   Future<void> revokePermission({
     required String fileId,
     required String permissionId,
@@ -196,14 +198,19 @@ abstract interface class DriveRemoteDataSource {
 }
 
 /// Implementación HTTP directa sobre Google Drive REST API v3 (`drive.file`),
-/// preservando cabeceras `ETag` e `If-Match` para bloqueo atómico.
+/// preservando cabeceras `ETag` e `If-Match` para bloqueo atómico y lectura
+/// anónima mediante API Key cuando una carpeta está compartida como pública lector.
 class GoogleDriveRestApiClient implements DriveRemoteDataSource {
   GoogleDriveRestApiClient({
     required this.accessTokenProvider,
+    this.hasUserSessionProvider,
+    this.readOnlyApiKeyProvider,
     http.Client? httpClient,
   }) : _http = httpClient ?? http.Client();
 
   final Future<String> Function() accessTokenProvider;
+  final Future<bool> Function()? hasUserSessionProvider;
+  final Future<String?> Function()? readOnlyApiKeyProvider;
   final http.Client _http;
 
   static const _kFolderMime = 'application/vnd.google-apps.folder';
@@ -226,6 +233,30 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
       'Authorization': 'Bearer $token',
       ...?extra,
     };
+  }
+
+  /// Para operaciones de lectura (`GET`), usa Bearer OAuth si el usuario inició
+  /// sesión; si está en modo invitado anónimo, usa `?key=<API_KEY>`.
+  Future<({Map<String, String> headers, Map<String, String> query})>
+  _prepareReadRequest(Map<String, String> baseQuery) async {
+    final hasSession = hasUserSessionProvider == null
+        ? true
+        : await hasUserSessionProvider!();
+    if (hasSession) {
+      return (headers: await _authHeaders(), query: baseQuery);
+    }
+    final apiKey = (await readOnlyApiKeyProvider?.call())?.trim() ?? '';
+    if (apiKey.isEmpty) {
+      throw const DriveApiException(
+        statusCode: 401,
+        message:
+            'Falta la Clave de API de Google para lectura sin cuenta. Iniciá sesión con Google.',
+      );
+    }
+    return (
+      headers: const <String, String>{},
+      query: {...baseQuery, 'key': apiKey},
+    );
   }
 
   static String? _extractEtag(Map<String, String> headers) {
@@ -264,8 +295,9 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
             for (final d in details) {
               if (d is Map) {
                 final dReason = (d['reason'] as String?)?.trim();
-                if (dReason == 'SERVICE_DISABLED') {
-                  reason = 'SERVICE_DISABLED';
+                if (dReason == 'SERVICE_DISABLED' ||
+                    dReason == 'API_KEY_SERVICE_BLOCKED') {
+                  reason = dReason;
                 }
                 final meta = d['metadata'];
                 if (meta is Map && meta['activationUrl'] is String) {
@@ -273,6 +305,14 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
                 }
               }
             }
+          }
+          if (reason == 'API_KEY_SERVICE_BLOCKED') {
+            return (
+              message:
+                  'La Clave de API no tiene habilitada "Google Drive API" en Google Cloud Console. Marcala junto a Google Picker API para habilitar lectura sin cuenta.',
+              reason: reason,
+              activationUrl: activationUrl,
+            );
           }
           if (reason == 'SERVICE_DISABLED' || reason == 'accessNotConfigured') {
             return (
@@ -315,6 +355,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     if ((res.statusCode == 403 || res.statusCode == 404) &&
         resourceId != null &&
         parsed.reason != 'SERVICE_DISABLED' &&
+        parsed.reason != 'API_KEY_SERVICE_BLOCKED' &&
         parsed.reason != 'accessNotConfigured') {
       throw DriveResourceNotAccessibleException(
         resourceId: resourceId,
@@ -358,11 +399,10 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
 
   @override
   Future<DriveFileMetadata> getMetadata(String fileId) async {
+    final req = await _prepareReadRequest({'fields': _kMetaFields});
     final res = await _http.get(
-      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', {
-        'fields': _kMetaFields,
-      }),
-      headers: await _authHeaders(),
+      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', req.query),
+      headers: req.headers,
     );
     if (res.statusCode < 200 || res.statusCode >= 300) {
       _throwHttpError(res, resourceId: fileId);
@@ -375,18 +415,19 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
 
   @override
   Future<List<DriveFileMetadata>> listChildrenInFolder(String folderId) async {
-    // Primero verificamos acceso directo a la carpeta bajo `drive.file`
+    // Primero verificamos acceso directo a la carpeta
     await getMetadata(folderId);
 
     final escapedId = folderId.replaceAll("'", r"\'");
+    final req = await _prepareReadRequest({
+      'q': "'$escapedId' in parents and trashed = false",
+      'pageSize': '100',
+      'orderBy': 'createdTime asc',
+      'fields': 'files($_kMetaFields)',
+    });
     final res = await _http.get(
-      Uri.https('www.googleapis.com', '/drive/v3/files', {
-        'q': "'$escapedId' in parents and trashed = false",
-        'pageSize': '100',
-        'orderBy': 'createdTime asc',
-        'fields': 'files($_kMetaFields)',
-      }),
-      headers: await _authHeaders(),
+      Uri.https('www.googleapis.com', '/drive/v3/files', req.query),
+      headers: req.headers,
     );
     if (res.statusCode < 200 || res.statusCode >= 300) {
       _throwHttpError(res, resourceId: folderId);
@@ -438,11 +479,10 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
   @override
   Future<DriveDownloadedFile> downloadFile(String fileId) async {
     final meta = await getMetadata(fileId);
+    final req = await _prepareReadRequest({'alt': 'media'});
     final mediaRes = await _http.get(
-      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', {
-        'alt': 'media',
-      }),
-      headers: await _authHeaders(),
+      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', req.query),
+      headers: req.headers,
     );
     if (mediaRes.statusCode < 200 || mediaRes.statusCode >= 300) {
       _throwHttpError(mediaRes, resourceId: fileId);
@@ -604,6 +644,26 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
         'type': 'user',
         'role': role,
         'emailAddress': normalizedEmail,
+      }),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(res);
+    }
+    return DrivePermissionRecord.fromJson(
+      jsonDecode(res.body) as Map<String, dynamic>,
+    );
+  }
+
+  @override
+  Future<DrivePermissionRecord> shareWithAnyoneReadOnly(String fileId) async {
+    final res = await _http.post(
+      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId/permissions', {
+        'fields': _kPermissionFields,
+      }),
+      headers: await _authHeaders({'Content-Type': 'application/json'}),
+      body: jsonEncode({
+        'type': 'anyone',
+        'role': 'reader',
       }),
     );
     if (res.statusCode < 200 || res.statusCode >= 300) {

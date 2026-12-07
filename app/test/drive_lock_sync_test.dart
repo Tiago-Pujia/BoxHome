@@ -233,6 +233,30 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
   }
 
   @override
+  Future<DrivePermissionRecord> shareWithAnyoneReadOnly(String fileId) async {
+    final list = _permissions.putIfAbsent(
+      fileId,
+      () => [
+        const DrivePermissionRecord(
+          id: 'perm_owner',
+          type: 'user',
+          role: 'owner',
+          emailAddress: 'propietario@example.com',
+          displayName: 'Propietario',
+        ),
+      ],
+    );
+    list.removeWhere((p) => p.type == 'anyone');
+    final rec = DrivePermissionRecord(
+      id: 'perm_anyone_${_permSeq++}',
+      type: 'anyone',
+      role: 'reader',
+    );
+    list.add(rec);
+    return rec;
+  }
+
+  @override
   Future<void> revokePermission({
     required String fileId,
     required String permissionId,
@@ -788,6 +812,96 @@ void main() {
           controller.sharedMembers.map((m) => m.emailAddress),
           isNot(contains('familiar@gmail.com')),
         );
+      },
+    );
+
+    test(
+      'habilita lectura sin cuenta (anyone: reader), conecta invitado solo lectura y bloquea escrituras',
+      () async {
+        final ownerDir = Directory.systemTemp.createTempSync('boxhome_ro_own_');
+        final guestDir = Directory.systemTemp.createTempSync('boxhome_ro_gst_');
+        addTearDown(() {
+          ownerDir.deleteSync(recursive: true);
+          guestDir.deleteSync(recursive: true);
+        });
+
+        final remote = FakeGoogleDriveRemote();
+
+        // 1. Propietario inicializa carpeta, crea un almacén y activa lectura sin cuenta
+        final ownerStore = DriveCredentialsStore(InMemorySecureKeyValueStore());
+        await ownerStore.saveSessionTokens(
+          OAuthSessionTokens(
+            accessToken: 'owner-token',
+            expiresAtUtc: DateTime.utc(2099, 1, 1),
+            accountEmail: 'dueno@example.com',
+            scope: kGoogleDriveFileScope,
+          ),
+        );
+        final ownerEngine = DriveSyncEngine(
+          remote: remote,
+          credentialsStore: ownerStore,
+          workspaceDirectoryPath: ownerDir.path,
+          isOnlineCheck: () async => true,
+        );
+        final binding = await ownerEngine.initializeNewInventoryFolder(
+          folderName: 'Casa Pública',
+        );
+        final ownerController = BoxHomeController(
+          connectivity: ControllableConnectivityService(initialOnline: true),
+          credentialsStore: ownerStore,
+          oauthService: GoogleOAuthService(credentialsStore: ownerStore),
+          syncEngine: ownerEngine,
+        );
+        addTearDown(ownerController.dispose);
+        await ownerController.initialize();
+        expect(
+          await ownerController.saveAlmacen(ubicacion: 'Depósito Familiar'),
+          isTrue,
+        );
+        expect(await ownerController.setPublicReadOnlyLink(true), isTrue);
+        expect(ownerController.isPublicReadOnlyEnabled, isTrue);
+
+        // 2. Invitado sin sesión conecta por QR en modo solo lectura
+        final guestStore = DriveCredentialsStore(InMemorySecureKeyValueStore());
+        final guestEngine = DriveSyncEngine(
+          remote: remote,
+          credentialsStore: guestStore,
+          workspaceDirectoryPath: guestDir.path,
+          isOnlineCheck: () async => true,
+        );
+        final guestController = BoxHomeController(
+          connectivity: ControllableConnectivityService(initialOnline: true),
+          credentialsStore: guestStore,
+          oauthService: GoogleOAuthService(credentialsStore: guestStore),
+          syncEngine: guestEngine,
+        );
+        addTearDown(guestController.dispose);
+        await guestController.initialize();
+
+        expect(guestController.isSignedIn, isFalse);
+        expect(
+          await guestController.connectAnonymousReadOnlyFolder(binding.folderId),
+          isTrue,
+        );
+        expect(guestController.isReadOnlyGuest, isTrue);
+        expect(
+          guestController.activeAlmacenes.map((a) => a.ubicacion),
+          contains('Depósito Familiar'),
+        );
+
+        // 3. Escrituras bloqueadas en modo solo lectura
+        expect(
+          await guestController.saveAlmacen(ubicacion: 'Intento Bloqueado'),
+          isFalse,
+        );
+        expect(
+          guestController.activeAlmacenes.map((a) => a.ubicacion),
+          isNot(contains('Intento Bloqueado')),
+        );
+
+        // 4. Propietario puede desactivar lectura sin cuenta
+        expect(await ownerController.setPublicReadOnlyLink(false), isTrue);
+        expect(ownerController.isPublicReadOnlyEnabled, isFalse);
       },
     );
   });

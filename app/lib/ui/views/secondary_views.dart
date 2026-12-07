@@ -1898,32 +1898,34 @@ class SettingsAndShareView extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              BoxHomeButton(
-                label: 'Agregar persona',
-                variant: binding != null
-                    ? BoxHomeButtonVariant.primary
-                    : BoxHomeButtonVariant.outline,
-                expandWidth: true,
-                leadingIcon: Icons.person_add_alt_1_rounded,
-                onPressed: () {
-                  if (binding == null) {
-                    if (controller.isSignedIn) {
-                      showDriveFolderSetupModal(context, controller);
-                    } else {
-                      controller.showToast(
-                        'Iniciá sesión y vinculá tu carpeta de Google Drive para agregar personas.',
-                        isError: true,
-                      );
+              if (!controller.isReadOnlyGuest) ...[
+                BoxHomeButton(
+                  label: 'Agregar persona',
+                  variant: binding != null
+                      ? BoxHomeButtonVariant.primary
+                      : BoxHomeButtonVariant.outline,
+                  expandWidth: true,
+                  leadingIcon: Icons.person_add_alt_1_rounded,
+                  onPressed: () {
+                    if (binding == null) {
+                      if (controller.isSignedIn) {
+                        showDriveFolderSetupModal(context, controller);
+                      } else {
+                        controller.showToast(
+                          'Iniciá sesión y vinculá tu carpeta de Google Drive para agregar personas.',
+                          isError: true,
+                        );
+                      }
+                      return;
                     }
-                    return;
-                  }
-                  showShareWithPersonModal(context, controller);
-                },
-              ),
-              const SizedBox(height: 8),
+                    showShareWithPersonModal(context, controller);
+                  },
+                ),
+                const SizedBox(height: 8),
+              ],
               BoxHomeButton(
                 label: 'Copiar enlace de invitación',
-                variant: binding != null
+                variant: (binding != null && !controller.isReadOnlyGuest)
                     ? BoxHomeButtonVariant.outline
                     : BoxHomeButtonVariant.primary,
                 expandWidth: true,
@@ -1977,7 +1979,70 @@ class SettingsAndShareView extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 12),
-                _SharedMembersSection(controller: controller),
+                if (!controller.isReadOnlyGuest) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: BoxHomeTokens.slate50,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: BoxHomeTokens.slate200),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Checkbox(
+                          value: controller.isPublicReadOnlyEnabled,
+                          visualDensity: VisualDensity.compact,
+                          onChanged: controller.isUpdatingPublicReadOnly
+                              ? null
+                              : (val) => controller.setPublicReadOnlyLink(
+                                  val ?? false,
+                                ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: InkWell(
+                            onTap: controller.isUpdatingPublicReadOnly
+                                ? null
+                                : () => controller.setPublicReadOnlyLink(
+                                    !controller.isPublicReadOnlyEnabled,
+                                  ),
+                            child: const Padding(
+                              padding: EdgeInsets.only(top: 2),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Permitir ver sin cuenta (solo lectura)',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: BoxHomeTokens.slate800,
+                                    ),
+                                  ),
+                                  SizedBox(height: 2),
+                                  Text(
+                                    'Quien escanee tu QR podrá ver cajas, objetos y fotos sin iniciar sesión (no podrá editar).',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: BoxHomeTokens.slate500,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _SharedMembersSection(controller: controller),
+                ],
               ],
             ],
           ),
@@ -1987,15 +2052,20 @@ class SettingsAndShareView extends StatelessWidget {
 
     final driveStatusPill = !controller.isOnline
         ? const BoxHomePill(text: 'Sin red', tone: BoxHomePillTone.danger)
-        : controller.isDriveFolderLinked
+        : controller.isReadOnlyGuest
             ? const BoxHomePill(
-                text: 'Conectada',
-                tone: BoxHomePillTone.emerald,
+                text: 'Solo lectura',
+                tone: BoxHomePillTone.id,
               )
-            : const BoxHomePill(
-                text: 'SQLite local',
-                tone: BoxHomePillTone.slate,
-              );
+            : controller.isDriveFolderLinked
+                ? const BoxHomePill(
+                    text: 'Conectada',
+                    tone: BoxHomePillTone.emerald,
+                  )
+                : const BoxHomePill(
+                    text: 'SQLite local',
+                    tone: BoxHomePillTone.slate,
+                  );
 
     final driveCard = BoxHomeCard(
       child: Column(
@@ -2031,7 +2101,9 @@ class SettingsAndShareView extends StatelessWidget {
                 value: session?.accountEmail ??
                     (controller.isSignedIn
                         ? 'Sesión activa (drive.file)'
-                        : 'No autenticada'),
+                        : controller.isReadOnlyGuest
+                            ? 'Invitado (solo lectura)'
+                            : 'No autenticada'),
               ),
               const SizedBox(height: 10),
               _SettingsKvRow(
@@ -2046,12 +2118,22 @@ class SettingsAndShareView extends StatelessWidget {
             children: [
               if (!controller.isSignedIn) ...[
                 BoxHomeButton(
-                  label: 'Iniciar sesión con Google Drive (drive.file)',
+                  label: controller.isReadOnlyGuest
+                      ? 'Iniciar sesión con Google para editar'
+                      : 'Iniciar sesión con Google Drive (drive.file)',
                   variant: BoxHomeButtonVariant.primary,
                   expandWidth: true,
                   onPressed: controller.signInWithGoogleDrive,
                 ),
                 const SizedBox(height: 8),
+                if (binding != null) ...[
+                  BoxHomeButton(
+                    label: 'Actualizar inventario desde Google Drive',
+                    expandWidth: true,
+                    onPressed: controller.refreshFromDrive,
+                  ),
+                  const SizedBox(height: 8),
+                ],
               ] else ...[
                 if (controller.pendingPickerFolderId != null) ...[
                   BoxHomeButton(
@@ -2097,10 +2179,12 @@ class SettingsAndShareView extends StatelessWidget {
                 leadingIcon: Icons.menu_book_outlined,
                 onPressed: () => showOAuthTutorialModal(context),
               ),
-              if (controller.isSignedIn) ...[
+              if (controller.isSignedIn || controller.isReadOnlyGuest) ...[
                 const SizedBox(height: 8),
                 BoxHomeButton(
-                  label: 'Cerrar sesión y desvincular dispositivo',
+                  label: controller.isSignedIn
+                      ? 'Cerrar sesión y desvincular dispositivo'
+                      : 'Salir del inventario compartido',
                   variant: BoxHomeButtonVariant.dangerOutline,
                   expandWidth: true,
                   onPressed: controller.disconnectGoogleDrive,

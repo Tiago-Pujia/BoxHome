@@ -61,6 +61,16 @@ class PickerAuthorizationRequiredException implements Exception {
       'cuenta. Autorizála con Google Picker para continuar.';
 }
 
+class AnonymousReadOnlyNotEnabledException implements Exception {
+  const AnonymousReadOnlyNotEnabledException(this.folderId);
+
+  final String folderId;
+
+  @override
+  String toString() =>
+      'Este inventario no tiene habilitada la lectura sin cuenta. Iniciá sesión con Google o pedile al dueño que active "Permitir ver sin cuenta".';
+}
+
 class LockPayload {
   const LockPayload({
     required this.status,
@@ -313,11 +323,26 @@ class DriveSyncEngine {
     recordLog('REVOKE_SHARE', 'Permiso $permissionId revocado en carpeta $folderId');
   }
 
+  /// Habilita lectura pública por enlace (`anyone: reader`) sobre la carpeta
+  /// para que cualquier persona que escanee el QR pueda ver sin iniciar sesión.
+  Future<DrivePermissionRecord> enablePublicReadOnlyAccess(
+    String folderId,
+  ) async {
+    await _assertOnline();
+    final created = await remote.shareWithAnyoneReadOnly(folderId);
+    recordLog(
+      'SHARE_PUBLIC_READONLY',
+      'Lectura sin cuenta habilitada en carpeta $folderId',
+    );
+    return created;
+  }
+
   /// Vincula una carpeta existente de Google Drive localizando sus `fileId`
   /// únicos sin duplicar jamás `inventario.db.lock`.
   Future<DriveInventoryBinding> bindExistingInventoryFolder(
     String folderId, {
     String? fallbackFolderName,
+    bool readOnly = false,
   }) async {
     await _assertOnline();
     final DriveFileMetadata folderMeta;
@@ -326,6 +351,9 @@ class DriveSyncEngine {
       folderMeta = await remote.getMetadata(folderId);
       children = await remote.listChildrenInFolder(folderId);
     } on DriveResourceNotAccessibleException {
+      if (readOnly) {
+        throw AnonymousReadOnlyNotEnabledException(folderId);
+      }
       throw PickerAuthorizationRequiredException(folderId);
     }
 
@@ -341,15 +369,21 @@ class DriveSyncEngine {
 
     final dbFile = findByName('inventario.db');
     final lockFile = findByName('inventario.db.lock');
-    if (dbFile == null || lockFile == null) {
+    if (readOnly) {
+      if (dbFile == null) {
+        throw AnonymousReadOnlyNotEnabledException(folderId);
+      }
+    } else if (dbFile == null || lockFile == null) {
       throw PickerAuthorizationRequiredException(folderId);
     }
 
     var fotosFolder = findByName('fotos', folder: true);
-    fotosFolder ??= await remote.createFolder(
-      name: 'fotos',
-      parentId: folderId,
-    );
+    if (!readOnly) {
+      fotosFolder ??= await remote.createFolder(
+        name: 'fotos',
+        parentId: folderId,
+      );
+    }
     final bakFile = findByName('inventario.db.bak');
 
     final binding = DriveInventoryBinding(
@@ -358,19 +392,22 @@ class DriveSyncEngine {
           ? folderMeta.name
           : (fallbackFolderName ?? 'Inventario Compartido'),
       dbFileId: dbFile.id,
-      lockFileId: lockFile.id,
-      fotosFolderId: fotosFolder.id,
+      lockFileId: lockFile?.id ?? '',
+      fotosFolderId: fotosFolder?.id ?? '',
       backupFileId: bakFile?.id,
       lastKnownDbEtag: dbFile.versionTag,
-      lastKnownLockEtag: lockFile.versionTag,
+      lastKnownLockEtag: lockFile?.versionTag,
+      readOnly: readOnly,
     );
 
     await credentialsStore.saveDriveBinding(binding);
     await syncReadFromDrive(overrideBinding: binding);
     final updated = (await credentialsStore.readDriveBinding()) ?? binding;
     recordLog(
-      'LINK_FOLDER',
-      'Carpeta vinculada (${updated.folderName}, lock=${updated.lockFileId})',
+      readOnly ? 'LINK_FOLDER_READONLY' : 'LINK_FOLDER',
+      readOnly
+          ? 'Carpeta vinculada en modo solo lectura (${updated.folderName})'
+          : 'Carpeta vinculada (${updated.folderName}, lock=${updated.lockFileId})',
     );
     return updated;
   }

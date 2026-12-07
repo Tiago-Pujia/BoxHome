@@ -7,6 +7,7 @@ import '../state/boxhome_controller.dart';
 import 'modals/inventory_modals.dart';
 import 'views/almacenes_views.dart';
 import 'views/secondary_views.dart';
+import 'widgets/boxhome_primitives.dart';
 import 'widgets/browser_ux_widgets.dart';
 import 'widgets/guard_overlays.dart';
 
@@ -295,6 +296,56 @@ class _BoxHomeShellState extends State<BoxHomeShell> {
                                 onReload: () => controller.reloadCurrentView(),
                                 onSyncTap: controller.toggleSyncDrawer,
                               ),
+                              if (controller.isReadOnlyGuest)
+                                Container(
+                                  width: double.infinity,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: isMobile ? 12 : 22,
+                                    vertical: 8,
+                                  ),
+                                  decoration: const BoxDecoration(
+                                    color: BoxHomeTokens.amber50,
+                                    border: Border(
+                                      bottom: BorderSide(
+                                        color: BoxHomeTokens.amber300,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Wrap(
+                                    alignment: WrapAlignment.spaceBetween,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    spacing: 10,
+                                    runSpacing: 6,
+                                    children: [
+                                      const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.visibility_outlined,
+                                            size: 16,
+                                            color: BoxHomeTokens.amber700,
+                                          ),
+                                          SizedBox(width: 7),
+                                          Text(
+                                            'Modo solo lectura · Sin cuenta Google',
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: BoxHomeTokens.amber700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      BoxHomeButton(
+                                        label: 'Iniciar sesión para editar',
+                                        small: true,
+                                        variant: BoxHomeButtonVariant.primary,
+                                        onPressed:
+                                            controller.signInWithGoogleDrive,
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               Expanded(
                                 child: SingleChildScrollView(
                                   controller: _mainScrollController,

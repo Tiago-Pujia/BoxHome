@@ -150,7 +150,9 @@ class BoxHomeController extends ChangeNotifier {
   OAuthSessionTokens? _sessionTokens;
   DriveInventoryBinding? _driveBinding;
   List<DrivePermissionRecord> _sharedMembers = const [];
+  DrivePermissionRecord? _publicReadOnlyPermission;
   bool _isLoadingSharedMembers = false;
+  bool _isUpdatingPublicReadOnly = false;
   String? _sharedMembersLoadedForFolderId;
 
   // Historial Back / Forward, formularios sucios y preferencias UX (Fase 5)
@@ -210,7 +212,10 @@ class BoxHomeController extends ChangeNotifier {
   DriveInventoryBinding? get driveBinding => _driveBinding;
   List<DrivePermissionRecord> get sharedMembers => _sharedMembers;
   bool get isLoadingSharedMembers => _isLoadingSharedMembers;
+  bool get isPublicReadOnlyEnabled => _publicReadOnlyPermission != null;
+  bool get isUpdatingPublicReadOnly => _isUpdatingPublicReadOnly;
   bool get isSignedIn => _sessionTokens != null;
+  bool get isReadOnlyGuest => (_driveBinding?.readOnly ?? false) && !isSignedIn;
   bool get isDriveFolderLinked => _driveBinding != null;
 
   BoxHomeView get view => _view;
@@ -268,6 +273,10 @@ class BoxHomeController extends ChangeNotifier {
     );
     final driveApi = GoogleDriveRestApiClient(
       accessTokenProvider: oauth.ensureValidAccessToken,
+      hasUserSessionProvider: () async =>
+          (await credentials.readSessionTokens()) != null,
+      readOnlyApiKeyProvider: () async =>
+          (await credentials.readOAuthClientConfig()).pickerApiKey,
     );
     final syncEngine = DriveSyncEngine(
       remote: driveApi,
@@ -915,6 +924,11 @@ class BoxHomeController extends ChangeNotifier {
     }
   }
 
+  Future<void> confirmPendingInviteReadOnly(String folderId) async {
+    _pendingInviteModalFolderId = null;
+    await connectAnonymousReadOnlyFolder(folderId);
+  }
+
   // ================= SINCRONIZACIÓN GOOGLE DRIVE =================
 
   Future<void> saveOAuthConfig(OAuthClientConfig config) async {
@@ -943,6 +957,11 @@ class BoxHomeController extends ChangeNotifier {
         final pending = _pendingPickerFolderId!;
         _pendingPickerFolderId = null;
         await linkExistingDriveFolder(pending, autoLaunchPicker: true);
+      } else if (_driveBinding != null && _driveBinding!.readOnly) {
+        await linkExistingDriveFolder(
+          _driveBinding!.folderId,
+          autoLaunchPicker: true,
+        );
       }
     } on OAuthFlowException catch (e) {
       showToast(e.message, isError: true);
@@ -1031,6 +1050,14 @@ class BoxHomeController extends ChangeNotifier {
       _sharedMembers = perms
           .where((p) => p.type == 'user' || p.type == 'group')
           .toList(growable: false);
+      DrivePermissionRecord? anyone;
+      for (final p in perms) {
+        if (p.type == 'anyone') {
+          anyone = p;
+          break;
+        }
+      }
+      _publicReadOnlyPermission = anyone;
       _sharedMembersLoadedForFolderId = folderId;
     } catch (e) {
       if (!silent) {
@@ -1106,6 +1133,103 @@ class BoxHomeController extends ChangeNotifier {
     } catch (e) {
       _handleSyncException(e);
       return false;
+    }
+  }
+
+  Future<bool> setPublicReadOnlyLink(bool enabled) async {
+    final folderId = _driveBinding?.folderId;
+    if (folderId == null || !isSignedIn) {
+      showToast(
+        'Vinculá primero tu carpeta de Google Drive.',
+        isError: true,
+      );
+      return false;
+    }
+    if (!isOnline) {
+      showToast(
+        'Conectate a Internet para cambiar el acceso sin cuenta.',
+        isError: true,
+      );
+      return false;
+    }
+    if (_isUpdatingPublicReadOnly) return false;
+    _isUpdatingPublicReadOnly = true;
+    notifyListeners();
+    try {
+      if (enabled) {
+        _publicReadOnlyPermission = await syncEngine.enablePublicReadOnlyAccess(
+          folderId,
+        );
+        showToast(
+          'Lectura sin cuenta activada: cualquiera con tu QR puede ver el inventario.',
+        );
+      } else {
+        final current = _publicReadOnlyPermission;
+        if (current != null && current.id.isNotEmpty) {
+          await syncEngine.revokeFolderPermission(
+            folderId: folderId,
+            permissionId: current.id,
+          );
+        }
+        _publicReadOnlyPermission = null;
+        showToast('Lectura sin cuenta desactivada.');
+      }
+      return true;
+    } catch (e) {
+      _handleSyncException(e);
+      return false;
+    } finally {
+      _isUpdatingPublicReadOnly = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> connectAnonymousReadOnlyFolder(String rawFolderOrLink) async {
+    final folderId = extractDriveFolderId(rawFolderOrLink);
+    if (folderId.isEmpty) return false;
+    if (!isOnline) {
+      showToast(
+        'Necesitás conexión a Internet para abrir el inventario.',
+        isError: true,
+      );
+      return false;
+    }
+
+    _isSyncing = true;
+    notifyListeners();
+    try {
+      _readDb?.close();
+      _readDb = null;
+      _driveBinding = await syncEngine.bindExistingInventoryFolder(
+        folderId,
+        readOnly: true,
+      );
+      _pendingPickerFolderId = null;
+      _sharedMembers = const [];
+      _publicReadOnlyPermission = null;
+      _sharedMembersLoadedForFolderId = null;
+      await _reopenLocalReadDb();
+      resetHistoryToRoot(rootView: BoxHomeView.almacenes);
+      showToast(
+        'Conectado a "${_driveBinding!.folderName}" en modo solo lectura.',
+      );
+      return true;
+    } on AnonymousReadOnlyNotEnabledException catch (e) {
+      await _reopenLocalReadDb();
+      showToast(
+        e.toString(),
+        isError: true,
+        actionLabel: 'Iniciar sesión',
+        onAction: () => confirmPendingInviteFolder(folderId),
+      );
+      return false;
+    } catch (e) {
+      await _reopenLocalReadDb();
+      _handleSyncException(e);
+      return false;
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
     }
   }
 
@@ -1231,6 +1355,7 @@ class BoxHomeController extends ChangeNotifier {
     _sessionTokens = null;
     _driveBinding = null;
     _sharedMembers = const [];
+    _publicReadOnlyPermission = null;
     _sharedMembersLoadedForFolderId = null;
     _pendingPickerFolderId = null;
     _unsupportedRemoteVersion = null;
@@ -1292,6 +1417,15 @@ class BoxHomeController extends ChangeNotifier {
     String? undoLabel,
     Future<void> Function()? onUndo,
   }) async {
+    if (isReadOnlyGuest) {
+      showToast(
+        'Estás en modo solo lectura. Iniciá sesión con Google para editar.',
+        isError: true,
+        actionLabel: 'Iniciar sesión',
+        onAction: signInWithGoogleDrive,
+      );
+      return false;
+    }
     if (optimisticCloudSync && _driveBinding != null) {
       return _runOptimisticCloudMutation<T>(
         opCode: opCode,

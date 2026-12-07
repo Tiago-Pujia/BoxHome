@@ -2614,38 +2614,74 @@ Future<void> showSharedFolderInviteModal(
             ),
           ),
           const SizedBox(height: 10),
-          const Text(
-            'Al aceptar, este dispositivo podrá ver y actualizar el inventario con tu cuenta de Google Drive.',
-            style: TextStyle(
+          Text(
+            controller.isSignedIn
+                ? 'Al aceptar, este dispositivo podrá ver y actualizar el inventario con tu cuenta de Google Drive.'
+                : 'Podés entrar al instante sin cuenta en modo solo lectura, o iniciar sesión con Google para editar el inventario.',
+            style: const TextStyle(
               fontSize: 13,
               color: BoxHomeTokens.slate700,
               height: 1.45,
             ),
           ),
           const SizedBox(height: 18),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              BoxHomeButton(
-                label: 'Cancelar',
-                onPressed: () {
-                  controller.dismissPendingInviteModal();
-                  Navigator.of(ctx).pop();
-                },
-              ),
-              BoxHomeButton(
-                label: 'Conectar dispositivo',
-                variant: BoxHomeButtonVariant.primary,
-                onPressed: () async {
-                  confirmed = true;
-                  Navigator.of(ctx).pop();
-                  await controller.confirmPendingInviteFolder(folderId);
-                },
-              ),
-            ],
-          ),
+          if (!controller.isSignedIn) ...[
+            BoxHomeButton(
+              label: 'Ver sin cuenta (solo lectura)',
+              variant: BoxHomeButtonVariant.primary,
+              leadingIcon: Icons.visibility_outlined,
+              expandWidth: true,
+              onPressed: () async {
+                confirmed = true;
+                Navigator.of(ctx).pop();
+                await controller.confirmPendingInviteReadOnly(folderId);
+              },
+            ),
+            const SizedBox(height: 8),
+            BoxHomeButton(
+              label: 'Conectar dispositivo',
+              variant: BoxHomeButtonVariant.dark,
+              leadingIcon: Icons.edit_outlined,
+              expandWidth: true,
+              onPressed: () async {
+                confirmed = true;
+                Navigator.of(ctx).pop();
+                await controller.confirmPendingInviteFolder(folderId);
+              },
+            ),
+            const SizedBox(height: 8),
+            BoxHomeButton(
+              label: 'Cancelar',
+              expandWidth: true,
+              onPressed: () {
+                controller.dismissPendingInviteModal();
+                Navigator.of(ctx).pop();
+              },
+            ),
+          ] else
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                BoxHomeButton(
+                  label: 'Cancelar',
+                  onPressed: () {
+                    controller.dismissPendingInviteModal();
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+                BoxHomeButton(
+                  label: 'Conectar dispositivo',
+                  variant: BoxHomeButtonVariant.primary,
+                  onPressed: () async {
+                    confirmed = true;
+                    Navigator.of(ctx).pop();
+                    await controller.confirmPendingInviteFolder(folderId);
+                  },
+                ),
+              ],
+            ),
         ],
       ),
     ),

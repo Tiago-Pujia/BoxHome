@@ -644,6 +644,7 @@ class DriveInventoryBinding {
     this.lastKnownDbEtag,
     this.lastKnownLockEtag,
     this.lastSyncAtIso,
+    this.readOnly = false,
   });
 
   final String folderId;
@@ -655,6 +656,7 @@ class DriveInventoryBinding {
   final String? lastKnownDbEtag;
   final String? lastKnownLockEtag;
   final String? lastSyncAtIso;
+  final bool readOnly;
 
   DriveInventoryBinding copyWith({
     String? folderName,
@@ -665,6 +667,7 @@ class DriveInventoryBinding {
     String? lastKnownDbEtag,
     String? lastKnownLockEtag,
     String? lastSyncAtIso,
+    bool? readOnly,
   }) {
     return DriveInventoryBinding(
       folderId: folderId,
@@ -676,6 +679,7 @@ class DriveInventoryBinding {
       lastKnownDbEtag: lastKnownDbEtag ?? this.lastKnownDbEtag,
       lastKnownLockEtag: lastKnownLockEtag ?? this.lastKnownLockEtag,
       lastSyncAtIso: lastSyncAtIso ?? this.lastSyncAtIso,
+      readOnly: readOnly ?? this.readOnly,
     );
   }
 
@@ -689,6 +693,7 @@ class DriveInventoryBinding {
     'lastKnownDbEtag': lastKnownDbEtag,
     'lastKnownLockEtag': lastKnownLockEtag,
     'lastSyncAtIso': lastSyncAtIso,
+    'readOnly': readOnly,
   };
 
   factory DriveInventoryBinding.fromJson(Map<String, dynamic> json) {
@@ -702,6 +707,7 @@ class DriveInventoryBinding {
       lastKnownDbEtag: json['lastKnownDbEtag'] as String?,
       lastKnownLockEtag: json['lastKnownLockEtag'] as String?,
       lastSyncAtIso: json['lastSyncAtIso'] as String?,
+      readOnly: (json['readOnly'] as bool?) ?? false,
     );
   }
 }
