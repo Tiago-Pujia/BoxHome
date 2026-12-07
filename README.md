@@ -3,7 +3,9 @@
 > **Tu inventario del hogar organizado por espacios, cajas y objetos — sin cuentas propias, sin servidores externos y compartido en tu Google Drive.**
 
 [![Licencia: GPL v3](https://img.shields.io/badge/Licencia-GPLv3-blue.svg)](LICENSE)
-[![Estado: Fase 5 Completada](https://img.shields.io/badge/Estado-Fase%205%20(Navegaci%C3%B3n%20y%20UX%20Browser)-success)](docs/status.md)
+[![Estado: Fase 5 Completada](https://img.shields.io/badge/Estado-Fase%205%20(App%20Flutter%20%2B%20Google%20Drive)-success)](docs/status.md)
+
+![Vista principal de BoxHome — Almacenes del Hogar](docs/imgs/app_almacenes.png)
 
 ---
 
@@ -21,25 +23,35 @@ BoxHome organiza tus cosas en una jerarquía simple de tres niveles:
 
 **Almacenes (espacios del hogar) → Cajas físicas → Productos / Objetos**
 
-### Colaboración familiar sin cuentas ni suscripciones
+### Colaboración familiar sin cuentas ni servidores propios
 
 * **Sin registro ni contraseñas internas:** No tenés que crear cuentas nuevas ni depender de servidores de terceros.
-* **Tus datos en tu propio Google Drive:** Toda la información del inventario (base de datos y fotografías) vive dentro de una **carpeta compartida en Google Drive**.
-* **Compartir en segundos:** Podés invitar a otras personas de la casa enviando un **código QR** o un **enlace directo** para conectar su dispositivo a la misma carpeta compartida.
-* **Siempre sincronizado:** BoxHome trabaja conectado a Internet para garantizar que toda la familia vea el inventario actualizado al instante y nunca se pisen cambios entre dispositivos.
+* **Tus datos en tu propio Google Drive:** Toda la información del inventario (`inventario.db`, `inventario.db.lock` y `/fotos/`) vive dentro de una **carpeta compartida en Google Drive** bajo el permiso acotado y no sensible `drive.file`.
+* **Invitar en segundos (Editores o Solo lectura):**
+  * **Editores por correo:** desde **Compartir y Ajustes → Agregar persona**, ingresás el Gmail del familiar para darle acceso de edición y gestionar/revocar permisos desde la app. Al escanear el QR e iniciar sesión con su Google, **Google Picker** se abre automáticamente en *Compartidos conmigo* para autorizar la carpeta una sola vez.
+  * **Acceso anónimo en modo solo lectura:** activando **Permitir ver sin cuenta (solo lectura)**, cualquier persona que escanee tu QR puede consultar almacenes, cajas, búsqueda y fotos al instante sin iniciar sesión (y loguearse después si desea editar).
+* **Rápido y sincronizado:** Cada cambio se refleja primero en local al instante y se sube a Google Drive en segundo plano mostrando el **porcentaje de progreso** en la barra superior, respetando el protocolo optimista `.lock` para que nunca se pisen cambios entre dispositivos.
 
 ---
 
 ## Características Principales
 
 * **Carga rápida y flexible:** Guardá cualquier objeto directo en una caja con su nombre, descripción, fotos y cantidad opcional (si no necesitás llevar conteo exacto, no se muestra ni molesta; podés reutilizar un catálogo opcional para artículos repetidos).
-* **Búsqueda instantánea:** Encontrá cualquier artículo, caja o ubicación al instante mientras escribís.
-* **Etiquetas PDF listas para imprimir:** Generá planchas en grilla o etiquetas grandes individuales en hojas **A4 / Carta** —y etiquetas continuas para **mini impresora térmica portátil (`57 mm`)**— con código **QR**, número **`#ID` visible**, nombre de la caja y ubicación opcional.
-* **Escáner QR y acceso manual:** Apuntá la cámara a la etiqueta de la caja para abrir su contenido al instante, o buscala manualmente por su número `#ID` o nombre.
-* **Movimiento ágil entre cajas:** Transferí unidades de un artículo de una caja a otra en una sola acción.
-* **Fotos optimizadas bajo demanda:** Las imágenes se comprimen automáticamente antes de subirse y solo se descargan cuando decidís abrir la galería, cuidando tus datos y almacenamiento.
-* **Papelera con restauración:** Si enviás un espacio, caja o producto a *Archivados / Papelera*, podés restaurarlo en un toque o eliminarlo definitivamente liberando también las fotos en Drive.
+* **Búsqueda instantánea (`FTS5`):** Encontrá cualquier artículo, caja (`Caja #ID`) o ubicación al instante mientras escribís, sin distinguir tildes ni mayúsculas.
+* **Etiquetas PDF listas para imprimir:** Generá planchas en grilla (`3×7`) o etiquetas grandes individuales (`1×1`, hasta 4 por hoja) en **A4 / Carta** —y etiquetas continuas para **mini impresora térmica portátil (`57 mm`)**— con código **QR**, número **`#ID` visible**, nombre de la caja y ubicación con ícono vectorial.
+* **Escáner QR y acceso manual:** Apuntá la cámara a la etiqueta de la caja (o importá una imagen QR) para abrir su contenido al instante mediante enlaces `boxhome://caja/<id>`, o buscala manualmente por su `#ID` o nombre.
+* **Movimiento ágil entre cajas:** Transferí unidades de un artículo de una caja a otra en una sola operación atómica.
+* **Fotos optimizadas bajo demanda:** Las imágenes se comprimen automáticamente (`JPEG`, máx. `1600 px`) antes de subirse y solo se descargan cuando decidís abrir la galería, cuidando tus datos y almacenamiento.
+* **Papelera con restauración y purga física:** Si enviás un espacio, caja o producto a *Papelera*, podés restaurarlo en un toque o eliminarlo definitivamente borrando también sus fotos huérfanas en Drive.
+* **Experiencia ergonómica de escritorio y móvil:** Historial Back/Forward (`Alt + ←/→` y botones laterales `Mouse 4/5`), búsqueda en página (`Ctrl + F`), zoom persistente (`80%–150%`), bóveda local cifrada en Linux sin depender de KWallet/`gnome-keyring`, autodetección de carpetas en Drive, importación de credenciales desde `.json` y tutorial interactivo en 6 pasos dentro de la app.
 * **Asistencia con Inteligencia Artificial *(etapa final)*:** Consultas en lenguaje natural (por ejemplo, *"¿Dónde están las luces de navidad?"*) usando tu propia clave gratuita de Gemini API, almacenada de forma segura en tu dispositivo.
+
+---
+
+## Capturas de la Aplicación
+
+### Detalle de Caja con código QR, acciones rápidas y control de stock
+![Detalle de Caja #2 en BoxHome con código QR y artículos](docs/imgs/app_caja_detalle.png)
 
 ---
 
@@ -55,26 +67,28 @@ BoxHome organiza tus cosas en una jerarquía simple de tres niveles:
 
 ---
 
-## Capturas de Pantalla e Instalación
+## Plataformas e Instalación
 
-> **Estado actual del proyecto:** BoxHome completó las **Fases 1 a 5** ([identidad visual](branding/README.md), [prototipo interactivo](prototipo/README.md) y [aplicación Flutter en `app/`](app/README.md) con núcleo SQLite + `FTS5`, sincronización Google Drive `drive.file` + Picker, CRUD completo, movimiento atómico entre cajas, fotografías comprimidas bajo demanda, papelera con purga física, enlaces profundos `boxhome://`, escáner QR con cámara e imagen, generación vectorial de etiquetas PDF y experiencia ergonómica tipo navegador web con historial Back/Forward, atajos, zoom `80%–150%` y guarda de formularios). Los instaladores finales se publicarán en la próxima etapa del [roadmap](docs/roadmap.md).
+> **Estado actual del proyecto:** BoxHome completó las **Fases 1 a 5** ([identidad visual](branding/README.md), [prototipo interactivo](prototipo/README.md) y [aplicación Flutter en `app/`](app/README.md)) con sincronización real sobre Google Drive REST API v3, autenticación OAuth 2.0 + PKCE en Linux y Android, Google Picker automático, acceso anónimo de solo lectura y empaquetado nativo para Arch Linux y Android.
 
-### Plataformas Previstas y Distribución Gratuita
+### Plataformas y Distribución Gratuita
 
-BoxHome se distribuirá de forma **100% gratuita y directa** a través de **GitHub Releases** (y un sitio web informativo en **GitHub Pages** para descargar la última versión), sin intermediación de tiendas comerciales pagas:
+BoxHome se distribuye de forma **100% gratuita y directa** a través de **GitHub Releases** (y un sitio web informativo en **GitHub Pages**), sin intermediación de tiendas comerciales pagas:
 
 | Plataforma | Formato de Distribución | Estado |
 | :--- | :--- | :--- |
-| **Android** | Instalador directo `.apk` (con soporte de cámara QR y enlaces directos) | En desarrollo (`app/`) |
-| **Windows** | Instalador / ejecutable portable `.exe` | En desarrollo (`app/`) |
-| **Linux** | `AppImage`, `.deb` (Debian/Ubuntu), paquetes **Arch** y **Fedora** | En desarrollo (`app/`) |
+| **Linux (Arch / general)** | Paquete nativo `.pkg.tar.zst` (Arch), `AppImage`, `.deb` / `.rpm` | Funcional (`app/` + build Arch) |
+| **Android** | Instalador directo `.apk` (con cámara QR, deep links `boxhome://` y OAuth) | Funcional (`app/` + build `.apk`) |
+| **Windows** | Instalador / ejecutable portable `.exe` | Soportado en `app/` (empaquetado en Fase 6) |
 | **iOS (iPhone) y macOS** | Documentado para evaluación futura *(sin suscripciones pagas de Apple Store)* | Futuro |
+
+Para compilar desde el código fuente o poblar una base de prueba local, consultá [app/README.md](app/README.md) y [docs/google_drive_oauth.md](docs/google_drive_oauth.md).
 
 ---
 
 ## Privacidad y Licencia
 
-* **Tus datos son tuyos:** Ni el proyecto ni terceros almacenan tu inventario. Toda la información reside en tu propia carpeta de Google Drive, solicitando acceso acotado mediante permisos estándar (`drive.file`).
+* **Tus datos son tuyos:** Ni el proyecto ni terceros almacenan tu inventario. Toda la información reside en tu propia carpeta de Google Drive, solicitando acceso acotado mediante el permiso no sensible `drive.file`.
 * **Software Libre:** Publicado bajo licencia **GNU General Public License v3.0 (GPL-3.0)**. Podés consultar los términos completos en [LICENSE](LICENSE).
 
 ---
