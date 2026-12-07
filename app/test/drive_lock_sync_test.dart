@@ -35,8 +35,10 @@ class FakeDriveNode {
 /// Servidor Google Drive v3 simulado en memoria con validación estricta `If-Match`.
 class FakeGoogleDriveRemote implements DriveRemoteDataSource {
   final Map<String, FakeDriveNode> _nodes = {};
+  final Map<String, List<DrivePermissionRecord>> _permissions = {};
   int _seq = 1;
   int _rev = 100;
+  int _permSeq = 1;
   int downloadMediaCalls = 0;
   bool simulatePreconditionRaceOnNextPatch = false;
 
@@ -179,6 +181,63 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
   @override
   Future<void> deleteFile(String fileId) async {
     _nodes.remove(fileId);
+    _permissions.remove(fileId);
+  }
+
+  @override
+  Future<List<DrivePermissionRecord>> listPermissions(String fileId) async {
+    final list = _permissions[fileId];
+    if (list == null) {
+      return const [
+        DrivePermissionRecord(
+          id: 'perm_owner',
+          type: 'user',
+          role: 'owner',
+          emailAddress: 'propietario@example.com',
+          displayName: 'Propietario',
+        ),
+      ];
+    }
+    return List.unmodifiable(list);
+  }
+
+  @override
+  Future<DrivePermissionRecord> shareWithEmail({
+    required String fileId,
+    required String emailAddress,
+    String role = 'writer',
+    bool sendNotificationEmail = true,
+  }) async {
+    final normalized = emailAddress.trim().toLowerCase();
+    final list = _permissions.putIfAbsent(
+      fileId,
+      () => [
+        const DrivePermissionRecord(
+          id: 'perm_owner',
+          type: 'user',
+          role: 'owner',
+          emailAddress: 'propietario@example.com',
+          displayName: 'Propietario',
+        ),
+      ],
+    );
+    list.removeWhere((p) => (p.emailAddress ?? '').toLowerCase() == normalized);
+    final rec = DrivePermissionRecord(
+      id: 'perm_${_permSeq++}',
+      type: 'user',
+      role: role,
+      emailAddress: normalized,
+    );
+    list.add(rec);
+    return rec;
+  }
+
+  @override
+  Future<void> revokePermission({
+    required String fileId,
+    required String permissionId,
+  }) async {
+    _permissions[fileId]?.removeWhere((p) => p.id == permissionId);
   }
 
   DriveFileMetadata _toMeta(FakeDriveNode node) => DriveFileMetadata(
@@ -667,6 +726,67 @@ void main() {
         expect(
           checkDb.getActiveAlmacenes().map((a) => a.ubicacion),
           containsAll(['Garaje Rápido', 'Altillo Rápido']),
+        );
+      },
+    );
+
+    test(
+      'permite agregar personas por correo como editor, listarlas y revocar acceso',
+      () async {
+        final dir = Directory.systemTemp.createTempSync('boxhome_share_');
+        addTearDown(() => dir.deleteSync(recursive: true));
+
+        final remote = FakeGoogleDriveRemote();
+        final store = DriveCredentialsStore(InMemorySecureKeyValueStore());
+        await store.saveSessionTokens(
+          OAuthSessionTokens(
+            accessToken: 'fake-token',
+            expiresAtUtc: DateTime.utc(2099, 1, 1),
+            accountEmail: 'propietario@example.com',
+            scope: kGoogleDriveFileScope,
+          ),
+        );
+        final engine = DriveSyncEngine(
+          remote: remote,
+          credentialsStore: store,
+          workspaceDirectoryPath: dir.path,
+          isOnlineCheck: () async => true,
+        );
+        await engine.initializeNewInventoryFolder(folderName: 'Casa Compartida');
+
+        final controller = BoxHomeController(
+          connectivity: ControllableConnectivityService(initialOnline: true),
+          credentialsStore: store,
+          oauthService: GoogleOAuthService(credentialsStore: store),
+          syncEngine: engine,
+        );
+        addTearDown(controller.dispose);
+        await controller.initialize();
+
+        // Rechaza correo inválido
+        expect(await controller.shareInventoryWithEmail('correo-invalido'), isFalse);
+
+        // Comparte con familiar por correo
+        expect(
+          await controller.shareInventoryWithEmail('familiar@gmail.com'),
+          isTrue,
+        );
+        expect(
+          controller.sharedMembers.map((m) => m.emailAddress),
+          containsAll(['propietario@example.com', 'familiar@gmail.com']),
+        );
+
+        final invited = controller.sharedMembers.firstWhere(
+          (m) => m.emailAddress == 'familiar@gmail.com',
+        );
+        expect(invited.role, equals('writer'));
+        expect(invited.isOwner, isFalse);
+
+        // Revoca acceso al familiar
+        expect(await controller.revokeSharedMember(invited), isTrue);
+        expect(
+          controller.sharedMembers.map((m) => m.emailAddress),
+          isNot(contains('familiar@gmail.com')),
         );
       },
     );

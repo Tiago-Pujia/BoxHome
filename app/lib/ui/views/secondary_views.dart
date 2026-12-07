@@ -1899,8 +1899,33 @@ class SettingsAndShareView extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               BoxHomeButton(
+                label: 'Agregar persona',
+                variant: binding != null
+                    ? BoxHomeButtonVariant.primary
+                    : BoxHomeButtonVariant.outline,
+                expandWidth: true,
+                leadingIcon: Icons.person_add_alt_1_rounded,
+                onPressed: () {
+                  if (binding == null) {
+                    if (controller.isSignedIn) {
+                      showDriveFolderSetupModal(context, controller);
+                    } else {
+                      controller.showToast(
+                        'Iniciá sesión y vinculá tu carpeta de Google Drive para agregar personas.',
+                        isError: true,
+                      );
+                    }
+                    return;
+                  }
+                  showShareWithPersonModal(context, controller);
+                },
+              ),
+              const SizedBox(height: 8),
+              BoxHomeButton(
                 label: 'Copiar enlace de invitación',
-                variant: BoxHomeButtonVariant.primary,
+                variant: binding != null
+                    ? BoxHomeButtonVariant.outline
+                    : BoxHomeButtonVariant.primary,
                 expandWidth: true,
                 leadingIcon: Icons.copy_rounded,
                 onPressed: () {
@@ -1951,6 +1976,8 @@ class SettingsAndShareView extends StatelessWidget {
                     );
                   },
                 ),
+                const SizedBox(height: 12),
+                _SharedMembersSection(controller: controller),
               ],
             ],
           ),
@@ -2270,6 +2297,183 @@ class _SettingsKvRow extends StatelessWidget {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SharedMembersSection extends StatelessWidget {
+  const _SharedMembersSection({required this.controller});
+
+  final BoxHomeController controller;
+
+  String _roleLabel(String role) => switch (role) {
+    'owner' => 'Propietario',
+    'organizer' || 'fileOrganizer' || 'writer' => 'Editor',
+    'commenter' => 'Comentarista',
+    _ => 'Lector',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final members = controller.sharedMembers;
+    final loading = controller.isLoadingSharedMembers;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: BoxHomeTokens.slate50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: BoxHomeTokens.slate200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  members.isEmpty
+                      ? 'Personas con acceso'
+                      : 'Personas con acceso (${members.length})',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: BoxHomeTokens.slate800,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Actualizar lista',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                icon: loading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: BoxHomeTokens.amber600,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.sync_rounded,
+                        size: 16,
+                        color: BoxHomeTokens.slate500,
+                      ),
+                onPressed: loading
+                    ? null
+                    : () => controller.refreshSharedMembers(silent: false),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (loading && members.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                'Cargando personas con acceso...',
+                style: TextStyle(fontSize: 12, color: BoxHomeTokens.slate500),
+              ),
+            )
+          else if (members.isEmpty)
+            const Text(
+              'Tocá "Agregar persona" para invitar a alguien de tu casa con su correo de Google.',
+              style: TextStyle(fontSize: 12, color: BoxHomeTokens.slate500),
+            )
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < members.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: BoxHomeTokens.surface,
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(color: BoxHomeTokens.slate200),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          members[i].isOwner
+                              ? Icons.verified_user_outlined
+                              : Icons.person_outline_rounded,
+                          size: 16,
+                          color: members[i].isOwner
+                              ? BoxHomeTokens.amber600
+                              : BoxHomeTokens.slate500,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                members[i].emailAddress ?? members[i].displayLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: BoxHomeTokens.slate800,
+                                ),
+                              ),
+                              if (members[i].displayName != null &&
+                                  members[i].displayName!.isNotEmpty &&
+                                  members[i].emailAddress != null &&
+                                  members[i].displayName!.toLowerCase() !=
+                                      members[i].emailAddress!.toLowerCase())
+                                Text(
+                                  members[i].displayName!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: BoxHomeTokens.slate500,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        BoxHomePill(
+                          text: _roleLabel(members[i].role),
+                          tone: members[i].isOwner
+                              ? BoxHomePillTone.emerald
+                              : BoxHomePillTone.slate,
+                        ),
+                        if (!members[i].isOwner) ...[
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Quitar acceso',
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 26,
+                              minHeight: 26,
+                            ),
+                            icon: const Icon(
+                              Icons.close_rounded,
+                              size: 16,
+                              color: BoxHomeTokens.slate500,
+                            ),
+                            onPressed: () =>
+                                controller.revokeSharedMember(members[i]),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
         ],
       ),
     );

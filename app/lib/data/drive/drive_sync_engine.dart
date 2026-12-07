@@ -273,6 +273,46 @@ class DriveSyncEngine {
     return remote.findInventoryFolders();
   }
 
+  /// Lista las personas/permisos con acceso a la carpeta compartida en Drive.
+  Future<List<DrivePermissionRecord>> listFolderPermissions(
+    String folderId,
+  ) async {
+    await _assertOnline();
+    return remote.listPermissions(folderId);
+  }
+
+  /// Otorga permiso de edición (`writer`) en la carpeta del inventario a un correo.
+  Future<DrivePermissionRecord> shareFolderWithEmail({
+    required String folderId,
+    required String emailAddress,
+    String role = 'writer',
+  }) async {
+    await _assertOnline();
+    final created = await remote.shareWithEmail(
+      fileId: folderId,
+      emailAddress: emailAddress,
+      role: role,
+    );
+    recordLog(
+      'SHARE_FOLDER',
+      'Acceso ($role) otorgado a ${created.emailAddress ?? emailAddress.trim()}',
+    );
+    return created;
+  }
+
+  /// Revoca un permiso existente sobre la carpeta del inventario.
+  Future<void> revokeFolderPermission({
+    required String folderId,
+    required String permissionId,
+  }) async {
+    await _assertOnline();
+    await remote.revokePermission(
+      fileId: folderId,
+      permissionId: permissionId,
+    );
+    recordLog('REVOKE_SHARE', 'Permiso $permissionId revocado en carpeta $folderId');
+  }
+
   /// Vincula una carpeta existente de Google Drive localizando sus `fileId`
   /// únicos sin duplicar jamás `inventario.db.lock`.
   Future<DriveInventoryBinding> bindExistingInventoryFolder(

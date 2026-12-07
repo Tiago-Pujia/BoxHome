@@ -2654,3 +2654,124 @@ Future<void> showSharedFolderInviteModal(
     controller.dismissPendingInviteModal();
   }
 }
+
+/// Modal rápido para compartir la carpeta de Google Drive del inventario con
+/// otra persona ingresando únicamente su correo de Google.
+Future<void> showShareWithPersonModal(
+  BuildContext context,
+  BoxHomeController controller,
+) async {
+  final emailCtrl = TextEditingController();
+  var submitting = false;
+  String? inlineError;
+
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModalState) {
+        Future<void> handleSubmit() async {
+          if (submitting) return;
+          final raw = emailCtrl.text.trim();
+          if (raw.isEmpty ||
+              !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(raw)) {
+            setModalState(() {
+              inlineError = 'Ingresá un correo de Google válido (ej. familiar@gmail.com).';
+            });
+            return;
+          }
+          setModalState(() {
+            submitting = true;
+            inlineError = null;
+          });
+          final ok = await controller.shareInventoryWithEmail(raw);
+          if (!ctx.mounted) return;
+          if (ok) {
+            Navigator.of(ctx).pop();
+          } else {
+            setModalState(() {
+              submitting = false;
+            });
+          }
+        }
+
+        return _BoxHomeModalShell(
+          title: 'Agregar persona al inventario',
+          maxWidth: 460,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Ingresá el correo de Google de la persona que querés sumar a tu casa. BoxHome le dará permiso de Editor automáticamente en tu carpeta de Google Drive.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: BoxHomeTokens.slate600,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 14),
+              _fieldLabel('Correo de Google *'),
+              TextField(
+                controller: emailCtrl,
+                autofocus: true,
+                enabled: !submitting,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => handleSubmit(),
+                decoration: const InputDecoration(
+                  hintText: 'familiar@gmail.com',
+                ),
+              ),
+              if (inlineError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  inlineError!,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: BoxHomeTokens.red600,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  color: BoxHomeTokens.slate50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: BoxHomeTokens.slate200),
+                ),
+                child: const Text(
+                  'Después solo tiene que escanear tu código QR desde su celular e iniciar sesión con su cuenta de Google.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: BoxHomeTokens.slate600,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  BoxHomeButton(
+                    label: 'Cancelar',
+                    onPressed: submitting ? null : () => Navigator.of(ctx).pop(),
+                  ),
+                  BoxHomeButton(
+                    label: submitting ? 'Agregando...' : 'Agregar como editor',
+                    variant: BoxHomeButtonVariant.primary,
+                    leadingIcon: Icons.person_add_alt_1_rounded,
+                    onPressed: submitting ? null : handleSubmit,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+  emailCtrl.dispose();
+}

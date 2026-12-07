@@ -106,6 +106,45 @@ class DriveDownloadedFile {
   final Uint8List bytes;
 }
 
+class DrivePermissionRecord {
+  const DrivePermissionRecord({
+    required this.id,
+    required this.type,
+    required this.role,
+    this.emailAddress,
+    this.displayName,
+  });
+
+  final String id;
+  final String type;
+  final String role;
+  final String? emailAddress;
+  final String? displayName;
+
+  bool get isOwner => role == 'owner';
+
+  String get displayLabel {
+    final name = displayName?.trim() ?? '';
+    final email = emailAddress?.trim() ?? '';
+    if (name.isNotEmpty && email.isNotEmpty && name.toLowerCase() != email.toLowerCase()) {
+      return '$name ($email)';
+    }
+    if (email.isNotEmpty) return email;
+    if (name.isNotEmpty) return name;
+    return type == 'anyone' ? 'Cualquier persona con el enlace' : 'Usuario ($id)';
+  }
+
+  factory DrivePermissionRecord.fromJson(Map<String, dynamic> json) {
+    return DrivePermissionRecord(
+      id: (json['id'] as String?) ?? '',
+      type: (json['type'] as String?) ?? 'user',
+      role: (json['role'] as String?) ?? 'reader',
+      emailAddress: (json['emailAddress'] as String?)?.trim(),
+      displayName: (json['displayName'] as String?)?.trim(),
+    );
+  }
+}
+
 /// Contrato de transporte contra Google Drive REST API v3.
 abstract interface class DriveRemoteDataSource {
   Future<DriveFileMetadata> createFolder({
@@ -140,6 +179,20 @@ abstract interface class DriveRemoteDataSource {
   });
 
   Future<void> deleteFile(String fileId);
+
+  Future<List<DrivePermissionRecord>> listPermissions(String fileId);
+
+  Future<DrivePermissionRecord> shareWithEmail({
+    required String fileId,
+    required String emailAddress,
+    String role = 'writer',
+    bool sendNotificationEmail = true,
+  });
+
+  Future<void> revokePermission({
+    required String fileId,
+    required String permissionId,
+  });
 }
 
 /// Implementación HTTP directa sobre Google Drive REST API v3 (`drive.file`),
@@ -501,6 +554,81 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     if (res.statusCode == 404) return;
     if (res.statusCode < 200 || res.statusCode >= 300) {
       _throwHttpError(res, resourceId: fileId);
+    }
+  }
+
+  static const _kPermissionFields = 'id,type,role,emailAddress,displayName';
+
+  @override
+  Future<List<DrivePermissionRecord>> listPermissions(String fileId) async {
+    final res = await _http.get(
+      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId/permissions', {
+        'fields': 'permissions($_kPermissionFields)',
+        'pageSize': '100',
+      }),
+      headers: await _authHeaders(),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(res);
+    }
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    final list = (data['permissions'] as List?) ?? const [];
+    final records = list
+        .whereType<Map<String, dynamic>>()
+        .map(DrivePermissionRecord.fromJson)
+        .toList();
+    records.sort((a, b) {
+      if (a.isOwner != b.isOwner) return a.isOwner ? -1 : 1;
+      final aKey = (a.emailAddress ?? a.displayName ?? a.id).toLowerCase();
+      final bKey = (b.emailAddress ?? b.displayName ?? b.id).toLowerCase();
+      return aKey.compareTo(bKey);
+    });
+    return records;
+  }
+
+  @override
+  Future<DrivePermissionRecord> shareWithEmail({
+    required String fileId,
+    required String emailAddress,
+    String role = 'writer',
+    bool sendNotificationEmail = true,
+  }) async {
+    final normalizedEmail = emailAddress.trim();
+    final res = await _http.post(
+      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId/permissions', {
+        'sendNotificationEmail': sendNotificationEmail ? 'true' : 'false',
+        'fields': _kPermissionFields,
+      }),
+      headers: await _authHeaders({'Content-Type': 'application/json'}),
+      body: jsonEncode({
+        'type': 'user',
+        'role': role,
+        'emailAddress': normalizedEmail,
+      }),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(res);
+    }
+    return DrivePermissionRecord.fromJson(
+      jsonDecode(res.body) as Map<String, dynamic>,
+    );
+  }
+
+  @override
+  Future<void> revokePermission({
+    required String fileId,
+    required String permissionId,
+  }) async {
+    final res = await _http.delete(
+      Uri.https(
+        'www.googleapis.com',
+        '/drive/v3/files/$fileId/permissions/$permissionId',
+      ),
+      headers: await _authHeaders(),
+    );
+    if (res.statusCode == 404) return;
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(res);
     }
   }
 }

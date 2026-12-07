@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -148,6 +149,9 @@ class BoxHomeController extends ChangeNotifier {
   OAuthClientConfig _oauthConfig = const OAuthClientConfig();
   OAuthSessionTokens? _sessionTokens;
   DriveInventoryBinding? _driveBinding;
+  List<DrivePermissionRecord> _sharedMembers = const [];
+  bool _isLoadingSharedMembers = false;
+  String? _sharedMembersLoadedForFolderId;
 
   // Historial Back / Forward, formularios sucios y preferencias UX (Fase 5)
   final NavigationHistoryController history = NavigationHistoryController();
@@ -204,6 +208,8 @@ class BoxHomeController extends ChangeNotifier {
   OAuthClientConfig get oauthConfig => _oauthConfig;
   OAuthSessionTokens? get sessionTokens => _sessionTokens;
   DriveInventoryBinding? get driveBinding => _driveBinding;
+  List<DrivePermissionRecord> get sharedMembers => _sharedMembers;
+  bool get isLoadingSharedMembers => _isLoadingSharedMembers;
   bool get isSignedIn => _sessionTokens != null;
   bool get isDriveFolderLinked => _driveBinding != null;
 
@@ -494,6 +500,14 @@ class BoxHomeController extends ChangeNotifier {
     history.push(nextSnap, outgoingScrollOffset: outgoingOffset);
     _pendingScrollRestoreOffset = 0.0;
     notifyListeners();
+
+    if (target == BoxHomeView.settings &&
+        _driveBinding != null &&
+        isSignedIn &&
+        isOnline &&
+        _sharedMembersLoadedForFolderId != _driveBinding!.folderId) {
+      unawaited(refreshSharedMembers(silent: true));
+    }
   }
 
   void navigateHomeRoot() {
@@ -916,9 +930,12 @@ class BoxHomeController extends ChangeNotifier {
       _driveBinding = await syncEngine.initializeNewInventoryFolder(
         folderName: folderName,
       );
+      _sharedMembers = const [];
+      _sharedMembersLoadedForFolderId = null;
       await _reopenLocalReadDb();
       resetHistoryToRoot(rootView: _view);
       showToast('Carpeta "$folderName" creada y sincronizada en Google Drive.');
+      unawaited(refreshSharedMembers(silent: true));
     } catch (e) {
       await _reopenLocalReadDb();
       _handleSyncException(e);
@@ -963,6 +980,100 @@ class BoxHomeController extends ChangeNotifier {
     return syncEngine.discoverExistingInventoryFolders();
   }
 
+  Future<void> refreshSharedMembers({bool silent = false}) async {
+    final folderId = _driveBinding?.folderId;
+    if (folderId == null || !isSignedIn || !isOnline) {
+      _sharedMembers = const [];
+      _sharedMembersLoadedForFolderId = null;
+      notifyListeners();
+      return;
+    }
+    if (_isLoadingSharedMembers) return;
+    _isLoadingSharedMembers = true;
+    notifyListeners();
+    try {
+      final perms = await syncEngine.listFolderPermissions(folderId);
+      _sharedMembers = perms
+          .where((p) => p.type == 'user' || p.type == 'group')
+          .toList(growable: false);
+      _sharedMembersLoadedForFolderId = folderId;
+    } catch (e) {
+      if (!silent) {
+        _handleSyncException(e);
+      }
+    } finally {
+      _isLoadingSharedMembers = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> shareInventoryWithEmail(String rawEmail) async {
+    final email = rawEmail.trim();
+    final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+    if (!emailRegex.hasMatch(email)) {
+      showToast('Ingresá un correo de Google válido.', isError: true);
+      return false;
+    }
+    final folderId = _driveBinding?.folderId;
+    if (folderId == null) {
+      showToast(
+        'Vinculá primero tu carpeta de Google Drive antes de agregar personas.',
+        isError: true,
+      );
+      return false;
+    }
+    if (!isOnline) {
+      showToast(
+        'Conectate a Internet para compartir el inventario.',
+        isError: true,
+      );
+      return false;
+    }
+    try {
+      await syncEngine.shareFolderWithEmail(
+        folderId: folderId,
+        emailAddress: email,
+      );
+      await refreshSharedMembers(silent: true);
+      showToast(
+        'Se compartió el inventario con $email. Ahora puede escanear el QR.',
+      );
+      return true;
+    } catch (e) {
+      _handleSyncException(e);
+      return false;
+    }
+  }
+
+  Future<bool> revokeSharedMember(DrivePermissionRecord member) async {
+    final folderId = _driveBinding?.folderId;
+    if (folderId == null || member.isOwner || member.id.isEmpty) return false;
+    if (!isOnline) {
+      showToast(
+        'Conectate a Internet para revocar el acceso.',
+        isError: true,
+      );
+      return false;
+    }
+    try {
+      await syncEngine.revokeFolderPermission(
+        folderId: folderId,
+        permissionId: member.id,
+      );
+      _sharedMembers = _sharedMembers
+          .where((m) => m.id != member.id)
+          .toList(growable: false);
+      notifyListeners();
+      showToast(
+        'Acceso revocado para ${member.emailAddress ?? member.displayLabel}.',
+      );
+      return true;
+    } catch (e) {
+      _handleSyncException(e);
+      return false;
+    }
+  }
+
   Future<void> linkExistingDriveFolder(String rawFolderOrLink) async {
     final folderId = extractDriveFolderId(rawFolderOrLink);
     if (folderId.isEmpty) return;
@@ -974,9 +1085,12 @@ class BoxHomeController extends ChangeNotifier {
       _readDb = null;
       _driveBinding = await syncEngine.bindExistingInventoryFolder(folderId);
       _pendingPickerFolderId = null;
+      _sharedMembers = const [];
+      _sharedMembersLoadedForFolderId = null;
       await _reopenLocalReadDb();
       resetHistoryToRoot(rootView: _view);
       showToast('Conectado a carpeta "${_driveBinding!.folderName}".');
+      unawaited(refreshSharedMembers(silent: true));
     } on PickerAuthorizationRequiredException catch (e) {
       _pendingPickerFolderId = e.folderId;
       await _reopenLocalReadDb();
@@ -1057,6 +1171,8 @@ class BoxHomeController extends ChangeNotifier {
     await photoService.clearLocalCache();
     _sessionTokens = null;
     _driveBinding = null;
+    _sharedMembers = const [];
+    _sharedMembersLoadedForFolderId = null;
     _pendingPickerFolderId = null;
     _unsupportedRemoteVersion = null;
     _remoteLockBusy = false;

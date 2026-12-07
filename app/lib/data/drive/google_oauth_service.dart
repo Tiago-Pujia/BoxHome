@@ -100,15 +100,21 @@ class GoogleOAuthService {
     return base64UrlEncode(digest.bytes).replaceAll('=', '');
   }
 
-  String _resolvePlatformClientId(OAuthClientConfig cfg) {
+  ({String clientId, String? clientSecret}) _resolvePlatformClient(
+    OAuthClientConfig cfg,
+  ) {
     if (Platform.isAndroid && cfg.hasAndroidClient) {
-      return cfg.androidClientId.trim();
+      return (clientId: cfg.androidClientId.trim(), clientSecret: null);
     }
     if (cfg.hasDesktopClient) {
-      return cfg.desktopClientId.trim();
+      final secret = cfg.desktopClientSecret.trim();
+      return (
+        clientId: cfg.desktopClientId.trim(),
+        clientSecret: secret.isEmpty ? null : secret,
+      );
     }
     if (cfg.hasAndroidClient) {
-      return cfg.androidClientId.trim();
+      return (clientId: cfg.androidClientId.trim(), clientSecret: null);
     }
     throw const OAuthFlowException(
       'Configurá primero tus credenciales OAuth en Compartir y Ajustes '
@@ -123,7 +129,8 @@ class GoogleOAuthService {
   }) async {
     assertNonSensitiveScopes(scopes);
     final cfg = await credentialsStore.readOAuthClientConfig();
-    final clientId = _resolvePlatformClientId(cfg);
+    final resolvedClient = _resolvePlatformClient(cfg);
+    final clientId = resolvedClient.clientId;
     final verifier = generatePkceVerifier();
     final challenge = computePkceChallengeS256(verifier);
     final csrfState = generatePkceVerifier().substring(0, 24);
@@ -218,7 +225,7 @@ class GoogleOAuthService {
         codeVerifier: verifier,
         redirectUri: redirectUri,
         clientId: clientId,
-        clientSecret: Platform.isAndroid ? null : cfg.desktopClientSecret,
+        clientSecret: resolvedClient.clientSecret,
       );
     } finally {
       await sub.cancel();
@@ -303,14 +310,15 @@ class GoogleOAuthService {
     }
 
     final cfg = await credentialsStore.readOAuthClientConfig();
-    final clientId = _resolvePlatformClientId(cfg);
+    final resolvedClient = _resolvePlatformClient(cfg);
     final body = <String, String>{
-      'client_id': clientId,
+      'client_id': resolvedClient.clientId,
       'refresh_token': refresh,
       'grant_type': 'refresh_token',
     };
-    if (!Platform.isAndroid && cfg.desktopClientSecret.trim().isNotEmpty) {
-      body['client_secret'] = cfg.desktopClientSecret.trim();
+    if (resolvedClient.clientSecret != null &&
+        resolvedClient.clientSecret!.isNotEmpty) {
+      body['client_secret'] = resolvedClient.clientSecret!;
     }
 
     final res = await _http.post(
