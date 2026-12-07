@@ -2095,13 +2095,19 @@ const List<_OAuthStepSpec> _kOAuthSteps = [
         _OAuthInlinePart.text('En modo '),
         _OAuthInlinePart.bold('Prueba'),
         _OAuthInlinePart.text(
-          ' (uso personal/familiar), agregá los correos en Usuarios de prueba (límite 100; los tokens caducan cada 7 días).',
+          ', solo pueden iniciar sesión los correos cargados en Usuarios de prueba (máx. 100) y la sesión caduca cada 7 días (sin perder datos: solo pide volver a iniciar sesión).',
         ),
       ],
       [
-        _OAuthInlinePart.text('Para uso general en GitHub Releases, pasá a '),
+        _OAuthInlinePart.text('Tocá '),
+        _OAuthInlinePart.bold('Publicar aplicación'),
+        _OAuthInlinePart.text(' para pasar a '),
         _OAuthInlinePart.bold('En producción'),
-        _OAuthInlinePart.text(' y completá el '),
+        _OAuthInlinePart.text(
+          ': elimina el vencimiento de 7 días y permite entrar a cualquier correo que agregues desde ',
+        ),
+        _OAuthInlinePart.bold('Agregar persona'),
+        _OAuthInlinePart.text('. Luego completá el '),
         _OAuthInlinePart.link(
           'Centro de verificación',
           'https://console.cloud.google.com/auth/verification',
@@ -2116,79 +2122,126 @@ const List<_OAuthStepSpec> _kOAuthSteps = [
     ],
   ),
   _OAuthStepSpec(
-    tab: '5. Clientes',
-    title: 'Crear IDs de cliente OAuth por plataforma',
-    route: 'Google Auth Platform → Clientes → + Crear cliente',
+    tab: '5. Clientes y Clave',
+    title: 'Crear Cliente OAuth y Clave de API (Picker + Lectura)',
+    route: 'Google Auth Platform → Clientes y APIs y servicios → Credenciales',
     urlPath: '/auth/clients/create',
     consoleUrl: 'https://console.cloud.google.com/auth/clients/create',
     consoleLabel: 'Abrir Crear cliente ↗',
     bullets: [
       [
-        _OAuthInlinePart.bold('Android: '),
+        _OAuthInlinePart.bold('Cliente OAuth (Windows, Linux y Android): '),
         _OAuthInlinePart.text('en '),
         _OAuthInlinePart.link(
           'Crear cliente',
           'https://console.cloud.google.com/auth/clients/create',
         ),
-        _OAuthInlinePart.text(' elegí tipo '),
-        _OAuthInlinePart.bold('Android'),
-        _OAuthInlinePart.text(', cargá tu Nombre del paquete ('),
-        _OAuthInlinePart.code('io.github.tiago_pujia.boxhome'),
-        _OAuthInlinePart.text(') y la huella SHA-1 ('),
-        _OAuthInlinePart.code('keytool -list -v'),
-        _OAuthInlinePart.text(').'),
-      ],
-      [
-        _OAuthInlinePart.bold('Windows / Linux: '),
-        _OAuthInlinePart.text('en '),
-        _OAuthInlinePart.link(
-          'Clientes OAuth',
-          'https://console.cloud.google.com/auth/clients',
-        ),
         _OAuthInlinePart.text(' elegí '),
         _OAuthInlinePart.bold('App de escritorio'),
-        _OAuthInlinePart.text(
-          ' (OAuth 2.0 + PKCE con loopback ',
-        ),
+        _OAuthInlinePart.text(' (OAuth 2.0 + PKCE sobre loopback '),
         _OAuthInlinePart.code('127.0.0.1'),
-        _OAuthInlinePart.text(') y tocá '),
+        _OAuthInlinePart.text(' con retorno automático '),
+        _OAuthInlinePart.code('boxhome://oauth-return'),
+        _OAuthInlinePart.text(' en Android) y tocá '),
         _OAuthInlinePart.bold('Descargar JSON'),
         _OAuthInlinePart.text('.'),
       ],
       [
-        _OAuthInlinePart.bold('Google Picker web (opcional, entre cuentas distintas): '),
-        _OAuthInlinePart.text('creá un cliente '),
-        _OAuthInlinePart.bold('Aplicación web'),
-        _OAuthInlinePart.text(' (también podés descargar su JSON) y una '),
-        _OAuthInlinePart.bold('Clave de API'),
-        _OAuthInlinePart.text(' en '),
+        _OAuthInlinePart.bold('Clave de API (Google Picker y lectura sin cuenta): '),
+        _OAuthInlinePart.text('en '),
         _OAuthInlinePart.link(
           'Credenciales',
           'https://console.cloud.google.com/apis/credentials',
         ),
-        _OAuthInlinePart.text(' restringida a '),
+        _OAuthInlinePart.text(' tocá '),
+        _OAuthInlinePart.bold('+ Crear credenciales → Clave de API'),
+        _OAuthInlinePart.text(' y en '),
+        _OAuthInlinePart.bold('Restricciones de API'),
+        _OAuthInlinePart.text(' marcá únicamente '),
         _OAuthInlinePart.link(
           'Google Picker API',
           'https://console.cloud.google.com/apis/library/picker.googleapis.com',
         ),
-        _OAuthInlinePart.text('.'),
+        _OAuthInlinePart.text(' y '),
+        _OAuthInlinePart.link(
+          'Google Drive API',
+          'https://console.cloud.google.com/apis/library/drive.googleapis.com',
+        ),
+        _OAuthInlinePart.text(' (no hace falta cliente Web aparte).'),
       ],
       [
-        _OAuthInlinePart.bold('Importación rápida en BoxHome: '),
+        _OAuthInlinePart.bold('Carga rápida en BoxHome: '),
         _OAuthInlinePart.text('en '),
         _OAuthInlinePart.bold('Configurar credenciales OAuth / Picker'),
         _OAuthInlinePart.text(', tocá '),
         _OAuthInlinePart.bold('Cargar archivo JSON'),
-        _OAuthInlinePart.text(' y elegí el archivo '),
+        _OAuthInlinePart.text(' sobre '),
         _OAuthInlinePart.code('client_secret_*.json'),
         _OAuthInlinePart.text(
-          ' descargado para autocompletar Client ID, Client Secret y App ID sin copiarlos a mano.',
+          ' (autocompleta Client ID, Client Secret y App ID) y pegá la Clave de API.',
+        ),
+      ],
+      [
+        _OAuthInlinePart.bold('Builds oficiales sin configuración manual: '),
+        _OAuthInlinePart.text(
+          'al compilar releases con ',
+        ),
+        _OAuthInlinePart.code('--dart-define-from-file'),
+        _OAuthInlinePart.text(
+          ' (fuera de Git), cualquier usuario que instale la app inicia sesión directo sin importar archivos JSON.',
         ),
       ],
     ],
     tipParts: [
       _OAuthInlinePart.text(
-        'Podés importar primero el JSON de Escritorio y luego el de Web: BoxHome conserva los campos ya cargados y nunca sube client_secret ni API keys a Git.',
+        'En Linux sin KWallet ni gnome-keyring, BoxHome guarda la sesión cifrada en una bóveda local (permisos 0600) sin mostrar errores ni pedir contraseñas.',
+      ),
+    ],
+  ),
+  _OAuthStepSpec(
+    tab: '6. Compartir',
+    title: 'Sincronizar, invitar editores o habilitar solo lectura',
+    route: 'BoxHome → Compartir y Ajustes',
+    urlPath: 'boxhome://conectar?folder=<ID>',
+    consoleUrl: 'https://drive.google.com/',
+    consoleLabel: 'Abrir Google Drive ↗',
+    bullets: [
+      [
+        _OAuthInlinePart.bold('Vincular o recuperar tu carpeta: '),
+        _OAuthInlinePart.text(
+          'tras iniciar sesión, BoxHome detecta automáticamente tus carpetas existentes en Drive (1 clic para reconectar) o te permite crear una nueva o pegar su enlace de Google Drive.',
+        ),
+      ],
+      [
+        _OAuthInlinePart.bold('Agregar persona (Editor): '),
+        _OAuthInlinePart.text('tocá '),
+        _OAuthInlinePart.bold('Agregar persona'),
+        _OAuthInlinePart.text(
+          ' e ingresá el correo de Google del familiar. BoxHome le da permiso de Editor en Drive, lista quién tiene acceso y te deja revocarlo con ',
+        ),
+        _OAuthInlinePart.code('×'),
+        _OAuthInlinePart.text('.'),
+      ],
+      [
+        _OAuthInlinePart.bold('Cómo entra el familiar por QR: '),
+        _OAuthInlinePart.text(
+          'escanea tu código QR → toca Conectar dispositivo → inicia sesión con su Google. Si es otra cuenta, Google Picker se abre automáticamente en ',
+        ),
+        _OAuthInlinePart.bold('Compartidos conmigo'),
+        _OAuthInlinePart.text(' para confirmar la carpeta una sola vez.'),
+      ],
+      [
+        _OAuthInlinePart.bold('Modo solo lectura sin cuenta: '),
+        _OAuthInlinePart.text('activá '),
+        _OAuthInlinePart.bold('Permitir ver sin cuenta (solo lectura)'),
+        _OAuthInlinePart.text(
+          ' para que cualquiera que escanee tu QR pueda consultar almacenes, cajas y fotos sin iniciar sesión (y loguearse después si desea editar).',
+        ),
+      ],
+    ],
+    tipParts: [
+      _OAuthInlinePart.text(
+        'Los cambios se guardan primero en local al instante y se suben a Google Drive en segundo plano mostrando el porcentaje de progreso en la barra superior.',
       ),
     ],
   ),
@@ -2298,11 +2351,11 @@ class _InlineExternalLinkState extends State<_InlineExternalLink> {
   }
 }
 
-/// Modal tutorial interactivo en 5 pestañas fiel a `openOauthTutorialModal` en `prototipo/`.
+/// Modal tutorial interactivo en 6 pestañas fiel a `openOauthTutorialModal` en `prototipo/`.
 Future<void> showOAuthTutorialModal(BuildContext context) async {
   var stepIdx = 0;
   final guideUri = Uri.parse(
-    'https://github.com/Tiago-Pujia/control-almacen/blob/develop/docs/google_drive_oauth.md',
+    'https://github.com/Tiago-Pujia/BoxHome/blob/develop/docs/google_drive_oauth.md',
   );
 
   await showDialog<void>(
