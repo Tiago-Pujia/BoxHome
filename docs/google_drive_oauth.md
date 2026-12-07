@@ -119,10 +119,12 @@ Google exige crear **un ID de cliente distinto por plataforma**. Abrí **`Google
 #### 5.2 Cliente para Escritorio (Windows y Linux)
 1. Creá un segundo cliente seleccionando **`Tipo de aplicación *`: `App de escritorio`**.
 2. Asigná **`Nombre *`**: `BoxHome Desktop (Windows/Linux)` y pulsá **Crear**.
-3. En `app/` (Windows/Linux) implementar flujo **OAuth 2.0 + PKCE** abriendo el navegador del sistema y recibiendo el código de autorización en servidor *loopback* local (`http://127.0.0.1:<puerto>`).
+3. Al finalizar, tocá **Descargar JSON** para bajar el archivo `client_secret_*.json` (bloque `"installed"`).
+4. En **BoxHome → Compartir y Ajustes → Configurar credenciales OAuth / Picker**, tocá **Cargar archivo JSON** y seleccioná ese archivo para autocompletar **Client ID Escritorio**, **Client Secret Escritorio** y el **Número de Proyecto GCP (App ID)** sin copiarlos a mano.
+5. En `app/` (Windows/Linux) BoxHome ejecuta el flujo **OAuth 2.0 + PKCE** abriendo el navegador del sistema y recibiendo el código de autorización en un servidor *loopback* local (`http://127.0.0.1:<puerto>/oauth2callback`).
 
 #### 5.3 Cliente Web + Clave de API para Google Picker *(cuando se comparta entre cuentas distintas)*
-1. En **`+ Crear cliente`**, seleccioná **`Aplicación web`**, definí **`Orígenes autorizados de JavaScript`** y **`URIs de redireccionamiento autorizados`** apuntando a la página de enlace/selector en GitHub Pages o al callback autorizado.
+1. En **`+ Crear cliente`**, seleccioná **`Aplicación web`**, definí **`Orígenes autorizados de JavaScript`** y **`URIs de redireccionamiento autorizados`** apuntando a la página de enlace/selector en GitHub Pages o al callback autorizado, y descargá su JSON (`"web"`) para importarlo desde **Cargar archivo JSON** (sin pisar las credenciales de Escritorio ya cargadas).
 2. En **`APIs y servicios → Credenciales`** (`/apis/credentials`) → **`+ Crear credenciales → Clave de API`**, generá una clave restringida únicamente por origen HTTP y limitada a la API **`Google Picker API`**.
 
 ---

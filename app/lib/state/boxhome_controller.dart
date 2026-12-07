@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/connectivity/connectivity_monitor.dart';
 import '../core/deeplinks/deep_link_service.dart';
@@ -78,6 +81,20 @@ class ParsedBoxHomeDeepLink {
 /// - Sincronización y bloqueo optimista en Google Drive (`inventario.db.lock`).
 /// - Gestión de fotos optimizadas (`máx. 1600 px`, JPEG `80%`), subida a `/fotos/`,
 ///   descarga estrictamente bajo demanda, caché local y purga física en papelera.
+class _PendingCloudMutation {
+  _PendingCloudMutation({
+    required this.opCode,
+    required this.summary,
+    required this.runMutator,
+    required this.runAfterCommit,
+  });
+
+  final String opCode;
+  final String summary;
+  final Object? Function(BoxHomeDatabase db) runMutator;
+  final Future<void> Function(Object? result)? runAfterCommit;
+}
+
 class BoxHomeController extends ChangeNotifier {
   BoxHomeController({
     required this.connectivity,
@@ -87,6 +104,7 @@ class BoxHomeController extends ChangeNotifier {
     PhotoStorageService? photoService,
     this.deepLinkSource,
     this.cliArguments = const [],
+    this.optimisticCloudSync = false,
   }) : photoService =
            photoService ??
            PhotoStorageService(
@@ -106,11 +124,14 @@ class BoxHomeController extends ChangeNotifier {
   final PhotoStorageService photoService;
   final DeepLinkSource? deepLinkSource;
   final List<String> cliArguments;
+  final bool optimisticCloudSync;
 
   DeepLinkCoordinator? _deepLinkCoordinator;
   BoxHomeDatabase? _readDb;
+  bool _disposed = false;
   bool _initialized = false;
   bool _isSyncing = false;
+  bool _isBackgroundSyncing = false;
   bool _isReloadingView = false;
   bool _isForcedReload = false;
   bool _remoteLockBusy = false;
@@ -118,9 +139,21 @@ class BoxHomeController extends ChangeNotifier {
   String? _pendingPickerFolderId;
   String? _pendingInviteModalFolderId;
 
+  // Cola serializada de subidas optimistas en segundo plano con progreso %
+  final List<_PendingCloudMutation> _pendingSyncOps = [];
+  int _inFlightBatchCount = 0;
+  double? _syncUploadProgress;
+  String _syncUploadStage = '';
+  Future<void>? _syncQueueFuture;
+
   OAuthClientConfig _oauthConfig = const OAuthClientConfig();
   OAuthSessionTokens? _sessionTokens;
   DriveInventoryBinding? _driveBinding;
+  List<DrivePermissionRecord> _sharedMembers = const [];
+  DrivePermissionRecord? _publicReadOnlyPermission;
+  bool _isLoadingSharedMembers = false;
+  bool _isUpdatingPublicReadOnly = false;
+  String? _sharedMembersLoadedForFolderId;
 
   // Historial Back / Forward, formularios sucios y preferencias UX (Fase 5)
   final NavigationHistoryController history = NavigationHistoryController();
@@ -158,7 +191,14 @@ class BoxHomeController extends ChangeNotifier {
   // Getters públicos
   bool get initialized => _initialized;
   bool get isOnline => connectivity.isOnline;
-  bool get isSyncing => _isSyncing;
+  bool get isSyncing => _isSyncing || _isBackgroundSyncing;
+  bool get isUploadingChanges =>
+      _isBackgroundSyncing || _pendingSyncOps.isNotEmpty || _syncUploadProgress != null;
+  int get pendingSyncCount => _inFlightBatchCount + _pendingSyncOps.length;
+  double? get syncUploadProgress => _syncUploadProgress;
+  int get syncUploadPercent =>
+      ((_syncUploadProgress ?? 0.0) * 100).round().clamp(0, 100);
+  String get syncUploadStage => _syncUploadStage;
   bool get isReloadingView => _isReloadingView;
   bool get isForcedReload => _isForcedReload;
   bool get remoteLockBusy => _remoteLockBusy;
@@ -170,7 +210,12 @@ class BoxHomeController extends ChangeNotifier {
   OAuthClientConfig get oauthConfig => _oauthConfig;
   OAuthSessionTokens? get sessionTokens => _sessionTokens;
   DriveInventoryBinding? get driveBinding => _driveBinding;
+  List<DrivePermissionRecord> get sharedMembers => _sharedMembers;
+  bool get isLoadingSharedMembers => _isLoadingSharedMembers;
+  bool get isPublicReadOnlyEnabled => _publicReadOnlyPermission != null;
+  bool get isUpdatingPublicReadOnly => _isUpdatingPublicReadOnly;
   bool get isSignedIn => _sessionTokens != null;
+  bool get isReadOnlyGuest => (_driveBinding?.readOnly ?? false) && !isSignedIn;
   bool get isDriveFolderLinked => _driveBinding != null;
 
   BoxHomeView get view => _view;
@@ -216,10 +261,22 @@ class BoxHomeController extends ChangeNotifier {
     await Directory(workspaceDir).create(recursive: true);
 
     final connectivity = NetworkConnectivityMonitor();
-    final credentials = DriveCredentialsStore();
-    final oauth = GoogleOAuthService(credentialsStore: credentials);
+    final credentials = DriveCredentialsStore(
+      FlutterSecureKeyValueStore(
+        const FlutterSecureStorage(),
+        EncryptedLocalVaultStore(directoryPath: appSupportDir.path),
+      ),
+    );
+    final oauth = GoogleOAuthService(
+      credentialsStore: credentials,
+      waitForForeground: _waitForMobileForeground,
+    );
     final driveApi = GoogleDriveRestApiClient(
       accessTokenProvider: oauth.ensureValidAccessToken,
+      hasUserSessionProvider: () async =>
+          (await credentials.readSessionTokens()) != null,
+      readOnlyApiKeyProvider: () async =>
+          (await credentials.readOAuthClientConfig()).pickerApiKey,
     );
     final syncEngine = DriveSyncEngine(
       remote: driveApi,
@@ -243,9 +300,39 @@ class BoxHomeController extends ChangeNotifier {
       photoService: photoService,
       deepLinkSource: PlatformAppLinksSource(),
       cliArguments: cliArguments,
+      optimisticCloudSync: true,
     );
     await controller.initialize();
     return controller;
+  }
+
+  /// En Android (especialmente Samsung One UI / Android 12+), el sistema congela
+  /// el acceso DNS/red mientras la app permanece en segundo plano detrás de Chrome.
+  /// Esperar a que vuelva al estado `resumed` evita `Failed host lookup`.
+  static Future<void> _waitForMobileForeground() async {
+    if (!Platform.isAndroid && !Platform.isIOS) return;
+    final binding = WidgetsBinding.instance;
+    if (binding.lifecycleState == AppLifecycleState.resumed) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      return;
+    }
+    final completer = Completer<void>();
+    late final AppLifecycleListener listener;
+    listener = AppLifecycleListener(
+      onResume: () {
+        if (!completer.isCompleted) completer.complete();
+      },
+    );
+    try {
+      await completer.future.timeout(
+        const Duration(seconds: 30),
+        onTimeout: () {},
+      );
+      // Breve margen para que el firewall de red de Android reactive DNS.
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+    } finally {
+      listener.dispose();
+    }
   }
 
   Future<void> initialize() async {
@@ -454,6 +541,14 @@ class BoxHomeController extends ChangeNotifier {
     history.push(nextSnap, outgoingScrollOffset: outgoingOffset);
     _pendingScrollRestoreOffset = 0.0;
     notifyListeners();
+
+    if (target == BoxHomeView.settings &&
+        _driveBinding != null &&
+        isSignedIn &&
+        isOnline &&
+        _sharedMembersLoadedForFolderId != _driveBinding!.folderId) {
+      unawaited(refreshSharedMembers(silent: true));
+    }
   }
 
   void navigateHomeRoot() {
@@ -806,6 +901,9 @@ class BoxHomeController extends ChangeNotifier {
           'Invitación detectada hacia carpeta folder=$folderId',
         );
         notifyListeners();
+      case OAuthReturnDeepLink():
+        // Retorno silencioso desde Chrome al primer plano de BoxHome tras OAuth/Picker.
+        break;
     }
   }
 
@@ -820,10 +918,15 @@ class BoxHomeController extends ChangeNotifier {
     _pendingPickerFolderId = folderId;
     navigate(BoxHomeView.settings);
     if (isSignedIn) {
-      await linkExistingDriveFolder(folderId);
+      await linkExistingDriveFolder(folderId, autoLaunchPicker: true);
     } else {
       await signInWithGoogleDrive();
     }
+  }
+
+  Future<void> confirmPendingInviteReadOnly(String folderId) async {
+    _pendingInviteModalFolderId = null;
+    await connectAnonymousReadOnlyFolder(folderId);
   }
 
   // ================= SINCRONIZACIÓN GOOGLE DRIVE =================
@@ -853,7 +956,12 @@ class BoxHomeController extends ChangeNotifier {
       if (_pendingPickerFolderId != null) {
         final pending = _pendingPickerFolderId!;
         _pendingPickerFolderId = null;
-        await linkExistingDriveFolder(pending);
+        await linkExistingDriveFolder(pending, autoLaunchPicker: true);
+      } else if (_driveBinding != null && _driveBinding!.readOnly) {
+        await linkExistingDriveFolder(
+          _driveBinding!.folderId,
+          autoLaunchPicker: true,
+        );
       }
     } on OAuthFlowException catch (e) {
       showToast(e.message, isError: true);
@@ -876,9 +984,12 @@ class BoxHomeController extends ChangeNotifier {
       _driveBinding = await syncEngine.initializeNewInventoryFolder(
         folderName: folderName,
       );
+      _sharedMembers = const [];
+      _sharedMembersLoadedForFolderId = null;
       await _reopenLocalReadDb();
       resetHistoryToRoot(rootView: _view);
       showToast('Carpeta "$folderName" creada y sincronizada en Google Drive.');
+      unawaited(refreshSharedMembers(silent: true));
     } catch (e) {
       await _reopenLocalReadDb();
       _handleSyncException(e);
@@ -888,36 +999,291 @@ class BoxHomeController extends ChangeNotifier {
     }
   }
 
-  Future<void> linkExistingDriveFolder(String rawFolderOrLink) async {
-    final trimmed = rawFolderOrLink.trim();
-    if (trimmed.isEmpty) return;
+  /// Extrae un `folderId` de Google Drive a partir de:
+  /// - `boxhome://conectar?folder=<ID>`
+  /// - `https://drive.google.com/drive/folders/<ID>` (o `/drive/u/0/folders/<ID>`)
+  /// - un ID directo de carpeta.
+  static String extractDriveFolderId(String rawInput) {
+    final trimmed = rawInput.trim();
+    if (trimmed.isEmpty) return '';
 
-    final parsedLink = ParsedBoxHomeDeepLink.tryParse(trimmed);
-    final folderId = parsedLink?.folderId ?? trimmed;
+    final deepLink = ParsedBoxHomeDeepLink.tryParse(trimmed);
+    if (deepLink?.folderId != null && deepLink!.folderId!.isNotEmpty) {
+      return deepLink.folderId!;
+    }
+
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.contains('drive.google.com')) {
+      final segs = uri.pathSegments;
+      final foldersIdx = segs.indexOf('folders');
+      if (foldersIdx >= 0 && foldersIdx + 1 < segs.length) {
+        final candidate = segs[foldersIdx + 1].trim();
+        if (candidate.isNotEmpty) return candidate;
+      }
+      final qId = uri.queryParameters['id']?.trim();
+      if (qId != null && qId.isNotEmpty) return qId;
+    }
+
+    return trimmed;
+  }
+
+  Future<List<DriveFileMetadata>> discoverDriveInventoryFolders() async {
+    if (!isOnline || !isSignedIn) return const [];
+    return syncEngine.discoverExistingInventoryFolders();
+  }
+
+  Future<void> refreshSharedMembers({bool silent = false}) async {
+    final folderId = _driveBinding?.folderId;
+    if (folderId == null || !isSignedIn || !isOnline) {
+      _sharedMembers = const [];
+      _sharedMembersLoadedForFolderId = null;
+      notifyListeners();
+      return;
+    }
+    if (_isLoadingSharedMembers) return;
+    _isLoadingSharedMembers = true;
+    notifyListeners();
+    try {
+      final perms = await syncEngine.listFolderPermissions(folderId);
+      _sharedMembers = perms
+          .where((p) => p.type == 'user' || p.type == 'group')
+          .toList(growable: false);
+      DrivePermissionRecord? anyone;
+      for (final p in perms) {
+        if (p.type == 'anyone') {
+          anyone = p;
+          break;
+        }
+      }
+      _publicReadOnlyPermission = anyone;
+      _sharedMembersLoadedForFolderId = folderId;
+    } catch (e) {
+      if (!silent) {
+        _handleSyncException(e);
+      }
+    } finally {
+      _isLoadingSharedMembers = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> shareInventoryWithEmail(String rawEmail) async {
+    final email = rawEmail.trim();
+    final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+    if (!emailRegex.hasMatch(email)) {
+      showToast('Ingresá un correo de Google válido.', isError: true);
+      return false;
+    }
+    final folderId = _driveBinding?.folderId;
+    if (folderId == null) {
+      showToast(
+        'Vinculá primero tu carpeta de Google Drive antes de agregar personas.',
+        isError: true,
+      );
+      return false;
+    }
+    if (!isOnline) {
+      showToast(
+        'Conectate a Internet para compartir el inventario.',
+        isError: true,
+      );
+      return false;
+    }
+    try {
+      await syncEngine.shareFolderWithEmail(
+        folderId: folderId,
+        emailAddress: email,
+      );
+      await refreshSharedMembers(silent: true);
+      showToast(
+        'Se compartió el inventario con $email. Ahora puede escanear el QR.',
+      );
+      return true;
+    } catch (e) {
+      _handleSyncException(e);
+      return false;
+    }
+  }
+
+  Future<bool> revokeSharedMember(DrivePermissionRecord member) async {
+    final folderId = _driveBinding?.folderId;
+    if (folderId == null || member.isOwner || member.id.isEmpty) return false;
+    if (!isOnline) {
+      showToast(
+        'Conectate a Internet para revocar el acceso.',
+        isError: true,
+      );
+      return false;
+    }
+    try {
+      await syncEngine.revokeFolderPermission(
+        folderId: folderId,
+        permissionId: member.id,
+      );
+      _sharedMembers = _sharedMembers
+          .where((m) => m.id != member.id)
+          .toList(growable: false);
+      notifyListeners();
+      showToast(
+        'Acceso revocado para ${member.emailAddress ?? member.displayLabel}.',
+      );
+      return true;
+    } catch (e) {
+      _handleSyncException(e);
+      return false;
+    }
+  }
+
+  Future<bool> setPublicReadOnlyLink(bool enabled) async {
+    final folderId = _driveBinding?.folderId;
+    if (folderId == null || !isSignedIn) {
+      showToast(
+        'Vinculá primero tu carpeta de Google Drive.',
+        isError: true,
+      );
+      return false;
+    }
+    if (!isOnline) {
+      showToast(
+        'Conectate a Internet para cambiar el acceso sin cuenta.',
+        isError: true,
+      );
+      return false;
+    }
+    if (_isUpdatingPublicReadOnly) return false;
+    _isUpdatingPublicReadOnly = true;
+    notifyListeners();
+    try {
+      if (enabled) {
+        _publicReadOnlyPermission = await syncEngine.enablePublicReadOnlyAccess(
+          folderId,
+        );
+        showToast(
+          'Lectura sin cuenta activada: cualquiera con tu QR puede ver el inventario.',
+        );
+      } else {
+        final current = _publicReadOnlyPermission;
+        if (current != null && current.id.isNotEmpty) {
+          await syncEngine.revokeFolderPermission(
+            folderId: folderId,
+            permissionId: current.id,
+          );
+        }
+        _publicReadOnlyPermission = null;
+        showToast('Lectura sin cuenta desactivada.');
+      }
+      return true;
+    } catch (e) {
+      _handleSyncException(e);
+      return false;
+    } finally {
+      _isUpdatingPublicReadOnly = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> connectAnonymousReadOnlyFolder(String rawFolderOrLink) async {
+    final folderId = extractDriveFolderId(rawFolderOrLink);
+    if (folderId.isEmpty) return false;
+    if (!isOnline) {
+      showToast(
+        'Necesitás conexión a Internet para abrir el inventario.',
+        isError: true,
+      );
+      return false;
+    }
 
     _isSyncing = true;
     notifyListeners();
     try {
       _readDb?.close();
       _readDb = null;
+      _driveBinding = await syncEngine.bindExistingInventoryFolder(
+        folderId,
+        readOnly: true,
+      );
+      _pendingPickerFolderId = null;
+      _sharedMembers = const [];
+      _publicReadOnlyPermission = null;
+      _sharedMembersLoadedForFolderId = null;
+      await _reopenLocalReadDb();
+      resetHistoryToRoot(rootView: BoxHomeView.almacenes);
+      showToast(
+        'Conectado a "${_driveBinding!.folderName}" en modo solo lectura.',
+      );
+      return true;
+    } on AnonymousReadOnlyNotEnabledException catch (e) {
+      await _reopenLocalReadDb();
+      showToast(
+        e.toString(),
+        isError: true,
+        actionLabel: 'Iniciar sesión',
+        onAction: () => confirmPendingInviteFolder(folderId),
+      );
+      return false;
+    } catch (e) {
+      await _reopenLocalReadDb();
+      _handleSyncException(e);
+      return false;
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> linkExistingDriveFolder(
+    String rawFolderOrLink, {
+    bool autoLaunchPicker = false,
+  }) async {
+    final folderId = extractDriveFolderId(rawFolderOrLink);
+    if (folderId.isEmpty) return;
+
+    _isSyncing = true;
+    notifyListeners();
+    var launchPickerAfterFinally = false;
+    try {
+      _readDb?.close();
+      _readDb = null;
       _driveBinding = await syncEngine.bindExistingInventoryFolder(folderId);
       _pendingPickerFolderId = null;
+      _sharedMembers = const [];
+      _sharedMembersLoadedForFolderId = null;
       await _reopenLocalReadDb();
       resetHistoryToRoot(rootView: _view);
       showToast('Conectado a carpeta "${_driveBinding!.folderName}".');
+      unawaited(refreshSharedMembers(silent: true));
     } on PickerAuthorizationRequiredException catch (e) {
       _pendingPickerFolderId = e.folderId;
       await _reopenLocalReadDb();
-      showToast(
-        'Esta carpeta es de otra cuenta: autorizála abriendo Google Picker.',
-        isError: true,
-      );
+      if (autoLaunchPicker && _oauthConfig.hasPickerConfig) {
+        launchPickerAfterFinally = true;
+        showToast(
+          'Carpeta compartida detectada: confirmala una sola vez en Google Picker.',
+        );
+      } else {
+        showToast(
+          'Esta carpeta es de otra cuenta: autorizála una vez en Google Picker.',
+          isError: true,
+          actionLabel: _oauthConfig.hasPickerConfig
+              ? 'Abrir Google Picker'
+              : null,
+          onAction: _oauthConfig.hasPickerConfig
+              ? () => authorizeSharedFolderViaPicker(folderId: e.folderId)
+              : null,
+        );
+      }
     } catch (e) {
       await _reopenLocalReadDb();
       _handleSyncException(e);
     } finally {
       _isSyncing = false;
       notifyListeners();
+    }
+
+    if (launchPickerAfterFinally) {
+      await authorizeSharedFolderViaPicker(folderId: folderId);
     }
   }
 
@@ -928,7 +1294,10 @@ class BoxHomeController extends ChangeNotifier {
       final selection = await oauthService.authorizeFolderWithGooglePicker(
         initialFolderId: folderId ?? _pendingPickerFolderId,
       );
-      await linkExistingDriveFolder(selection.folderId);
+      await linkExistingDriveFolder(
+        selection.folderId,
+        autoLaunchPicker: false,
+      );
     } on OAuthFlowException catch (e) {
       showToast(e.message, isError: true);
     } catch (e) {
@@ -939,7 +1308,15 @@ class BoxHomeController extends ChangeNotifier {
     }
   }
 
+  Future<void> waitForPendingSync() async {
+    final active = _syncQueueFuture;
+    if (active != null) {
+      await active;
+    }
+  }
+
   Future<void> refreshFromDrive({bool silentToast = false}) async {
+    await waitForPendingSync();
     if (_driveBinding == null) {
       await _reopenLocalReadDb();
       if (!silentToast) {
@@ -971,10 +1348,15 @@ class BoxHomeController extends ChangeNotifier {
   }
 
   Future<void> disconnectGoogleDrive() async {
+    _pendingSyncOps.clear();
+    await waitForPendingSync();
     await oauthService.signOutAndRevoke();
     await photoService.clearLocalCache();
     _sessionTokens = null;
     _driveBinding = null;
+    _sharedMembers = const [];
+    _publicReadOnlyPermission = null;
+    _sharedMembersLoadedForFolderId = null;
     _pendingPickerFolderId = null;
     _unsupportedRemoteVersion = null;
     _remoteLockBusy = false;
@@ -1012,6 +1394,18 @@ class BoxHomeController extends ChangeNotifier {
 
   // ================= ESCRITURAS SINCRONIZADAS =================
 
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  void _updateUploadProgress(double? progress, String stage) {
+    _syncUploadProgress = progress?.clamp(0.0, 1.0);
+    _syncUploadStage = stage;
+    _safeNotify();
+  }
+
   Future<bool> _runMutation<T>({
     required String opCode,
     required String summary,
@@ -1023,9 +1417,32 @@ class BoxHomeController extends ChangeNotifier {
     String? undoLabel,
     Future<void> Function()? onUndo,
   }) async {
+    if (isReadOnlyGuest) {
+      showToast(
+        'Estás en modo solo lectura. Iniciá sesión con Google para editar.',
+        isError: true,
+        actionLabel: 'Iniciar sesión',
+        onAction: signInWithGoogleDrive,
+      );
+      return false;
+    }
+    if (optimisticCloudSync && _driveBinding != null) {
+      return _runOptimisticCloudMutation<T>(
+        opCode: opCode,
+        summary: summary,
+        beforeLock: beforeLock,
+        mutator: mutator,
+        onAfterCommit: onAfterCommit,
+        successToastBuilder: successToastBuilder,
+        successToast: successToast,
+        undoLabel: undoLabel,
+        onUndo: onUndo,
+      );
+    }
+
     _isSyncing = true;
     _remoteLockBusy = false;
-    notifyListeners();
+    _safeNotify();
 
     try {
       if (beforeLock != null) {
@@ -1056,7 +1473,193 @@ class BoxHomeController extends ChangeNotifier {
       return false;
     } finally {
       _isSyncing = false;
-      notifyListeners();
+      _safeNotify();
+    }
+  }
+
+  Future<bool> _runOptimisticCloudMutation<T>({
+    required String opCode,
+    required String summary,
+    Future<void> Function()? beforeLock,
+    required T Function(BoxHomeDatabase db) mutator,
+    Future<void> Function(T result)? onAfterCommit,
+    String Function(T result)? successToastBuilder,
+    String? successToast,
+    String? undoLabel,
+    Future<void> Function()? onUndo,
+  }) async {
+    if (!isOnline) {
+      showToast(
+        'Necesitás conexión a Internet para guardar cambios en BoxHome.',
+        isError: true,
+      );
+      return false;
+    }
+
+    _remoteLockBusy = false;
+
+    try {
+      if (beforeLock != null) {
+        _updateUploadProgress(
+          _syncUploadProgress ?? 0.05,
+          'Procesando adjuntos...',
+        );
+        await beforeLock();
+      }
+
+      // 1. Aplicar inmediatamente en el SQLite local para respuesta instantánea
+      _readDb?.close();
+      _readDb = null;
+      Directory(syncEngine.workspaceDirectoryPath).createSync(recursive: true);
+      final localDb = BoxHomeDatabase.open(
+        syncEngine.workingDbPath,
+        supportedVersion: syncEngine.supportedDbVersion,
+        migrations: syncEngine.migrations,
+      );
+      late final T localRes;
+      try {
+        localRes = mutator(localDb);
+        localDb.verifyIntegrity();
+      } finally {
+        localDb.close();
+      }
+      await _reopenLocalReadDb();
+
+      final msg = successToastBuilder != null
+          ? successToastBuilder(localRes)
+          : successToast;
+      if (msg != null) {
+        showToast(msg, actionLabel: undoLabel, onAction: onUndo);
+      }
+
+      // 2. Encolar subida real a Google Drive en segundo plano
+      _pendingSyncOps.add(
+        _PendingCloudMutation(
+          opCode: opCode,
+          summary: summary,
+          runMutator: (wdb) => mutator(wdb),
+          runAfterCommit: onAfterCommit == null
+              ? null
+              : (res) => onAfterCommit(res as T),
+        ),
+      );
+      if (!_isBackgroundSyncing) {
+        _updateUploadProgress(0.08, 'Preparando subida a Google Drive...');
+      } else {
+        _safeNotify();
+      }
+      _ensureSyncQueueRunning();
+      return true;
+    } catch (e) {
+      await _reopenLocalReadDb();
+      if (!_isBackgroundSyncing && _pendingSyncOps.isEmpty) {
+        _syncUploadProgress = null;
+        _syncUploadStage = '';
+      }
+      _handleSyncException(e);
+      _safeNotify();
+      return false;
+    }
+  }
+
+  void _ensureSyncQueueRunning() {
+    if (_syncQueueFuture != null) return;
+    _syncQueueFuture = _drainSyncQueue().whenComplete(() {
+      _syncQueueFuture = null;
+      if (_pendingSyncOps.isNotEmpty && !_disposed) {
+        _ensureSyncQueueRunning();
+      }
+    });
+  }
+
+  Future<void> _drainSyncQueue() async {
+    _isBackgroundSyncing = true;
+    _safeNotify();
+    var hadError = false;
+
+    try {
+      while (_pendingSyncOps.isNotEmpty && !_disposed) {
+        if (_driveBinding == null) {
+          _pendingSyncOps.clear();
+          break;
+        }
+        final batch = List<_PendingCloudMutation>.from(_pendingSyncOps);
+        _pendingSyncOps.clear();
+        _inFlightBatchCount = batch.length;
+        _safeNotify();
+
+        final opCode = batch.length == 1
+            ? batch.first.opCode
+            : 'BATCH_${batch.length}_OPS';
+        final summary = batch.length == 1
+            ? batch.first.summary
+            : '${batch.length} cambios sincronizados en lote';
+
+        try {
+          await syncEngine.executeWriteTransaction<List<Object?>>(
+            operationCode: opCode,
+            summary: summary,
+            onProgress: (p, stage) {
+              if (!_disposed) {
+                _updateUploadProgress(p, stage);
+              }
+            },
+            mutator: (wdb) {
+              final results = <Object?>[];
+              for (final job in batch) {
+                results.add(job.runMutator(wdb));
+              }
+              return results;
+            },
+            onAfterCommit: (results) async {
+              for (var i = 0; i < batch.length; i++) {
+                final cb = batch[i].runAfterCommit;
+                if (cb != null) {
+                  await cb(results[i]);
+                }
+              }
+            },
+            onSyncWorkingDb: (stagingFile) async {
+              if (_pendingSyncOps.isEmpty && !_disposed) {
+                _readDb?.close();
+                _readDb = null;
+                await stagingFile.copy(syncEngine.workingDbPath);
+                await _reopenLocalReadDb();
+              }
+            },
+          );
+          _driveBinding = await credentialsStore.readDriveBinding();
+        } catch (e) {
+          hadError = true;
+          _pendingSyncOps.clear();
+          _inFlightBatchCount = 0;
+          if (!_disposed) {
+            _handleSyncException(e);
+            try {
+              _readDb?.close();
+              _readDb = null;
+              await syncEngine.syncReadFromDrive();
+              _driveBinding = await credentialsStore.readDriveBinding();
+            } catch (_) {}
+            await _reopenLocalReadDb();
+          }
+          break;
+        } finally {
+          _inFlightBatchCount = 0;
+        }
+      }
+
+      if (!hadError && !_disposed && _pendingSyncOps.isEmpty) {
+        _updateUploadProgress(1.0, 'Cambios sincronizados');
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+      }
+    } finally {
+      _isBackgroundSyncing = false;
+      if (_pendingSyncOps.isEmpty) {
+        _syncUploadProgress = null;
+        _syncUploadStage = '';
+      }
+      _safeNotify();
     }
   }
 
@@ -1078,6 +1681,21 @@ class BoxHomeController extends ChangeNotifier {
       showToast(error.message, isError: true);
     } else if (error is OfflineOperationBlockedException) {
       showToast(error.message, isError: true);
+    } else if (error is DriveApiException) {
+      final activationUrl = error.activationUrl;
+      showToast(
+        error.message,
+        isError: true,
+        actionLabel: activationUrl != null ? 'Habilitar API ↗' : null,
+        onAction: activationUrl != null
+            ? () async {
+                await launchUrl(
+                  Uri.parse(activationUrl),
+                  mode: LaunchMode.externalApplication,
+                );
+              }
+            : null,
+      );
     } else {
       showToast(error.toString(), isError: true);
     }
@@ -1414,6 +2032,8 @@ class BoxHomeController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _pendingSyncOps.clear();
     connectivity.removeListener(_onConnectivityChanged);
     _deepLinkCoordinator?.dispose();
     _readDb?.close();

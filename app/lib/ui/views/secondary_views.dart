@@ -1908,9 +1908,36 @@ class SettingsAndShareView extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (!controller.isReadOnlyGuest) ...[
+                BoxHomeButton(
+                  label: 'Agregar persona',
+                  variant: binding != null
+                      ? BoxHomeButtonVariant.primary
+                      : BoxHomeButtonVariant.outline,
+                  expandWidth: true,
+                  leadingIcon: Icons.person_add_alt_1_rounded,
+                  onPressed: () {
+                    if (binding == null) {
+                      if (controller.isSignedIn) {
+                        showDriveFolderSetupModal(context, controller);
+                      } else {
+                        controller.showToast(
+                          'Iniciá sesión y vinculá tu carpeta de Google Drive para agregar personas.',
+                          isError: true,
+                        );
+                      }
+                      return;
+                    }
+                    showShareWithPersonModal(context, controller);
+                  },
+                ),
+                const SizedBox(height: 8),
+              ],
               BoxHomeButton(
                 label: 'Copiar enlace de invitación',
-                variant: BoxHomeButtonVariant.primary,
+                variant: (binding != null && !controller.isReadOnlyGuest)
+                    ? BoxHomeButtonVariant.outline
+                    : BoxHomeButtonVariant.primary,
                 expandWidth: true,
                 leadingIcon: Icons.copy_rounded,
                 onPressed: () {
@@ -1961,6 +1988,71 @@ class SettingsAndShareView extends StatelessWidget {
                     );
                   },
                 ),
+                const SizedBox(height: 12),
+                if (!controller.isReadOnlyGuest) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: BoxHomeTokens.slate50,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: BoxHomeTokens.slate200),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Checkbox(
+                          value: controller.isPublicReadOnlyEnabled,
+                          visualDensity: VisualDensity.compact,
+                          onChanged: controller.isUpdatingPublicReadOnly
+                              ? null
+                              : (val) => controller.setPublicReadOnlyLink(
+                                  val ?? false,
+                                ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: InkWell(
+                            onTap: controller.isUpdatingPublicReadOnly
+                                ? null
+                                : () => controller.setPublicReadOnlyLink(
+                                    !controller.isPublicReadOnlyEnabled,
+                                  ),
+                            child: const Padding(
+                              padding: EdgeInsets.only(top: 2),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Permitir ver sin cuenta (solo lectura)',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: BoxHomeTokens.slate800,
+                                    ),
+                                  ),
+                                  SizedBox(height: 2),
+                                  Text(
+                                    'Quien escanee tu QR podrá ver cajas, objetos y fotos sin iniciar sesión (no podrá editar).',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: BoxHomeTokens.slate500,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _SharedMembersSection(controller: controller),
+                ],
               ],
             ],
           ),
@@ -1970,15 +2062,20 @@ class SettingsAndShareView extends StatelessWidget {
 
     final driveStatusPill = !controller.isOnline
         ? const BoxHomePill(text: 'Sin red', tone: BoxHomePillTone.danger)
-        : controller.isDriveFolderLinked
+        : controller.isReadOnlyGuest
             ? const BoxHomePill(
-                text: 'Conectada',
-                tone: BoxHomePillTone.emerald,
+                text: 'Solo lectura',
+                tone: BoxHomePillTone.id,
               )
-            : const BoxHomePill(
-                text: 'SQLite local',
-                tone: BoxHomePillTone.slate,
-              );
+            : controller.isDriveFolderLinked
+                ? const BoxHomePill(
+                    text: 'Conectada',
+                    tone: BoxHomePillTone.emerald,
+                  )
+                : const BoxHomePill(
+                    text: 'SQLite local',
+                    tone: BoxHomePillTone.slate,
+                  );
 
     final driveCard = BoxHomeCard(
       child: Column(
@@ -2014,7 +2111,9 @@ class SettingsAndShareView extends StatelessWidget {
                 value: session?.accountEmail ??
                     (controller.isSignedIn
                         ? 'Sesión activa (drive.file)'
-                        : 'No autenticada'),
+                        : controller.isReadOnlyGuest
+                            ? 'Invitado (solo lectura)'
+                            : 'No autenticada'),
               ),
               const SizedBox(height: 10),
               _SettingsKvRow(
@@ -2029,18 +2128,39 @@ class SettingsAndShareView extends StatelessWidget {
             children: [
               if (!controller.isSignedIn) ...[
                 BoxHomeButton(
-                  label: 'Iniciar sesión con Google Drive (drive.file)',
+                  label: controller.isReadOnlyGuest
+                      ? 'Iniciar sesión con Google para editar'
+                      : 'Iniciar sesión con Google Drive (drive.file)',
                   variant: BoxHomeButtonVariant.primary,
                   expandWidth: true,
                   onPressed: controller.signInWithGoogleDrive,
                 ),
                 const SizedBox(height: 8),
+                if (binding != null) ...[
+                  BoxHomeButton(
+                    label: 'Actualizar inventario desde Google Drive',
+                    expandWidth: true,
+                    onPressed: controller.refreshFromDrive,
+                  ),
+                  const SizedBox(height: 8),
+                ],
               ] else ...[
+                if (controller.pendingPickerFolderId != null) ...[
+                  BoxHomeButton(
+                    label: 'Autorizar carpeta compartida (Google Picker)',
+                    variant: BoxHomeButtonVariant.primary,
+                    expandWidth: true,
+                    leadingIcon: Icons.folder_shared_outlined,
+                    onPressed: () => controller.authorizeSharedFolderViaPicker(),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 BoxHomeButton(
                   label: binding != null
                       ? 'Cambiar carpeta de Google Drive'
                       : 'Crear o vincular carpeta en Google Drive',
-                  variant: binding != null
+                  variant: (binding != null ||
+                          controller.pendingPickerFolderId != null)
                       ? BoxHomeButtonVariant.outline
                       : BoxHomeButtonVariant.primary,
                   expandWidth: true,
@@ -2069,10 +2189,12 @@ class SettingsAndShareView extends StatelessWidget {
                 leadingIcon: Icons.menu_book_outlined,
                 onPressed: () => showOAuthTutorialModal(context),
               ),
-              if (controller.isSignedIn) ...[
+              if (controller.isSignedIn || controller.isReadOnlyGuest) ...[
                 const SizedBox(height: 8),
                 BoxHomeButton(
-                  label: 'Cerrar sesión y desvincular dispositivo',
+                  label: controller.isSignedIn
+                      ? 'Cerrar sesión y desvincular dispositivo'
+                      : 'Salir del inventario compartido',
                   variant: BoxHomeButtonVariant.dangerOutline,
                   expandWidth: true,
                   onPressed: controller.disconnectGoogleDrive,
@@ -2280,6 +2402,183 @@ class _SettingsKvRow extends StatelessWidget {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SharedMembersSection extends StatelessWidget {
+  const _SharedMembersSection({required this.controller});
+
+  final BoxHomeController controller;
+
+  String _roleLabel(String role) => switch (role) {
+    'owner' => 'Propietario',
+    'organizer' || 'fileOrganizer' || 'writer' => 'Editor',
+    'commenter' => 'Comentarista',
+    _ => 'Lector',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final members = controller.sharedMembers;
+    final loading = controller.isLoadingSharedMembers;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: BoxHomeTokens.slate50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: BoxHomeTokens.slate200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  members.isEmpty
+                      ? 'Personas con acceso'
+                      : 'Personas con acceso (${members.length})',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: BoxHomeTokens.slate800,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Actualizar lista',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                icon: loading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: BoxHomeTokens.amber600,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.sync_rounded,
+                        size: 16,
+                        color: BoxHomeTokens.slate500,
+                      ),
+                onPressed: loading
+                    ? null
+                    : () => controller.refreshSharedMembers(silent: false),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (loading && members.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                'Cargando personas con acceso...',
+                style: TextStyle(fontSize: 12, color: BoxHomeTokens.slate500),
+              ),
+            )
+          else if (members.isEmpty)
+            const Text(
+              'Tocá "Agregar persona" para invitar a alguien de tu casa con su correo de Google.',
+              style: TextStyle(fontSize: 12, color: BoxHomeTokens.slate500),
+            )
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < members.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: BoxHomeTokens.surface,
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(color: BoxHomeTokens.slate200),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          members[i].isOwner
+                              ? Icons.verified_user_outlined
+                              : Icons.person_outline_rounded,
+                          size: 16,
+                          color: members[i].isOwner
+                              ? BoxHomeTokens.amber600
+                              : BoxHomeTokens.slate500,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                members[i].emailAddress ?? members[i].displayLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: BoxHomeTokens.slate800,
+                                ),
+                              ),
+                              if (members[i].displayName != null &&
+                                  members[i].displayName!.isNotEmpty &&
+                                  members[i].emailAddress != null &&
+                                  members[i].displayName!.toLowerCase() !=
+                                      members[i].emailAddress!.toLowerCase())
+                                Text(
+                                  members[i].displayName!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: BoxHomeTokens.slate500,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        BoxHomePill(
+                          text: _roleLabel(members[i].role),
+                          tone: members[i].isOwner
+                              ? BoxHomePillTone.emerald
+                              : BoxHomePillTone.slate,
+                        ),
+                        if (!members[i].isOwner) ...[
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Quitar acceso',
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 26,
+                              minHeight: 26,
+                            ),
+                            icon: const Icon(
+                              Icons.close_rounded,
+                              size: 16,
+                              color: BoxHomeTokens.slate500,
+                            ),
+                            onPressed: () =>
+                                controller.revokeSharedMember(members[i]),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
         ],
       ),
     );

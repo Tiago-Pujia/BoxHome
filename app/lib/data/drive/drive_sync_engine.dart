@@ -61,6 +61,16 @@ class PickerAuthorizationRequiredException implements Exception {
       'cuenta. Autorizála con Google Picker para continuar.';
 }
 
+class AnonymousReadOnlyNotEnabledException implements Exception {
+  const AnonymousReadOnlyNotEnabledException(this.folderId);
+
+  final String folderId;
+
+  @override
+  String toString() =>
+      'Este inventario no tiene habilitada la lectura sin cuenta. Iniciá sesión con Google o pedile al dueño que active "Permitir ver sin cuenta".';
+}
+
 class LockPayload {
   const LockPayload({
     required this.status,
@@ -266,11 +276,73 @@ class DriveSyncEngine {
     return binding;
   }
 
+  /// Lista las carpetas de inventario BoxHome ya existentes y accesibles en
+  /// la cuenta de Google Drive del usuario bajo `drive.file`.
+  Future<List<DriveFileMetadata>> discoverExistingInventoryFolders() async {
+    await _assertOnline();
+    return remote.findInventoryFolders();
+  }
+
+  /// Lista las personas/permisos con acceso a la carpeta compartida en Drive.
+  Future<List<DrivePermissionRecord>> listFolderPermissions(
+    String folderId,
+  ) async {
+    await _assertOnline();
+    return remote.listPermissions(folderId);
+  }
+
+  /// Otorga permiso de edición (`writer`) en la carpeta del inventario a un correo.
+  Future<DrivePermissionRecord> shareFolderWithEmail({
+    required String folderId,
+    required String emailAddress,
+    String role = 'writer',
+  }) async {
+    await _assertOnline();
+    final created = await remote.shareWithEmail(
+      fileId: folderId,
+      emailAddress: emailAddress,
+      role: role,
+    );
+    recordLog(
+      'SHARE_FOLDER',
+      'Acceso ($role) otorgado a ${created.emailAddress ?? emailAddress.trim()}',
+    );
+    return created;
+  }
+
+  /// Revoca un permiso existente sobre la carpeta del inventario.
+  Future<void> revokeFolderPermission({
+    required String folderId,
+    required String permissionId,
+  }) async {
+    await _assertOnline();
+    await remote.revokePermission(
+      fileId: folderId,
+      permissionId: permissionId,
+    );
+    recordLog('REVOKE_SHARE', 'Permiso $permissionId revocado en carpeta $folderId');
+  }
+
+  /// Habilita lectura pública por enlace (`anyone: reader`) sobre la carpeta
+  /// para que cualquier persona que escanee el QR pueda ver sin iniciar sesión.
+  Future<DrivePermissionRecord> enablePublicReadOnlyAccess(
+    String folderId,
+  ) async {
+    await _assertOnline();
+    final created = await remote.shareWithAnyoneReadOnly(folderId);
+    recordLog(
+      'SHARE_PUBLIC_READONLY',
+      'Lectura sin cuenta habilitada en carpeta $folderId',
+    );
+    return created;
+  }
+
   /// Vincula una carpeta existente de Google Drive localizando sus `fileId`
   /// únicos sin duplicar jamás `inventario.db.lock`.
   Future<DriveInventoryBinding> bindExistingInventoryFolder(
     String folderId, {
     String? fallbackFolderName,
+    bool readOnly = false,
   }) async {
     await _assertOnline();
     final DriveFileMetadata folderMeta;
@@ -279,6 +351,9 @@ class DriveSyncEngine {
       folderMeta = await remote.getMetadata(folderId);
       children = await remote.listChildrenInFolder(folderId);
     } on DriveResourceNotAccessibleException {
+      if (readOnly) {
+        throw AnonymousReadOnlyNotEnabledException(folderId);
+      }
       throw PickerAuthorizationRequiredException(folderId);
     }
 
@@ -294,15 +369,21 @@ class DriveSyncEngine {
 
     final dbFile = findByName('inventario.db');
     final lockFile = findByName('inventario.db.lock');
-    if (dbFile == null || lockFile == null) {
+    if (readOnly) {
+      if (dbFile == null) {
+        throw AnonymousReadOnlyNotEnabledException(folderId);
+      }
+    } else if (dbFile == null || lockFile == null) {
       throw PickerAuthorizationRequiredException(folderId);
     }
 
     var fotosFolder = findByName('fotos', folder: true);
-    fotosFolder ??= await remote.createFolder(
-      name: 'fotos',
-      parentId: folderId,
-    );
+    if (!readOnly) {
+      fotosFolder ??= await remote.createFolder(
+        name: 'fotos',
+        parentId: folderId,
+      );
+    }
     final bakFile = findByName('inventario.db.bak');
 
     final binding = DriveInventoryBinding(
@@ -311,19 +392,22 @@ class DriveSyncEngine {
           ? folderMeta.name
           : (fallbackFolderName ?? 'Inventario Compartido'),
       dbFileId: dbFile.id,
-      lockFileId: lockFile.id,
-      fotosFolderId: fotosFolder.id,
+      lockFileId: lockFile?.id ?? '',
+      fotosFolderId: fotosFolder?.id ?? '',
       backupFileId: bakFile?.id,
       lastKnownDbEtag: dbFile.versionTag,
-      lastKnownLockEtag: lockFile.versionTag,
+      lastKnownLockEtag: lockFile?.versionTag,
+      readOnly: readOnly,
     );
 
     await credentialsStore.saveDriveBinding(binding);
     await syncReadFromDrive(overrideBinding: binding);
     final updated = (await credentialsStore.readDriveBinding()) ?? binding;
     recordLog(
-      'LINK_FOLDER',
-      'Carpeta vinculada (${updated.folderName}, lock=${updated.lockFileId})',
+      readOnly ? 'LINK_FOLDER_READONLY' : 'LINK_FOLDER',
+      readOnly
+          ? 'Carpeta vinculada en modo solo lectura (${updated.folderName})'
+          : 'Carpeta vinculada (${updated.folderName}, lock=${updated.lockFileId})',
     );
     return updated;
   }
@@ -568,6 +652,8 @@ class DriveSyncEngine {
     required T Function(BoxHomeDatabase db) mutator,
     List<String> Function(T result)? photoIdsToDeleteOnDrive,
     Future<void> Function(T result)? onAfterCommit,
+    void Function(double progress, String stage)? onProgress,
+    Future<void> Function(File stagingFile)? onSyncWorkingDb,
   }) async {
     await _assertOnline();
     final binding = await credentialsStore.readDriveBinding();
@@ -595,9 +681,11 @@ class DriveSyncEngine {
       return localRes;
     }
 
+    onProgress?.call(0.12, 'Adquiriendo bloqueo en Drive...');
     final lock = await acquireLock(overrideBinding: binding);
     final stagingFile = File(_stagingDbPath);
     try {
+      onProgress?.call(0.28, 'Descargando última copia de Drive...');
       final latest = await remote.downloadFile(binding.dbFileId);
       await stagingFile.writeAsBytes(latest.bytes, flush: true);
 
@@ -609,8 +697,10 @@ class DriveSyncEngine {
         );
       }
 
+      onProgress?.call(0.46, 'Actualizando respaldo .bak...');
       var nextBinding = await _rotateBackupBytes(binding, latest.bytes);
 
+      onProgress?.call(0.60, 'Aplicando cambios en SQLite...');
       final stagingDb = BoxHomeDatabase.open(
         _stagingDbPath,
         supportedVersion: supportedDbVersion,
@@ -626,6 +716,7 @@ class DriveSyncEngine {
       }
 
       _assertLockStillValid(lock);
+      onProgress?.call(0.76, 'Subiendo inventario.db a Drive...');
       final updatedBytes = await stagingFile.readAsBytes();
       final uploadedDb = await remote.updateFileConditional(
         fileId: nextBinding.dbFileId,
@@ -635,6 +726,7 @@ class DriveSyncEngine {
         keepRevisionForever: true,
       );
 
+      onProgress?.call(0.90, 'Confirmando cambios...');
       if (photoIdsToDeleteOnDrive != null) {
         final photoIds = photoIdsToDeleteOnDrive(mutationResult);
         for (final fid in photoIds) {
@@ -647,7 +739,11 @@ class DriveSyncEngine {
         await onAfterCommit(mutationResult);
       }
 
-      await stagingFile.copy(workingDbPath);
+      if (onSyncWorkingDb != null) {
+        await onSyncWorkingDb(stagingFile);
+      } else {
+        await stagingFile.copy(workingDbPath);
+      }
 
       final nowIso = formatUtcIso8601(_clock());
       nextBinding = nextBinding.copyWith(
@@ -660,6 +756,7 @@ class DriveSyncEngine {
         operationCode,
         '$summary · If-Match ${latest.metadata.versionTag} → ${uploadedDb.versionTag}',
       );
+      onProgress?.call(0.96, 'Liberando bloqueo...');
       return mutationResult;
     } on DrivePreconditionFailedException {
       recordLog(

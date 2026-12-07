@@ -47,6 +47,7 @@ class GoogleOAuthService {
     required this.credentialsStore,
     http.Client? httpClient,
     Future<bool> Function(Uri url)? externalUrlLauncher,
+    this.waitForForeground,
     DateTime Function()? clock,
   }) : _http = httpClient ?? http.Client(),
        _launchUrl = externalUrlLauncher ?? _defaultLaunchUrl,
@@ -55,6 +56,7 @@ class GoogleOAuthService {
   final DriveCredentialsStore credentialsStore;
   final http.Client _http;
   final Future<bool> Function(Uri url) _launchUrl;
+  final Future<void> Function()? waitForForeground;
   final DateTime Function() _clock;
 
   static Future<bool> _defaultLaunchUrl(Uri url) {
@@ -100,19 +102,25 @@ class GoogleOAuthService {
     return base64UrlEncode(digest.bytes).replaceAll('=', '');
   }
 
-  String _resolvePlatformClientId(OAuthClientConfig cfg) {
+  ({String clientId, String? clientSecret}) _resolvePlatformClient(
+    OAuthClientConfig cfg,
+  ) {
     if (Platform.isAndroid && cfg.hasAndroidClient) {
-      return cfg.androidClientId.trim();
+      return (clientId: cfg.androidClientId.trim(), clientSecret: null);
     }
     if (cfg.hasDesktopClient) {
-      return cfg.desktopClientId.trim();
+      final secret = cfg.desktopClientSecret.trim();
+      return (
+        clientId: cfg.desktopClientId.trim(),
+        clientSecret: secret.isEmpty ? null : secret,
+      );
     }
     if (cfg.hasAndroidClient) {
-      return cfg.androidClientId.trim();
+      return (clientId: cfg.androidClientId.trim(), clientSecret: null);
     }
     throw const OAuthFlowException(
-      'Configurá primero tu Client ID de OAuth 2.0 en Compartir y Ajustes '
-      '(o mediante --dart-define=BOXHOME_DESKTOP_CLIENT_ID).',
+      'Configurá primero tus credenciales OAuth en Compartir y Ajustes '
+      '(podés importar el archivo .json de Google Cloud Console).',
     );
   }
 
@@ -123,7 +131,8 @@ class GoogleOAuthService {
   }) async {
     assertNonSensitiveScopes(scopes);
     final cfg = await credentialsStore.readOAuthClientConfig();
-    final clientId = _resolvePlatformClientId(cfg);
+    final resolvedClient = _resolvePlatformClient(cfg);
+    final clientId = resolvedClient.clientId;
     final verifier = generatePkceVerifier();
     final challenge = computePkceChallengeS256(verifier);
     final csrfState = generatePkceVerifier().substring(0, 24);
@@ -213,12 +222,15 @@ class GoogleOAuthService {
           'Tiempo agotado esperando la autorización en el navegador.',
         ),
       );
+      if (waitForForeground != null) {
+        await waitForForeground!();
+      }
       return await exchangeAuthorizationCode(
         code: authCode,
         codeVerifier: verifier,
         redirectUri: redirectUri,
         clientId: clientId,
-        clientSecret: Platform.isAndroid ? null : cfg.desktopClientSecret,
+        clientSecret: resolvedClient.clientSecret,
       );
     } finally {
       await sub.cancel();
@@ -244,11 +256,7 @@ class GoogleOAuthService {
       body['client_secret'] = clientSecret.trim();
     }
 
-    final res = await _http.post(
-      Uri.https('oauth2.googleapis.com', '/token'),
-      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-      body: body,
-    );
+    final res = await _postTokenWithNetworkRetry(body);
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw OAuthFlowException(
@@ -283,6 +291,33 @@ class GoogleOAuthService {
     return tokens;
   }
 
+  Future<http.Response> _postTokenWithNetworkRetry(
+    Map<String, String> body,
+  ) async {
+    final maxAttempts = waitForForeground != null ? 6 : 1;
+    Object? lastError;
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        return await _http.post(
+          Uri.https('oauth2.googleapis.com', '/token'),
+          headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+          body: body,
+        );
+      } catch (e) {
+        final isTransientNet = e is SocketException || e is http.ClientException;
+        if (!isTransientNet || attempt == maxAttempts) {
+          rethrow;
+        }
+        lastError = e;
+        if (waitForForeground != null) {
+          await waitForForeground!();
+        }
+        await Future<void>.delayed(Duration(milliseconds: 450 * attempt));
+      }
+    }
+    throw lastError ?? const OAuthFlowException('Error de red al canjear OAuth.');
+  }
+
   Future<String> ensureValidAccessToken() async {
     final stored = await credentialsStore.readSessionTokens();
     if (stored == null) {
@@ -303,21 +338,18 @@ class GoogleOAuthService {
     }
 
     final cfg = await credentialsStore.readOAuthClientConfig();
-    final clientId = _resolvePlatformClientId(cfg);
+    final resolvedClient = _resolvePlatformClient(cfg);
     final body = <String, String>{
-      'client_id': clientId,
+      'client_id': resolvedClient.clientId,
       'refresh_token': refresh,
       'grant_type': 'refresh_token',
     };
-    if (!Platform.isAndroid && cfg.desktopClientSecret.trim().isNotEmpty) {
-      body['client_secret'] = cfg.desktopClientSecret.trim();
+    if (resolvedClient.clientSecret != null &&
+        resolvedClient.clientSecret!.isNotEmpty) {
+      body['client_secret'] = resolvedClient.clientSecret!;
     }
 
-    final res = await _http.post(
-      Uri.https('oauth2.googleapis.com', '/token'),
-      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-      body: body,
-    );
+    final res = await _postTokenWithNetworkRetry(body);
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw OAuthFlowException(
         'No se pudo renovar el token OAuth (${res.statusCode}). Iniciá sesión nuevamente.',
@@ -451,12 +483,16 @@ class GoogleOAuthService {
           'No se pudo abrir el navegador para mostrar Google Picker.',
         );
       }
-      return await completer.future.timeout(
+      final selection = await completer.future.timeout(
         timeout,
         onTimeout: () => throw const OAuthFlowException(
           'Tiempo agotado esperando la selección en Google Picker.',
         ),
       );
+      if (waitForForeground != null) {
+        await waitForForeground!();
+      }
+      return selection;
     } finally {
       await sub.cancel();
       await server.close(force: true);
@@ -491,13 +527,15 @@ class GoogleOAuthService {
 <html lang="es">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>BoxHome — Google Drive OAuth</title>
   <style>
-    body { margin:0; font-family: system-ui, sans-serif; background:#F8FAFC; color:#0F172A; display:flex; align-items:center; justify-content:center; min-height:100vh; }
-    .card { background:#FFF; border:1px solid #E2E8F0; border-radius:22px; padding:28px; max-width:420px; text-align:center; box-shadow:0 12px 28px -6px rgba(15,23,42,0.14); }
+    body { margin:0; padding:16px; font-family: system-ui, sans-serif; background:#F8FAFC; color:#0F172A; display:flex; align-items:center; justify-content:center; min-height:100vh; box-sizing:border-box; }
+    .card { background:#FFF; border:1px solid #E2E8F0; border-radius:22px; padding:28px; max-width:420px; width:100%; text-align:center; box-shadow:0 12px 28px -6px rgba(15,23,42,0.14); }
     .pill { display:inline-block; padding:4px 12px; border-radius:999px; font-size:12px; font-weight:700; color:$badgeColor; background:$badgeBg; margin-bottom:12px; }
     h1 { font-size:20px; margin:0 0 8px; }
     p { font-size:14px; color:#475569; line-height:1.5; margin:0; }
+    .btn { display:inline-block; margin-top:16px; background:#D97706; color:#FFF; text-decoration:none; font-weight:700; font-size:14px; padding:11px 18px; border-radius:11px; }
   </style>
 </head>
 <body>
@@ -505,7 +543,14 @@ class GoogleOAuthService {
     <span class="pill">BoxHome · drive.file</span>
     <h1>$title</h1>
     <p>$detail</p>
+    <a class="btn" id="back-btn" href="boxhome://oauth-return" style="display:none">Volver a BoxHome</a>
   </div>
+  <script>
+    if (/Android|iPhone|iPad/i.test(navigator.userAgent || '')) {
+      document.getElementById('back-btn').style.display = 'inline-block';
+      setTimeout(() => { window.location.href = 'boxhome://oauth-return'; }, 250);
+    }
+  </script>
 </body>
 </html>
 ''';
@@ -526,18 +571,21 @@ class GoogleOAuthService {
 <html lang="es">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>BoxHome — Autorizar carpeta con Google Picker</title>
   <style>
-    body { margin:0; font-family: system-ui, sans-serif; background:#F8FAFC; color:#0F172A; display:flex; align-items:center; justify-content:center; min-height:100vh; }
-    .card { background:#FFF; border:1px solid #E2E8F0; border-radius:22px; padding:28px; max-width:480px; text-align:center; box-shadow:0 12px 28px -6px rgba(15,23,42,0.14); }
+    body { margin:0; padding:16px; font-family: system-ui, sans-serif; background:#F8FAFC; color:#0F172A; display:flex; align-items:center; justify-content:center; min-height:100vh; box-sizing:border-box; }
+    .card { background:#FFF; border:1px solid #E2E8F0; border-radius:22px; padding:24px; max-width:460px; width:100%; text-align:center; box-shadow:0 12px 28px -6px rgba(15,23,42,0.14); }
+    .pill { display:inline-block; padding:4px 12px; border-radius:999px; font-size:12px; font-weight:700; color:#B45309; background:#FEF3C7; margin-bottom:10px; }
     button { background:#D97706; color:#FFF; border:none; border-radius:10px; padding:10px 16px; font-weight:600; cursor:pointer; margin-top:14px; }
   </style>
   <script src="https://apis.google.com/js/api.js"></script>
 </head>
 <body>
   <div class="card">
-    <h2 style="margin:0 0 8px">Seleccioná la carpeta compartida de BoxHome</h2>
-    <p id="status" style="color:#475569;font-size:14px">Cargando selector oficial Google Picker...</p>
+    <span class="pill">BoxHome · drive.file</span>
+    <h2 style="margin:0 0 8px;font-size:19px">Confirmá la carpeta compartida</h2>
+    <p id="status" style="color:#475569;font-size:14px;line-height:1.5;margin:0">Cargando selector oficial de Google Drive... Elegí la carpeta de BoxHome en "Compartidos conmigo" y tocá Seleccionar.</p>
     <button id="reopen" type="button" style="display:none">Abrir selector nuevamente</button>
   </div>
   <script>
@@ -547,42 +595,53 @@ class GoogleOAuthService {
     const PARENT_ID = $escapedParent;
 
     function launchPicker() {
-      const folderView = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
+      const sharedFoldersView = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
         .setIncludeFolders(true)
-        .setSelectFolderEnabled(true);
-      if (PARENT_ID) folderView.setParent(PARENT_ID);
+        .setSelectFolderEnabled(true)
+        .setOwnedByMe(false)
+        .setMode(google.picker.DocsViewMode.LIST);
 
-      const filesView = new google.picker.DocsView(google.picker.ViewId.DOCS)
-        .setIncludeFolders(true);
-      if (PARENT_ID) filesView.setParent(PARENT_ID);
+      const insideFolderView = new google.picker.DocsView(google.picker.ViewId.DOCS)
+        .setIncludeFolders(true)
+        .setSelectFolderEnabled(true)
+        .setMode(google.picker.DocsViewMode.LIST);
+      if (PARENT_ID) insideFolderView.setParent(PARENT_ID);
 
       let builder = new google.picker.PickerBuilder()
         .setOAuthToken(TOKEN)
         .setDeveloperKey(DEV_KEY)
         .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
-        .addView(folderView)
-        .addView(filesView)
-        .setTitle('Autorizar carpeta e inventario compartido de BoxHome')
+        .addView(sharedFoldersView)
+        .addView(insideFolderView)
+        .setTitle('Elegí la carpeta compartida de BoxHome')
         .setCallback(async (data) => {
           if (data.action === google.picker.Action.PICKED) {
             const docs = data.docs || [];
             const folderDoc = docs.find(d => d.mimeType === 'application/vnd.google-apps.folder');
-            const folderId = (folderDoc && folderDoc.id) || PARENT_ID || (docs[0] && docs[0].parentId) || '';
-            const folderName = (folderDoc && folderDoc.name) || 'Inventario Compartido';
+            const pickedSubfolderFotos = folderDoc && (folderDoc.name || '').toLowerCase() === 'fotos' && PARENT_ID;
+            const folderId = pickedSubfolderFotos
+              ? PARENT_ID
+              : ((folderDoc && folderDoc.id) || PARENT_ID || (docs[0] && docs[0].parentId) || '');
+            const folderName = pickedSubfolderFotos
+              ? 'Inventario Compartido'
+              : ((folderDoc && folderDoc.name) || 'Inventario Compartido');
             const fileIds = docs.map(d => d.id);
             await fetch('/picker-result', {
               method: 'POST',
               headers: {'Content-Type': 'application/json'},
               body: JSON.stringify({ folderId, folderName, fileIds })
             });
-            document.getElementById('status').textContent = 'Carpeta autorizada. Ya podés volver a BoxHome.';
+            document.getElementById('status').textContent = 'Carpeta autorizada. Volviendo a BoxHome...';
+            if (/Android|iPhone|iPad/i.test(navigator.userAgent || '')) {
+              setTimeout(() => { window.location.href = 'boxhome://oauth-return'; }, 250);
+            }
           } else if (data.action === google.picker.Action.CANCEL) {
             await fetch('/picker-result', {
               method: 'POST',
               headers: {'Content-Type': 'application/json'},
               body: JSON.stringify({ cancelled: true })
             });
-            document.getElementById('status').textContent = 'Selección cancelada.';
+            document.getElementById('status').textContent = 'Selección cancelada. Podés volver a BoxHome.';
           }
         });
       if (APP_ID) builder = builder.setAppId(APP_ID);

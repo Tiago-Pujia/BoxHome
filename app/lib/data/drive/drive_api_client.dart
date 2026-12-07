@@ -40,10 +40,14 @@ class DriveApiException implements Exception {
   const DriveApiException({
     required this.statusCode,
     required this.message,
+    this.activationUrl,
+    this.rawBody,
   });
 
   final int statusCode;
   final String message;
+  final String? activationUrl;
+  final String? rawBody;
 
   @override
   String toString() => 'DriveApiException($statusCode): $message';
@@ -102,6 +106,45 @@ class DriveDownloadedFile {
   final Uint8List bytes;
 }
 
+class DrivePermissionRecord {
+  const DrivePermissionRecord({
+    required this.id,
+    required this.type,
+    required this.role,
+    this.emailAddress,
+    this.displayName,
+  });
+
+  final String id;
+  final String type;
+  final String role;
+  final String? emailAddress;
+  final String? displayName;
+
+  bool get isOwner => role == 'owner';
+
+  String get displayLabel {
+    final name = displayName?.trim() ?? '';
+    final email = emailAddress?.trim() ?? '';
+    if (name.isNotEmpty && email.isNotEmpty && name.toLowerCase() != email.toLowerCase()) {
+      return '$name ($email)';
+    }
+    if (email.isNotEmpty) return email;
+    if (name.isNotEmpty) return name;
+    return type == 'anyone' ? 'Cualquier persona con el enlace' : 'Usuario ($id)';
+  }
+
+  factory DrivePermissionRecord.fromJson(Map<String, dynamic> json) {
+    return DrivePermissionRecord(
+      id: (json['id'] as String?) ?? '',
+      type: (json['type'] as String?) ?? 'user',
+      role: (json['role'] as String?) ?? 'reader',
+      emailAddress: (json['emailAddress'] as String?)?.trim(),
+      displayName: (json['displayName'] as String?)?.trim(),
+    );
+  }
+}
+
 /// Contrato de transporte contra Google Drive REST API v3.
 abstract interface class DriveRemoteDataSource {
   Future<DriveFileMetadata> createFolder({
@@ -112,6 +155,10 @@ abstract interface class DriveRemoteDataSource {
   Future<DriveFileMetadata> getMetadata(String fileId);
 
   Future<List<DriveFileMetadata>> listChildrenInFolder(String folderId);
+
+  /// Descubre carpetas de inventario BoxHome accesibles bajo `drive.file`
+  /// (aquellas que contienen un `inventario.db` activo creado o autorizado).
+  Future<List<DriveFileMetadata>> findInventoryFolders();
 
   Future<DriveDownloadedFile> downloadFile(String fileId);
 
@@ -132,22 +179,53 @@ abstract interface class DriveRemoteDataSource {
   });
 
   Future<void> deleteFile(String fileId);
+
+  Future<List<DrivePermissionRecord>> listPermissions(String fileId);
+
+  Future<DrivePermissionRecord> shareWithEmail({
+    required String fileId,
+    required String emailAddress,
+    String role = 'writer',
+    bool sendNotificationEmail = true,
+  });
+
+  Future<DrivePermissionRecord> shareWithAnyoneReadOnly(String fileId);
+
+  Future<void> revokePermission({
+    required String fileId,
+    required String permissionId,
+  });
 }
 
 /// Implementación HTTP directa sobre Google Drive REST API v3 (`drive.file`),
-/// preservando cabeceras `ETag` e `If-Match` para bloqueo atómico.
+/// preservando cabeceras `ETag` e `If-Match` para bloqueo atómico y lectura
+/// anónima mediante API Key cuando una carpeta está compartida como pública lector.
 class GoogleDriveRestApiClient implements DriveRemoteDataSource {
   GoogleDriveRestApiClient({
     required this.accessTokenProvider,
+    this.hasUserSessionProvider,
+    this.readOnlyApiKeyProvider,
     http.Client? httpClient,
   }) : _http = httpClient ?? http.Client();
 
   final Future<String> Function() accessTokenProvider;
+  final Future<bool> Function()? hasUserSessionProvider;
+  final Future<String?> Function()? readOnlyApiKeyProvider;
   final http.Client _http;
 
   static const _kFolderMime = 'application/vnd.google-apps.folder';
+  // Google Drive REST API v3 no expone `etag` como campo JSON en `fields`
+  // (se recibe únicamente en la cabecera HTTP `ETag`).
   static const _kMetaFields =
-      'id,name,mimeType,etag,headRevisionId,md5Checksum,modifiedTime,trashed';
+      'id,name,mimeType,version,headRevisionId,md5Checksum,modifiedTime,trashed';
+
+  static bool isValidHttpEtag(String? value) {
+    if (value == null) return false;
+    final trimmed = value.trim();
+    if (trimmed.length < 2) return false;
+    return (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+        (trimmed.startsWith('W/"') && trimmed.endsWith('"'));
+  }
 
   Future<Map<String, String>> _authHeaders([Map<String, String>? extra]) async {
     final token = await accessTokenProvider();
@@ -157,6 +235,30 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     };
   }
 
+  /// Para operaciones de lectura (`GET`), usa Bearer OAuth si el usuario inició
+  /// sesión; si está en modo invitado anónimo, usa `?key=<API_KEY>`.
+  Future<({Map<String, String> headers, Map<String, String> query})>
+  _prepareReadRequest(Map<String, String> baseQuery) async {
+    final hasSession = hasUserSessionProvider == null
+        ? true
+        : await hasUserSessionProvider!();
+    if (hasSession) {
+      return (headers: await _authHeaders(), query: baseQuery);
+    }
+    final apiKey = (await readOnlyApiKeyProvider?.call())?.trim() ?? '';
+    if (apiKey.isEmpty) {
+      throw const DriveApiException(
+        statusCode: 401,
+        message:
+            'Falta la Clave de API de Google para lectura sin cuenta. Iniciá sesión con Google.',
+      );
+    }
+    return (
+      headers: const <String, String>{},
+      query: {...baseQuery, 'key': apiKey},
+    );
+  }
+
   static String? _extractEtag(Map<String, String> headers) {
     for (final entry in headers.entries) {
       if (entry.key.toLowerCase() == 'etag' && entry.value.trim().isNotEmpty) {
@@ -164,6 +266,78 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
       }
     }
     return null;
+  }
+
+  static ({String message, String? reason, String? activationUrl})
+  _parseGoogleErrorBody(int statusCode, String body) {
+    final trimmed = body.trim();
+    if (trimmed.isEmpty) {
+      return (
+        message: 'Error HTTP $statusCode al comunicar con Google Drive.',
+        reason: null,
+        activationUrl: null,
+      );
+    }
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is Map<String, dynamic>) {
+        final err = decoded['error'];
+        if (err is Map<String, dynamic>) {
+          final rawMsg = (err['message'] as String?)?.trim();
+          String? reason;
+          final errors = err['errors'];
+          if (errors is List && errors.isNotEmpty && errors.first is Map) {
+            reason = ((errors.first as Map)['reason'] as String?)?.trim();
+          }
+          String? activationUrl;
+          final details = err['details'];
+          if (details is List) {
+            for (final d in details) {
+              if (d is Map) {
+                final dReason = (d['reason'] as String?)?.trim();
+                if (dReason == 'SERVICE_DISABLED' ||
+                    dReason == 'API_KEY_SERVICE_BLOCKED') {
+                  reason = dReason;
+                }
+                final meta = d['metadata'];
+                if (meta is Map && meta['activationUrl'] is String) {
+                  activationUrl = (meta['activationUrl'] as String).trim();
+                }
+              }
+            }
+          }
+          if (reason == 'API_KEY_SERVICE_BLOCKED') {
+            return (
+              message:
+                  'La Clave de API no tiene habilitada "Google Drive API" en Google Cloud Console. Marcala junto a Google Picker API para habilitar lectura sin cuenta.',
+              reason: reason,
+              activationUrl: activationUrl,
+            );
+          }
+          if (reason == 'SERVICE_DISABLED' || reason == 'accessNotConfigured') {
+            return (
+              message:
+                  'La API de Google Drive no está habilitada en tu proyecto de Google Cloud. Habilitala y volvé a intentar.',
+              reason: reason,
+              activationUrl: activationUrl,
+            );
+          }
+          if (rawMsg != null && rawMsg.isNotEmpty) {
+            return (
+              message: rawMsg,
+              reason: reason,
+              activationUrl: activationUrl,
+            );
+          }
+        }
+      }
+    } catch (_) {
+      // Cuerpo no JSON: devolvemos un resumen acotado
+    }
+    final compact = trimmed.length > 180
+        ? '${trimmed.substring(0, 180)}…'
+        : trimmed;
+    return (message: compact, reason: null, activationUrl: null);
   }
 
   Never _throwHttpError(
@@ -177,17 +351,23 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
         attemptedEtag: attemptedEtag,
       );
     }
+    final parsed = _parseGoogleErrorBody(res.statusCode, res.body);
     if ((res.statusCode == 403 || res.statusCode == 404) &&
-        resourceId != null) {
+        resourceId != null &&
+        parsed.reason != 'SERVICE_DISABLED' &&
+        parsed.reason != 'API_KEY_SERVICE_BLOCKED' &&
+        parsed.reason != 'accessNotConfigured') {
       throw DriveResourceNotAccessibleException(
         resourceId: resourceId,
         statusCode: res.statusCode,
-        details: res.body,
+        details: parsed.message,
       );
     }
     throw DriveApiException(
       statusCode: res.statusCode,
-      message: res.body.isNotEmpty ? res.body : 'Error HTTP ${res.statusCode}',
+      message: parsed.message,
+      activationUrl: parsed.activationUrl,
+      rawBody: res.body,
     );
   }
 
@@ -219,11 +399,10 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
 
   @override
   Future<DriveFileMetadata> getMetadata(String fileId) async {
+    final req = await _prepareReadRequest({'fields': _kMetaFields});
     final res = await _http.get(
-      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', {
-        'fields': _kMetaFields,
-      }),
-      headers: await _authHeaders(),
+      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', req.query),
+      headers: req.headers,
     );
     if (res.statusCode < 200 || res.statusCode >= 300) {
       _throwHttpError(res, resourceId: fileId);
@@ -236,18 +415,19 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
 
   @override
   Future<List<DriveFileMetadata>> listChildrenInFolder(String folderId) async {
-    // Primero verificamos acceso directo a la carpeta bajo `drive.file`
+    // Primero verificamos acceso directo a la carpeta
     await getMetadata(folderId);
 
     final escapedId = folderId.replaceAll("'", r"\'");
+    final req = await _prepareReadRequest({
+      'q': "'$escapedId' in parents and trashed = false",
+      'pageSize': '100',
+      'orderBy': 'createdTime asc',
+      'fields': 'files($_kMetaFields)',
+    });
     final res = await _http.get(
-      Uri.https('www.googleapis.com', '/drive/v3/files', {
-        'q': "'$escapedId' in parents and trashed = false",
-        'pageSize': '100',
-        'orderBy': 'createdTime asc',
-        'fields': 'files($_kMetaFields)',
-      }),
-      headers: await _authHeaders(),
+      Uri.https('www.googleapis.com', '/drive/v3/files', req.query),
+      headers: req.headers,
     );
     if (res.statusCode < 200 || res.statusCode >= 300) {
       _throwHttpError(res, resourceId: folderId);
@@ -260,13 +440,49 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
   }
 
   @override
-  Future<DriveDownloadedFile> downloadFile(String fileId) async {
-    final meta = await getMetadata(fileId);
-    final mediaRes = await _http.get(
-      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', {
-        'alt': 'media',
+  Future<List<DriveFileMetadata>> findInventoryFolders() async {
+    final res = await _http.get(
+      Uri.https('www.googleapis.com', '/drive/v3/files', {
+        'q': "name = 'inventario.db' and trashed = false",
+        'pageSize': '30',
+        'orderBy': 'modifiedTime desc',
+        'fields': 'files(id,name,parents,modifiedTime)',
       }),
       headers: await _authHeaders(),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(res);
+    }
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    final list = (data['files'] as List?) ?? const [];
+    final seenFolderIds = <String>{};
+    final folders = <DriveFileMetadata>[];
+
+    for (final raw in list) {
+      if (raw is! Map<String, dynamic>) continue;
+      final parents = raw['parents'];
+      if (parents is! List || parents.isEmpty) continue;
+      final parentId = (parents.first as String?)?.trim() ?? '';
+      if (parentId.isEmpty || !seenFolderIds.add(parentId)) continue;
+      try {
+        final meta = await getMetadata(parentId);
+        if (!meta.trashed) {
+          folders.add(meta);
+        }
+      } catch (_) {
+        // Si un padre ya no es accesible, seguimos con el resto.
+      }
+    }
+    return folders;
+  }
+
+  @override
+  Future<DriveDownloadedFile> downloadFile(String fileId) async {
+    final meta = await getMetadata(fileId);
+    final req = await _prepareReadRequest({'alt': 'media'});
+    final mediaRes = await _http.get(
+      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', req.query),
+      headers: req.headers,
     );
     if (mediaRes.statusCode < 200 || mediaRes.statusCode >= 300) {
       _throwHttpError(mediaRes, resourceId: fileId);
@@ -345,8 +561,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
   }) async {
     final extraHeaders = <String, String>{
       'Content-Type': mimeType,
-      if (ifMatchEtag != null && ifMatchEtag.trim().isNotEmpty)
-        'If-Match': ifMatchEtag.trim(),
+      if (isValidHttpEtag(ifMatchEtag)) 'If-Match': ifMatchEtag!.trim(),
     };
     final res = await _http.patch(
       Uri.https('www.googleapis.com', '/upload/drive/v3/files/$fileId', {
@@ -379,6 +594,101 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     if (res.statusCode == 404) return;
     if (res.statusCode < 200 || res.statusCode >= 300) {
       _throwHttpError(res, resourceId: fileId);
+    }
+  }
+
+  static const _kPermissionFields = 'id,type,role,emailAddress,displayName';
+
+  @override
+  Future<List<DrivePermissionRecord>> listPermissions(String fileId) async {
+    final res = await _http.get(
+      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId/permissions', {
+        'fields': 'permissions($_kPermissionFields)',
+        'pageSize': '100',
+      }),
+      headers: await _authHeaders(),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(res);
+    }
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    final list = (data['permissions'] as List?) ?? const [];
+    final records = list
+        .whereType<Map<String, dynamic>>()
+        .map(DrivePermissionRecord.fromJson)
+        .toList();
+    records.sort((a, b) {
+      if (a.isOwner != b.isOwner) return a.isOwner ? -1 : 1;
+      final aKey = (a.emailAddress ?? a.displayName ?? a.id).toLowerCase();
+      final bKey = (b.emailAddress ?? b.displayName ?? b.id).toLowerCase();
+      return aKey.compareTo(bKey);
+    });
+    return records;
+  }
+
+  @override
+  Future<DrivePermissionRecord> shareWithEmail({
+    required String fileId,
+    required String emailAddress,
+    String role = 'writer',
+    bool sendNotificationEmail = true,
+  }) async {
+    final normalizedEmail = emailAddress.trim();
+    final res = await _http.post(
+      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId/permissions', {
+        'sendNotificationEmail': sendNotificationEmail ? 'true' : 'false',
+        'fields': _kPermissionFields,
+      }),
+      headers: await _authHeaders({'Content-Type': 'application/json'}),
+      body: jsonEncode({
+        'type': 'user',
+        'role': role,
+        'emailAddress': normalizedEmail,
+      }),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(res);
+    }
+    return DrivePermissionRecord.fromJson(
+      jsonDecode(res.body) as Map<String, dynamic>,
+    );
+  }
+
+  @override
+  Future<DrivePermissionRecord> shareWithAnyoneReadOnly(String fileId) async {
+    final res = await _http.post(
+      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId/permissions', {
+        'fields': _kPermissionFields,
+      }),
+      headers: await _authHeaders({'Content-Type': 'application/json'}),
+      body: jsonEncode({
+        'type': 'anyone',
+        'role': 'reader',
+      }),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(res);
+    }
+    return DrivePermissionRecord.fromJson(
+      jsonDecode(res.body) as Map<String, dynamic>,
+    );
+  }
+
+  @override
+  Future<void> revokePermission({
+    required String fileId,
+    required String permissionId,
+  }) async {
+    final res = await _http.delete(
+      Uri.https(
+        'www.googleapis.com',
+        '/drive/v3/files/$fileId/permissions/$permissionId',
+      ),
+      headers: await _authHeaders(),
+    );
+    if (res.statusCode == 404) return;
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttpError(res);
     }
   }
 }

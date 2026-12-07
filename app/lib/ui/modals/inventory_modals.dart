@@ -1,7 +1,11 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/boxhome_tokens.dart';
+import '../../data/drive/drive_api_client.dart';
 import '../../data/drive/drive_credentials_store.dart';
 import '../../data/local/boxhome_database.dart';
 import '../../data/models/inventory_models.dart';
@@ -1329,89 +1333,236 @@ Future<void> showOAuthCredentialsModal(
   final pickerKeyCtrl = TextEditingController(text: current.pickerApiKey);
   final pickerAppCtrl = TextEditingController(text: current.pickerAppId);
 
+  String? importFeedback;
+  bool importFeedbackIsError = false;
+  bool importingJson = false;
+
   await showDialog<void>(
     context: context,
-    builder: (ctx) => _BoxHomeModalShell(
-      title: 'Credenciales OAuth 2.0 y Google Picker',
-      subtitle:
-          'Almacenadas cifradas en flutter_secure_storage (nunca en inventario.db)',
-      maxWidth: 600,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _fieldLabel('Client ID Escritorio (Windows / Linux — PKCE)'),
-          TextField(
-            controller: desktopIdCtrl,
-            decoration: const InputDecoration(
-              hintText: 'xxxx.apps.googleusercontent.com',
-            ),
-          ),
-          const SizedBox(height: 10),
-          _fieldLabel('Client Secret Escritorio (opcional si Google lo exige)'),
-          TextField(
-            controller: desktopSecretCtrl,
-            obscureText: true,
-            decoration: const InputDecoration(hintText: 'GOCSPX-...'),
-          ),
-          const SizedBox(height: 10),
-          _fieldLabel('Client ID Android (.apk)'),
-          TextField(
-            controller: androidIdCtrl,
-            decoration: const InputDecoration(
-              hintText: 'xxxx.apps.googleusercontent.com',
-            ),
-          ),
-          const SizedBox(height: 10),
-          _fieldLabel('Client ID Web (para Google Picker entre cuentas)'),
-          TextField(
-            controller: webIdCtrl,
-            decoration: const InputDecoration(
-              hintText: 'xxxx.apps.googleusercontent.com',
-            ),
-          ),
-          const SizedBox(height: 10),
-          _fieldLabel('Clave de API restringida a Google Picker API'),
-          TextField(
-            controller: pickerKeyCtrl,
-            obscureText: true,
-            decoration: const InputDecoration(hintText: 'AIza...'),
-          ),
-          const SizedBox(height: 10),
-          _fieldLabel('Número de Proyecto GCP (App ID opcional para Picker)'),
-          TextField(
-            controller: pickerAppCtrl,
-            decoration: const InputDecoration(hintText: 'Ej: 123456789012'),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModalState) {
+        Future<void> handleImportJson() async {
+          if (importingJson) return;
+          setModalState(() {
+            importingJson = true;
+            importFeedback = null;
+            importFeedbackIsError = false;
+          });
+          try {
+            final picked = await FilePicker.pickFile(
+              dialogTitle:
+                  'Seleccionar archivo client_secret_*.json de Google Cloud Console',
+              type: FileType.custom,
+              allowedExtensions: const ['json'],
+            );
+            if (picked == null) {
+              setModalState(() => importingJson = false);
+              return;
+            }
+            final bytes = await picked.readAsBytes();
+            final rawText = utf8.decode(bytes);
+            final currentFormConfig = OAuthClientConfig(
+              desktopClientId: desktopIdCtrl.text.trim(),
+              desktopClientSecret: desktopSecretCtrl.text.trim(),
+              androidClientId: androidIdCtrl.text.trim(),
+              webClientId: webIdCtrl.text.trim(),
+              pickerApiKey: pickerKeyCtrl.text.trim(),
+              pickerAppId: pickerAppCtrl.text.trim(),
+            );
+            final imported = OAuthClientConfig.importFromGoogleJson(
+              rawText,
+              base: currentFormConfig,
+            );
+            desktopIdCtrl.text = imported.config.desktopClientId;
+            desktopSecretCtrl.text = imported.config.desktopClientSecret;
+            androidIdCtrl.text = imported.config.androidClientId;
+            webIdCtrl.text = imported.config.webClientId;
+            pickerKeyCtrl.text = imported.config.pickerApiKey;
+            pickerAppCtrl.text = imported.config.pickerAppId;
+            setModalState(() {
+              importingJson = false;
+              importFeedback = imported.summaryMessage;
+              importFeedbackIsError = false;
+            });
+          } on FormatException catch (e) {
+            setModalState(() {
+              importingJson = false;
+              importFeedback = e.message;
+              importFeedbackIsError = true;
+            });
+          } catch (e) {
+            setModalState(() {
+              importingJson = false;
+              importFeedback = 'No se pudo leer el archivo JSON: $e';
+              importFeedbackIsError = true;
+            });
+          }
+        }
+
+        return _BoxHomeModalShell(
+          title: 'Credenciales OAuth 2.0 y Google Picker',
+          subtitle:
+              'Almacenadas cifradas en flutter_secure_storage (nunca en inventario.db)',
+          maxWidth: 620,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              BoxHomeButton(
-                label: 'Cancelar',
-                onPressed: () => Navigator.of(ctx).pop(),
-              ),
-              const SizedBox(width: 8),
-              BoxHomeButton(
-                label: 'Guardar de forma segura',
-                variant: BoxHomeButtonVariant.primary,
-                onPressed: () async {
-                  Navigator.of(ctx).pop();
-                  await controller.saveOAuthConfig(
-                    OAuthClientConfig(
-                      desktopClientId: desktopIdCtrl.text.trim(),
-                      desktopClientSecret: desktopSecretCtrl.text.trim(),
-                      androidClientId: androidIdCtrl.text.trim(),
-                      webClientId: webIdCtrl.text.trim(),
-                      pickerApiKey: pickerKeyCtrl.text.trim(),
-                      pickerAppId: pickerAppCtrl.text.trim(),
+              Container(
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: BoxHomeTokens.slate50,
+                  borderRadius: BorderRadius.circular(BoxHomeTokens.radiusMd),
+                  border: Border.all(color: BoxHomeTokens.slate200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Importar desde Google Cloud Console (.json)',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: BoxHomeTokens.slate900,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        BoxHomeButton(
+                          label: importingJson
+                              ? 'Leyendo...'
+                              : 'Cargar archivo JSON',
+                          small: true,
+                          variant: BoxHomeButtonVariant.dark,
+                          leadingIcon: Icons.upload_file_outlined,
+                          onPressed: importingJson ? null : handleImportJson,
+                        ),
+                      ],
                     ),
-                  );
-                },
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Cargá el archivo client_secret_*.json descargado al crear tu cliente OAuth (App de escritorio o Aplicación web) para completar los campos automáticamente.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: BoxHomeTokens.slate600,
+                        height: 1.4,
+                      ),
+                    ),
+                    if (importFeedback != null) ...[
+                      const SizedBox(height: 9),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: importFeedbackIsError
+                              ? BoxHomeTokens.red50
+                              : BoxHomeTokens.emerald50,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: importFeedbackIsError
+                                ? BoxHomeTokens.red200
+                                : BoxHomeTokens.emerald200,
+                          ),
+                        ),
+                        child: Text(
+                          importFeedback!,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: importFeedbackIsError
+                                ? BoxHomeTokens.red700
+                                : BoxHomeTokens.emerald700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              _fieldLabel('Client ID Escritorio (Windows / Linux — PKCE)'),
+              TextField(
+                controller: desktopIdCtrl,
+                decoration: const InputDecoration(
+                  hintText: 'xxxx.apps.googleusercontent.com',
+                ),
+              ),
+              const SizedBox(height: 10),
+              _fieldLabel(
+                'Client Secret Escritorio (opcional si Google lo exige)',
+              ),
+              TextField(
+                controller: desktopSecretCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(hintText: 'GOCSPX-...'),
+              ),
+              const SizedBox(height: 10),
+              _fieldLabel('Client ID Android (.apk)'),
+              TextField(
+                controller: androidIdCtrl,
+                decoration: const InputDecoration(
+                  hintText: 'xxxx.apps.googleusercontent.com',
+                ),
+              ),
+              const SizedBox(height: 10),
+              _fieldLabel('Client ID Web (para Google Picker entre cuentas)'),
+              TextField(
+                controller: webIdCtrl,
+                decoration: const InputDecoration(
+                  hintText: 'xxxx.apps.googleusercontent.com',
+                ),
+              ),
+              const SizedBox(height: 10),
+              _fieldLabel('Clave de API restringida a Google Picker API'),
+              TextField(
+                controller: pickerKeyCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(hintText: 'AIza...'),
+              ),
+              const SizedBox(height: 10),
+              _fieldLabel(
+                'Número de Proyecto GCP (App ID opcional para Picker)',
+              ),
+              TextField(
+                controller: pickerAppCtrl,
+                decoration: const InputDecoration(hintText: 'Ej: 123456789012'),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  BoxHomeButton(
+                    label: 'Cancelar',
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                  const SizedBox(width: 8),
+                  BoxHomeButton(
+                    label: 'Guardar de forma segura',
+                    variant: BoxHomeButtonVariant.primary,
+                    onPressed: () async {
+                      Navigator.of(ctx).pop();
+                      await controller.saveOAuthConfig(
+                        OAuthClientConfig(
+                          desktopClientId: desktopIdCtrl.text.trim(),
+                          desktopClientSecret: desktopSecretCtrl.text.trim(),
+                          androidClientId: androidIdCtrl.text.trim(),
+                          webClientId: webIdCtrl.text.trim(),
+                          pickerApiKey: pickerKeyCtrl.text.trim(),
+                          pickerAppId: pickerAppCtrl.text.trim(),
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     ),
   );
 }
@@ -1427,118 +1578,310 @@ Future<void> showDriveFolderSetupModal(
     text: controller.pendingPickerFolderId ?? '',
   );
 
+  List<DriveFileMetadata> discoveredFolders = const [];
+  var loadingFolders = controller.isSignedIn && controller.isOnline;
+  String? discoveryError;
+  var startedDiscovery = false;
+
   await showDialog<void>(
     context: context,
-    builder: (ctx) => _BoxHomeModalShell(
-      title: 'Gestionar carpeta en Google Drive',
-      subtitle: 'Creá un inventario nuevo o conectate a una carpeta compartida',
-      maxWidth: 560,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: BoxHomeTokens.slate50,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: BoxHomeTokens.slate200),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Opción A · Crear nueva carpeta de inventario en mi Drive',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModalState) {
+        Future<void> loadDiscoveredFolders() async {
+          setModalState(() {
+            loadingFolders = true;
+            discoveryError = null;
+          });
+          try {
+            final found = await controller.discoverDriveInventoryFolders();
+            if (!ctx.mounted) return;
+            setModalState(() {
+              discoveredFolders = found;
+              loadingFolders = false;
+            });
+          } catch (e) {
+            if (!ctx.mounted) return;
+            setModalState(() {
+              loadingFolders = false;
+              discoveryError = e is DriveApiException
+                  ? e.message
+                  : 'No se pudieron consultar tus carpetas en Drive.';
+            });
+          }
+        }
+
+        if (!startedDiscovery && controller.isSignedIn && controller.isOnline) {
+          startedDiscovery = true;
+          Future<void>.microtask(loadDiscoveredFolders);
+        }
+
+        return _BoxHomeModalShell(
+          title: 'Gestionar carpeta en Google Drive',
+          subtitle:
+              'Conectá un inventario ya existente en tu nube o creá uno nuevo',
+          maxWidth: 590,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: BoxHomeTokens.slate50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: BoxHomeTokens.slate200),
                 ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Inicializa una sola vez inventario.db, inventario.db.lock y /fotos/ bajo drive.file.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: BoxHomeTokens.slate500,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(controller: newNameCtrl),
-                const SizedBox(height: 10),
-                BoxHomeButton(
-                  label: 'Crear carpeta e inicializar inventario',
-                  variant: BoxHomeButtonVariant.primary,
-                  onPressed: () async {
-                    final name = newNameCtrl.text.trim();
-                    if (name.isEmpty) return;
-                    Navigator.of(ctx).pop();
-                    await controller.createNewDriveInventoryFolder(
-                      folderName: name,
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: BoxHomeTokens.slate50,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: BoxHomeTokens.slate200),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Opción B · Conectar carpeta existente o compartida',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Ingresá el enlace boxhome://conectar?folder=... o el ID de carpeta (o autorizála con Google Picker si pertenece a otra cuenta).',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: BoxHomeTokens.slate500,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: existingIdCtrl,
-                  decoration: const InputDecoration(
-                    hintText: 'boxhome://conectar?folder=... o ID de carpeta',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    BoxHomeButton(
-                      label: 'Vincular por ID / Enlace',
-                      variant: BoxHomeButtonVariant.dark,
-                      onPressed: () async {
-                        final raw = existingIdCtrl.text.trim();
-                        if (raw.isEmpty) return;
-                        Navigator.of(ctx).pop();
-                        await controller.linkExistingDriveFolder(raw);
-                      },
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Tus carpetas de BoxHome en Google Drive',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                        ),
+                        if (controller.isSignedIn)
+                          BoxHomeButton(
+                            label: loadingFolders ? 'Buscando...' : 'Actualizar',
+                            small: true,
+                            leadingIcon: Icons.refresh_rounded,
+                            onPressed: loadingFolders
+                                ? null
+                                : loadDiscoveredFolders,
+                          ),
+                      ],
                     ),
+                    const SizedBox(height: 6),
+                    if (loadingFolders)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          'Buscando inventarios de BoxHome en tu cuenta de Google Drive...',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: BoxHomeTokens.slate500,
+                          ),
+                        ),
+                      )
+                    else if (discoveryError != null)
+                      Text(
+                        discoveryError!,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: BoxHomeTokens.red700,
+                        ),
+                      )
+                    else if (discoveredFolders.isEmpty)
+                      const Text(
+                        'Todavía no se detectaron carpetas con inventario.db creadas con esta cuenta. Podés crear una abajo o vincular una compartida.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: BoxHomeTokens.slate500,
+                        ),
+                      )
+                    else
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final folder in discoveredFolders)
+                            Container(
+                              margin: const EdgeInsets.only(top: 7),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color: BoxHomeTokens.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color:
+                                      controller.driveBinding?.folderId ==
+                                          folder.id
+                                      ? BoxHomeTokens.emerald500
+                                      : BoxHomeTokens.slate200,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.folder_outlined,
+                                    size: 19,
+                                    color: BoxHomeTokens.amber600,
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          folder.name.isNotEmpty
+                                              ? folder.name
+                                              : 'Carpeta BoxHome',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: BoxHomeTokens.slate900,
+                                          ),
+                                        ),
+                                        Text(
+                                          folder.id,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontFamily: BoxHomeTokens.fontMono,
+                                            fontSize: 11,
+                                            color: BoxHomeTokens.slate500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  if (controller.driveBinding?.folderId ==
+                                      folder.id)
+                                    const BoxHomePill(
+                                      text: 'Conectada',
+                                      tone: BoxHomePillTone.emerald,
+                                    )
+                                  else
+                                    BoxHomeButton(
+                                      label: 'Conectar',
+                                      small: true,
+                                      variant: BoxHomeButtonVariant.primary,
+                                      onPressed: () async {
+                                        Navigator.of(ctx).pop();
+                                        await controller
+                                            .linkExistingDriveFolder(folder.id);
+                                      },
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: BoxHomeTokens.slate50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: BoxHomeTokens.slate200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Opción A · Crear nueva carpeta de inventario en mi Drive',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Inicializa una sola vez inventario.db, inventario.db.lock y /fotos/ bajo drive.file.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: BoxHomeTokens.slate500,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(controller: newNameCtrl),
+                    const SizedBox(height: 10),
                     BoxHomeButton(
-                      label: 'Abrir Google Picker',
-                      leadingIcon: Icons.folder_shared_outlined,
+                      label: 'Crear carpeta e inicializar inventario',
+                      variant: BoxHomeButtonVariant.primary,
                       onPressed: () async {
-                        final raw = existingIdCtrl.text.trim();
+                        final name = newNameCtrl.text.trim();
+                        if (name.isEmpty) return;
                         Navigator.of(ctx).pop();
-                        await controller.authorizeSharedFolderViaPicker(
-                          folderId: raw.isEmpty ? null : raw,
+                        await controller.createNewDriveInventoryFolder(
+                          folderName: name,
                         );
                       },
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: BoxHomeTokens.slate50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: BoxHomeTokens.slate200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Opción B · Conectar por enlace o carpeta compartida',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Pegá el enlace de Google Drive (https://drive.google.com/drive/folders/...), boxhome://conectar?folder=... o el ID de carpeta.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: BoxHomeTokens.slate500,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: existingIdCtrl,
+                      decoration: const InputDecoration(
+                        hintText:
+                            'https://drive.google.com/drive/folders/... o ID',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        BoxHomeButton(
+                          label: 'Vincular por ID / Enlace',
+                          variant: BoxHomeButtonVariant.dark,
+                          onPressed: () async {
+                            final raw = existingIdCtrl.text.trim();
+                            if (raw.isEmpty) return;
+                            Navigator.of(ctx).pop();
+                            await controller.linkExistingDriveFolder(raw);
+                          },
+                        ),
+                        BoxHomeButton(
+                          label: 'Abrir Google Picker',
+                          leadingIcon: Icons.folder_shared_outlined,
+                          onPressed: () async {
+                            final raw = existingIdCtrl.text.trim();
+                            Navigator.of(ctx).pop();
+                            await controller.authorizeSharedFolderViaPicker(
+                              folderId: raw.isEmpty ? null : raw,
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     ),
   );
 }
@@ -1804,15 +2147,19 @@ const List<_OAuthStepSpec> _kOAuthSteps = [
         ),
         _OAuthInlinePart.text(' elegí '),
         _OAuthInlinePart.bold('App de escritorio'),
-        _OAuthInlinePart.text(' (flujo OAuth 2.0 + PKCE con loopback '),
+        _OAuthInlinePart.text(
+          ' (OAuth 2.0 + PKCE con loopback ',
+        ),
         _OAuthInlinePart.code('127.0.0.1'),
-        _OAuthInlinePart.text(').'),
+        _OAuthInlinePart.text(') y tocá '),
+        _OAuthInlinePart.bold('Descargar JSON'),
+        _OAuthInlinePart.text('.'),
       ],
       [
-        _OAuthInlinePart.bold('Google Picker web: '),
+        _OAuthInlinePart.bold('Google Picker web (opcional, entre cuentas distintas): '),
         _OAuthInlinePart.text('creá un cliente '),
         _OAuthInlinePart.bold('Aplicación web'),
-        _OAuthInlinePart.text(' y una '),
+        _OAuthInlinePart.text(' (también podés descargar su JSON) y una '),
         _OAuthInlinePart.bold('Clave de API'),
         _OAuthInlinePart.text(' en '),
         _OAuthInlinePart.link(
@@ -1826,10 +2173,22 @@ const List<_OAuthStepSpec> _kOAuthSteps = [
         ),
         _OAuthInlinePart.text('.'),
       ],
+      [
+        _OAuthInlinePart.bold('Importación rápida en BoxHome: '),
+        _OAuthInlinePart.text('en '),
+        _OAuthInlinePart.bold('Configurar credenciales OAuth / Picker'),
+        _OAuthInlinePart.text(', tocá '),
+        _OAuthInlinePart.bold('Cargar archivo JSON'),
+        _OAuthInlinePart.text(' y elegí el archivo '),
+        _OAuthInlinePart.code('client_secret_*.json'),
+        _OAuthInlinePart.text(
+          ' descargado para autocompletar Client ID, Client Secret y App ID sin copiarlos a mano.',
+        ),
+      ],
     ],
     tipParts: [
       _OAuthInlinePart.text(
-        'No subas client_secret, API keys ni archivos .jks/.keystore al repositorio Git.',
+        'Podés importar primero el JSON de Escritorio y luego el de Web: BoxHome conserva los campos ya cargados y nunca sube client_secret ni API keys a Git.',
       ),
     ],
   ),
@@ -2255,38 +2614,74 @@ Future<void> showSharedFolderInviteModal(
             ),
           ),
           const SizedBox(height: 10),
-          const Text(
-            'Al aceptar, este dispositivo podrá ver y actualizar el inventario con tu cuenta de Google Drive.',
-            style: TextStyle(
+          Text(
+            controller.isSignedIn
+                ? 'Al aceptar, este dispositivo podrá ver y actualizar el inventario con tu cuenta de Google Drive.'
+                : 'Podés entrar al instante sin cuenta en modo solo lectura, o iniciar sesión con Google para editar el inventario.',
+            style: const TextStyle(
               fontSize: 13,
               color: BoxHomeTokens.slate700,
               height: 1.45,
             ),
           ),
           const SizedBox(height: 18),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              BoxHomeButton(
-                label: 'Cancelar',
-                onPressed: () {
-                  controller.dismissPendingInviteModal();
-                  Navigator.of(ctx).pop();
-                },
-              ),
-              BoxHomeButton(
-                label: 'Conectar dispositivo',
-                variant: BoxHomeButtonVariant.primary,
-                onPressed: () async {
-                  confirmed = true;
-                  Navigator.of(ctx).pop();
-                  await controller.confirmPendingInviteFolder(folderId);
-                },
-              ),
-            ],
-          ),
+          if (!controller.isSignedIn) ...[
+            BoxHomeButton(
+              label: 'Ver sin cuenta (solo lectura)',
+              variant: BoxHomeButtonVariant.primary,
+              leadingIcon: Icons.visibility_outlined,
+              expandWidth: true,
+              onPressed: () async {
+                confirmed = true;
+                Navigator.of(ctx).pop();
+                await controller.confirmPendingInviteReadOnly(folderId);
+              },
+            ),
+            const SizedBox(height: 8),
+            BoxHomeButton(
+              label: 'Conectar dispositivo',
+              variant: BoxHomeButtonVariant.dark,
+              leadingIcon: Icons.edit_outlined,
+              expandWidth: true,
+              onPressed: () async {
+                confirmed = true;
+                Navigator.of(ctx).pop();
+                await controller.confirmPendingInviteFolder(folderId);
+              },
+            ),
+            const SizedBox(height: 8),
+            BoxHomeButton(
+              label: 'Cancelar',
+              expandWidth: true,
+              onPressed: () {
+                controller.dismissPendingInviteModal();
+                Navigator.of(ctx).pop();
+              },
+            ),
+          ] else
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                BoxHomeButton(
+                  label: 'Cancelar',
+                  onPressed: () {
+                    controller.dismissPendingInviteModal();
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+                BoxHomeButton(
+                  label: 'Conectar dispositivo',
+                  variant: BoxHomeButtonVariant.primary,
+                  onPressed: () async {
+                    confirmed = true;
+                    Navigator.of(ctx).pop();
+                    await controller.confirmPendingInviteFolder(folderId);
+                  },
+                ),
+              ],
+            ),
         ],
       ),
     ),
@@ -2294,4 +2689,125 @@ Future<void> showSharedFolderInviteModal(
   if (!confirmed && controller.pendingInviteModalFolderId == folderId) {
     controller.dismissPendingInviteModal();
   }
+}
+
+/// Modal rápido para compartir la carpeta de Google Drive del inventario con
+/// otra persona ingresando únicamente su correo de Google.
+Future<void> showShareWithPersonModal(
+  BuildContext context,
+  BoxHomeController controller,
+) async {
+  final emailCtrl = TextEditingController();
+  var submitting = false;
+  String? inlineError;
+
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModalState) {
+        Future<void> handleSubmit() async {
+          if (submitting) return;
+          final raw = emailCtrl.text.trim();
+          if (raw.isEmpty ||
+              !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(raw)) {
+            setModalState(() {
+              inlineError = 'Ingresá un correo de Google válido (ej. familiar@gmail.com).';
+            });
+            return;
+          }
+          setModalState(() {
+            submitting = true;
+            inlineError = null;
+          });
+          final ok = await controller.shareInventoryWithEmail(raw);
+          if (!ctx.mounted) return;
+          if (ok) {
+            Navigator.of(ctx).pop();
+          } else {
+            setModalState(() {
+              submitting = false;
+            });
+          }
+        }
+
+        return _BoxHomeModalShell(
+          title: 'Agregar persona al inventario',
+          maxWidth: 460,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Ingresá el correo de Google de la persona que querés sumar a tu casa. BoxHome le dará permiso de Editor automáticamente en tu carpeta de Google Drive.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: BoxHomeTokens.slate600,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 14),
+              _fieldLabel('Correo de Google *'),
+              TextField(
+                controller: emailCtrl,
+                autofocus: true,
+                enabled: !submitting,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => handleSubmit(),
+                decoration: const InputDecoration(
+                  hintText: 'familiar@gmail.com',
+                ),
+              ),
+              if (inlineError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  inlineError!,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: BoxHomeTokens.red600,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  color: BoxHomeTokens.slate50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: BoxHomeTokens.slate200),
+                ),
+                child: const Text(
+                  'Después solo tiene que escanear tu código QR desde su celular e iniciar sesión con su cuenta de Google.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: BoxHomeTokens.slate600,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  BoxHomeButton(
+                    label: 'Cancelar',
+                    onPressed: submitting ? null : () => Navigator.of(ctx).pop(),
+                  ),
+                  BoxHomeButton(
+                    label: submitting ? 'Agregando...' : 'Agregar como editor',
+                    variant: BoxHomeButtonVariant.primary,
+                    leadingIcon: Icons.person_add_alt_1_rounded,
+                    onPressed: submitting ? null : handleSubmit,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+  emailCtrl.dispose();
 }

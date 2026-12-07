@@ -1,12 +1,17 @@
 import 'dart:io';
 
+import 'package:boxhome/core/connectivity/connectivity_monitor.dart';
 import 'package:boxhome/data/drive/drive_api_client.dart';
 import 'package:boxhome/data/drive/drive_credentials_store.dart';
 import 'package:boxhome/data/drive/drive_sync_engine.dart';
 import 'package:boxhome/data/drive/google_oauth_service.dart';
 import 'package:boxhome/data/local/boxhome_database.dart';
+import 'package:boxhome/state/boxhome_controller.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 class FakeDriveNode {
   FakeDriveNode({
@@ -30,8 +35,10 @@ class FakeDriveNode {
 /// Servidor Google Drive v3 simulado en memoria con validación estricta `If-Match`.
 class FakeGoogleDriveRemote implements DriveRemoteDataSource {
   final Map<String, FakeDriveNode> _nodes = {};
+  final Map<String, List<DrivePermissionRecord>> _permissions = {};
   int _seq = 1;
   int _rev = 100;
+  int _permSeq = 1;
   int downloadMediaCalls = 0;
   bool simulatePreconditionRaceOnNextPatch = false;
 
@@ -109,6 +116,24 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
   }
 
   @override
+  Future<List<DriveFileMetadata>> findInventoryFolders() async {
+    final seen = <String>{};
+    final out = <DriveFileMetadata>[];
+    for (final node in _nodes.values) {
+      if (!node.trashed &&
+          node.name == 'inventario.db' &&
+          node.parentId != null &&
+          seen.add(node.parentId!)) {
+        final parent = _nodes[node.parentId!];
+        if (parent != null && !parent.trashed) {
+          out.add(_toMeta(parent));
+        }
+      }
+    }
+    return out;
+  }
+
+  @override
   Future<DriveDownloadedFile> downloadFile(String fileId) async {
     final node = _nodes[fileId];
     if (node == null || node.trashed) {
@@ -156,6 +181,87 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
   @override
   Future<void> deleteFile(String fileId) async {
     _nodes.remove(fileId);
+    _permissions.remove(fileId);
+  }
+
+  @override
+  Future<List<DrivePermissionRecord>> listPermissions(String fileId) async {
+    final list = _permissions[fileId];
+    if (list == null) {
+      return const [
+        DrivePermissionRecord(
+          id: 'perm_owner',
+          type: 'user',
+          role: 'owner',
+          emailAddress: 'propietario@example.com',
+          displayName: 'Propietario',
+        ),
+      ];
+    }
+    return List.unmodifiable(list);
+  }
+
+  @override
+  Future<DrivePermissionRecord> shareWithEmail({
+    required String fileId,
+    required String emailAddress,
+    String role = 'writer',
+    bool sendNotificationEmail = true,
+  }) async {
+    final normalized = emailAddress.trim().toLowerCase();
+    final list = _permissions.putIfAbsent(
+      fileId,
+      () => [
+        const DrivePermissionRecord(
+          id: 'perm_owner',
+          type: 'user',
+          role: 'owner',
+          emailAddress: 'propietario@example.com',
+          displayName: 'Propietario',
+        ),
+      ],
+    );
+    list.removeWhere((p) => (p.emailAddress ?? '').toLowerCase() == normalized);
+    final rec = DrivePermissionRecord(
+      id: 'perm_${_permSeq++}',
+      type: 'user',
+      role: role,
+      emailAddress: normalized,
+    );
+    list.add(rec);
+    return rec;
+  }
+
+  @override
+  Future<DrivePermissionRecord> shareWithAnyoneReadOnly(String fileId) async {
+    final list = _permissions.putIfAbsent(
+      fileId,
+      () => [
+        const DrivePermissionRecord(
+          id: 'perm_owner',
+          type: 'user',
+          role: 'owner',
+          emailAddress: 'propietario@example.com',
+          displayName: 'Propietario',
+        ),
+      ],
+    );
+    list.removeWhere((p) => p.type == 'anyone');
+    final rec = DrivePermissionRecord(
+      id: 'perm_anyone_${_permSeq++}',
+      type: 'anyone',
+      role: 'reader',
+    );
+    list.add(rec);
+    return rec;
+  }
+
+  @override
+  Future<void> revokePermission({
+    required String fileId,
+    required String permissionId,
+  }) async {
+    _permissions[fileId]?.removeWhere((p) => p.id == permissionId);
   }
 
   DriveFileMetadata _toMeta(FakeDriveNode node) => DriveFileMetadata(
@@ -313,6 +419,489 @@ void main() {
         );
         final saved = await store.readOAuthClientConfig();
         expect(saved.desktopClientId, equals('demo-client-id'));
+      },
+    );
+
+    test(
+      'OAuthClientConfig.importFromGoogleJson importa bloques installed (Desktop/Android) y web sin perder campos previos',
+      () {
+        const desktopJson = '''
+{
+  "installed": {
+    "client_id": "123456789012-abcde.apps.googleusercontent.com",
+    "project_id": "boxhome-demo",
+    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+    "token_uri": "https://oauth2.googleapis.com/token",
+    "client_secret": "GOCSPX-test-secret",
+    "redirect_uris": ["http://localhost"]
+  }
+}
+''';
+        final desktopImported = OAuthClientConfig.importFromGoogleJson(
+          desktopJson,
+        );
+        expect(desktopImported.detectedType, equals('desktop'));
+        expect(desktopImported.projectId, equals('boxhome-demo'));
+        expect(
+          desktopImported.config.desktopClientId,
+          equals('123456789012-abcde.apps.googleusercontent.com'),
+        );
+        expect(
+          desktopImported.config.desktopClientSecret,
+          equals('GOCSPX-test-secret'),
+        );
+        expect(desktopImported.config.pickerAppId, equals('123456789012'));
+
+        // Importar luego un cliente web preserva los campos de escritorio ya cargados
+        const webJson = '''
+{
+  "web": {
+    "client_id": "123456789012-webclient.apps.googleusercontent.com",
+    "project_id": "boxhome-demo"
+  }
+}
+''';
+        final webImported = OAuthClientConfig.importFromGoogleJson(
+          webJson,
+          base: desktopImported.config,
+        );
+        expect(webImported.detectedType, equals('web'));
+        expect(
+          webImported.config.desktopClientId,
+          equals('123456789012-abcde.apps.googleusercontent.com'),
+        );
+        expect(
+          webImported.config.webClientId,
+          equals('123456789012-webclient.apps.googleusercontent.com'),
+        );
+
+        // JSON inválido o sin client_id lanza FormatException legible
+        expect(
+          () => OAuthClientConfig.importFromGoogleJson('no es json'),
+          throwsA(isA<FormatException>()),
+        );
+        expect(
+          () => OAuthClientConfig.importFromGoogleJson('{"installed": {}}'),
+          throwsA(isA<FormatException>()),
+        );
+      },
+    );
+
+    test(
+      'GoogleDriveRestApiClient usa campos v3 sin etag, envía If-Match solo con ETag HTTP y formatea SERVICE_DISABLED',
+      () async {
+        final capturedRequests = <http.Request>[];
+        final mockClient = MockClient((req) async {
+          capturedRequests.add(req);
+          if (req.method == 'POST' && req.url.path == '/drive/v3/files') {
+            return http.Response(
+              '{"id":"folder_1","name":"BoxHome","mimeType":"application/vnd.google-apps.folder"}',
+              200,
+              headers: {'etag': '"real-etag-1"'},
+            );
+          }
+          if (req.method == 'PATCH') {
+            return http.Response(
+              '{"id":"file_1","name":"inventario.db.lock","mimeType":"application/json"}',
+              200,
+              headers: {'etag': '"real-etag-2"'},
+            );
+          }
+          return http.Response(
+            '''
+{
+  "error": {
+    "code": 403,
+    "message": "Google Drive API has not been used in project 123 before or it is disabled.",
+    "errors": [{"reason": "accessNotConfigured"}],
+    "details": [
+      {
+        "reason": "SERVICE_DISABLED",
+        "metadata": {
+          "activationUrl": "https://console.developers.google.com/apis/api/drive.googleapis.com/overview?project=123"
+        }
+      }
+    ]
+  }
+}
+''',
+            403,
+          );
+        });
+
+        final api = GoogleDriveRestApiClient(
+          accessTokenProvider: () async => 'test-token',
+          httpClient: mockClient,
+        );
+
+        final folder = await api.createFolder(name: 'BoxHome');
+        expect(folder.etag, equals('"real-etag-1"'));
+        final fields = capturedRequests.first.url.queryParameters['fields']!;
+        expect(fields.split(','), isNot(contains('etag')));
+
+        // ETag HTTP entrecomillado -> incluye cabecera If-Match
+        await api.updateFileConditional(
+          fileId: 'file_1',
+          bytes: const [1, 2],
+          mimeType: 'application/json',
+          ifMatchEtag: '"real-etag-1"',
+        );
+        expect(capturedRequests[1].headers['If-Match'], equals('"real-etag-1"'));
+
+        // headRevisionId sin comillas -> no envía If-Match inválido
+        await api.updateFileConditional(
+          fileId: 'file_1',
+          bytes: const [1, 2],
+          mimeType: 'application/json',
+          ifMatchEtag: '0B_headRevisionIdSinComillas',
+        );
+        expect(capturedRequests[2].headers.containsKey('If-Match'), isFalse);
+
+        // Error SERVICE_DISABLED -> DriveApiException con mensaje claro y activationUrl
+        await expectLater(
+          api.getMetadata('folder_disabled'),
+          throwsA(
+            isA<DriveApiException>()
+                .having((e) => e.activationUrl, 'activationUrl', contains('drive.googleapis.com'))
+                .having((e) => e.message, 'message', contains('habilitada')),
+          ),
+        );
+      },
+    );
+
+    test(
+      'EncryptedLocalVaultStore cifra en disco sin texto plano, persiste tras reinicio y detecta manipulación HMAC',
+      () async {
+        final dir = Directory.systemTemp.createTempSync('boxhome_vault_test_');
+        addTearDown(() => dir.deleteSync(recursive: true));
+
+        final vault1 = EncryptedLocalVaultStore(
+          directoryPath: dir.path,
+          machineSaltOverride: 'test-machine-salt-01',
+        );
+        await vault1.write('secret_token', 'GOCSPX-super-secreto-123');
+
+        final rawDisk = File(vault1.vaultFilePath).readAsStringSync();
+        expect(rawDisk, startsWith('bhvault1:'));
+        expect(rawDisk.contains('GOCSPX-super-secreto-123'), isFalse);
+
+        // Segunda instancia (simula reinicio de la app) recupera el secreto
+        final vault2 = EncryptedLocalVaultStore(
+          directoryPath: dir.path,
+          machineSaltOverride: 'test-machine-salt-01',
+        );
+        expect(
+          await vault2.read('secret_token'),
+          equals('GOCSPX-super-secreto-123'),
+        );
+
+        // Manipular el archivo corrompe el MAC y devuelve null en lugar de datos corruptos
+        File(vault1.vaultFilePath).writeAsStringSync('${rawDisk.substring(0, rawDisk.length - 4)}AAAA');
+        final vault3 = EncryptedLocalVaultStore(
+          directoryPath: dir.path,
+          machineSaltOverride: 'test-machine-salt-01',
+        );
+        expect(await vault3.read('secret_token'), isNull);
+      },
+    );
+
+    test(
+      'FlutterSecureKeyValueStore persiste en bóveda local cifrada cuando libsecret no está activo',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        const channel = MethodChannel(
+          'plugins.it_nomads.com/flutter_secure_storage',
+        );
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+          throw PlatformException(
+            code: 'Libsecret error',
+            message: 'secret_service_get_sync: The name is not activatable',
+          );
+        });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null);
+        });
+
+        final dir = Directory.systemTemp.createTempSync('boxhome_vault_fb_');
+        addTearDown(() => dir.deleteSync(recursive: true));
+
+        final backend1 = FlutterSecureKeyValueStore(
+          const FlutterSecureStorage(),
+          EncryptedLocalVaultStore(
+            directoryPath: dir.path,
+            machineSaltOverride: 'test-machine-salt-02',
+          ),
+        );
+        final store1 = DriveCredentialsStore(backend1);
+        await store1.saveOAuthClientConfig(
+          const OAuthClientConfig(desktopClientId: 'persist-id-99'),
+        );
+        expect(store1.isUsingEncryptedVaultFallback, isTrue);
+        expect(store1.isUsingEphemeralFallback, isFalse);
+
+        // Nueva instancia tras reinicio conserva el Client ID sin KWallet
+        final backend2 = FlutterSecureKeyValueStore(
+          const FlutterSecureStorage(),
+          EncryptedLocalVaultStore(
+            directoryPath: dir.path,
+            machineSaltOverride: 'test-machine-salt-02',
+          ),
+        );
+        final store2 = DriveCredentialsStore(backend2);
+        final loaded = await store2.readOAuthClientConfig();
+        expect(loaded.desktopClientId, equals('persist-id-99'));
+      },
+    );
+
+    test(
+      'extractDriveFolderId soporta URLs de Google Drive, deep links boxhome:// e IDs directos',
+      () {
+        expect(
+          BoxHomeController.extractDriveFolderId(
+            'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQr?usp=sharing',
+          ),
+          equals('1AbCdEfGhIjKlMnOpQr'),
+        );
+        expect(
+          BoxHomeController.extractDriveFolderId(
+            'https://drive.google.com/drive/u/0/folders/1XyZ987654321',
+          ),
+          equals('1XyZ987654321'),
+        );
+        expect(
+          BoxHomeController.extractDriveFolderId(
+            'boxhome://conectar?folder=CarpetaHogar42',
+          ),
+          equals('CarpetaHogar42'),
+        );
+        expect(
+          BoxHomeController.extractDriveFolderId('  1RawFolderIdOnly  '),
+          equals('1RawFolderIdOnly'),
+        );
+      },
+    );
+
+    test(
+      'escritura optimista actualiza SQLite local al instante, reporta progreso % y sincroniza lote en segundo plano',
+      () async {
+        final dir = Directory.systemTemp.createTempSync('boxhome_opt_sync_');
+        addTearDown(() => dir.deleteSync(recursive: true));
+
+        final remote = FakeGoogleDriveRemote();
+        final store = DriveCredentialsStore(InMemorySecureKeyValueStore());
+        final oauth = GoogleOAuthService(credentialsStore: store);
+        final connectivity = ControllableConnectivityService(
+          initialOnline: true,
+        );
+        final syncEngine = DriveSyncEngine(
+          remote: remote,
+          credentialsStore: store,
+          workspaceDirectoryPath: dir.path,
+          isOnlineCheck: connectivity.checkNow,
+        );
+
+        await syncEngine.initializeNewInventoryFolder();
+
+        final controller = BoxHomeController(
+          connectivity: connectivity,
+          credentialsStore: store,
+          oauthService: oauth,
+          syncEngine: syncEngine,
+          optimisticCloudSync: true,
+        );
+        addTearDown(controller.dispose);
+        await controller.initialize();
+
+        final observedPercents = <int>[];
+        controller.addListener(() {
+          if (controller.syncUploadProgress != null) {
+            observedPercents.add(controller.syncUploadPercent);
+          }
+        });
+
+        // 2 inserciones rápidas consecutivas se reflejan al instante en local
+        final ok1 = await controller.saveAlmacen(ubicacion: 'Garaje Rápido');
+        final ok2 = await controller.saveAlmacen(ubicacion: 'Altillo Rápido');
+        expect(ok1, isTrue);
+        expect(ok2, isTrue);
+        expect(
+          controller.activeAlmacenes.map((a) => a.ubicacion),
+          containsAll(['Garaje Rápido', 'Altillo Rápido']),
+        );
+        expect(controller.isUploadingChanges, isTrue);
+
+        // Esperar a que termine la subida en segundo plano
+        await controller.waitForPendingSync();
+
+        expect(controller.isUploadingChanges, isFalse);
+        expect(controller.syncUploadProgress, isNull);
+        expect(observedPercents, isNotEmpty);
+        expect(observedPercents, contains(100));
+
+        // Verificar que ambos almacenes quedaron realmente guardados en Drive
+        final binding = await store.readDriveBinding();
+        final remoteDb = await remote.downloadFile(binding!.dbFileId);
+        final verifyPath = '${dir.path}/verify_remote.db';
+        File(verifyPath).writeAsBytesSync(remoteDb.bytes);
+        final checkDb = BoxHomeDatabase.open(verifyPath);
+        addTearDown(checkDb.close);
+        expect(
+          checkDb.getActiveAlmacenes().map((a) => a.ubicacion),
+          containsAll(['Garaje Rápido', 'Altillo Rápido']),
+        );
+      },
+    );
+
+    test(
+      'permite agregar personas por correo como editor, listarlas y revocar acceso',
+      () async {
+        final dir = Directory.systemTemp.createTempSync('boxhome_share_');
+        addTearDown(() => dir.deleteSync(recursive: true));
+
+        final remote = FakeGoogleDriveRemote();
+        final store = DriveCredentialsStore(InMemorySecureKeyValueStore());
+        await store.saveSessionTokens(
+          OAuthSessionTokens(
+            accessToken: 'fake-token',
+            expiresAtUtc: DateTime.utc(2099, 1, 1),
+            accountEmail: 'propietario@example.com',
+            scope: kGoogleDriveFileScope,
+          ),
+        );
+        final engine = DriveSyncEngine(
+          remote: remote,
+          credentialsStore: store,
+          workspaceDirectoryPath: dir.path,
+          isOnlineCheck: () async => true,
+        );
+        await engine.initializeNewInventoryFolder(folderName: 'Casa Compartida');
+
+        final controller = BoxHomeController(
+          connectivity: ControllableConnectivityService(initialOnline: true),
+          credentialsStore: store,
+          oauthService: GoogleOAuthService(credentialsStore: store),
+          syncEngine: engine,
+        );
+        addTearDown(controller.dispose);
+        await controller.initialize();
+
+        // Rechaza correo inválido
+        expect(await controller.shareInventoryWithEmail('correo-invalido'), isFalse);
+
+        // Comparte con familiar por correo
+        expect(
+          await controller.shareInventoryWithEmail('familiar@gmail.com'),
+          isTrue,
+        );
+        expect(
+          controller.sharedMembers.map((m) => m.emailAddress),
+          containsAll(['propietario@example.com', 'familiar@gmail.com']),
+        );
+
+        final invited = controller.sharedMembers.firstWhere(
+          (m) => m.emailAddress == 'familiar@gmail.com',
+        );
+        expect(invited.role, equals('writer'));
+        expect(invited.isOwner, isFalse);
+
+        // Revoca acceso al familiar
+        expect(await controller.revokeSharedMember(invited), isTrue);
+        expect(
+          controller.sharedMembers.map((m) => m.emailAddress),
+          isNot(contains('familiar@gmail.com')),
+        );
+      },
+    );
+
+    test(
+      'habilita lectura sin cuenta (anyone: reader), conecta invitado solo lectura y bloquea escrituras',
+      () async {
+        final ownerDir = Directory.systemTemp.createTempSync('boxhome_ro_own_');
+        final guestDir = Directory.systemTemp.createTempSync('boxhome_ro_gst_');
+        addTearDown(() {
+          ownerDir.deleteSync(recursive: true);
+          guestDir.deleteSync(recursive: true);
+        });
+
+        final remote = FakeGoogleDriveRemote();
+
+        // 1. Propietario inicializa carpeta, crea un almacén y activa lectura sin cuenta
+        final ownerStore = DriveCredentialsStore(InMemorySecureKeyValueStore());
+        await ownerStore.saveSessionTokens(
+          OAuthSessionTokens(
+            accessToken: 'owner-token',
+            expiresAtUtc: DateTime.utc(2099, 1, 1),
+            accountEmail: 'dueno@example.com',
+            scope: kGoogleDriveFileScope,
+          ),
+        );
+        final ownerEngine = DriveSyncEngine(
+          remote: remote,
+          credentialsStore: ownerStore,
+          workspaceDirectoryPath: ownerDir.path,
+          isOnlineCheck: () async => true,
+        );
+        final binding = await ownerEngine.initializeNewInventoryFolder(
+          folderName: 'Casa Pública',
+        );
+        final ownerController = BoxHomeController(
+          connectivity: ControllableConnectivityService(initialOnline: true),
+          credentialsStore: ownerStore,
+          oauthService: GoogleOAuthService(credentialsStore: ownerStore),
+          syncEngine: ownerEngine,
+        );
+        addTearDown(ownerController.dispose);
+        await ownerController.initialize();
+        expect(
+          await ownerController.saveAlmacen(ubicacion: 'Depósito Familiar'),
+          isTrue,
+        );
+        expect(await ownerController.setPublicReadOnlyLink(true), isTrue);
+        expect(ownerController.isPublicReadOnlyEnabled, isTrue);
+
+        // 2. Invitado sin sesión conecta por QR en modo solo lectura
+        final guestStore = DriveCredentialsStore(InMemorySecureKeyValueStore());
+        final guestEngine = DriveSyncEngine(
+          remote: remote,
+          credentialsStore: guestStore,
+          workspaceDirectoryPath: guestDir.path,
+          isOnlineCheck: () async => true,
+        );
+        final guestController = BoxHomeController(
+          connectivity: ControllableConnectivityService(initialOnline: true),
+          credentialsStore: guestStore,
+          oauthService: GoogleOAuthService(credentialsStore: guestStore),
+          syncEngine: guestEngine,
+        );
+        addTearDown(guestController.dispose);
+        await guestController.initialize();
+
+        expect(guestController.isSignedIn, isFalse);
+        expect(
+          await guestController.connectAnonymousReadOnlyFolder(binding.folderId),
+          isTrue,
+        );
+        expect(guestController.isReadOnlyGuest, isTrue);
+        expect(
+          guestController.activeAlmacenes.map((a) => a.ubicacion),
+          contains('Depósito Familiar'),
+        );
+
+        // 3. Escrituras bloqueadas en modo solo lectura
+        expect(
+          await guestController.saveAlmacen(ubicacion: 'Intento Bloqueado'),
+          isFalse,
+        );
+        expect(
+          guestController.activeAlmacenes.map((a) => a.ubicacion),
+          isNot(contains('Intento Bloqueado')),
+        );
+
+        // 4. Propietario puede desactivar lectura sin cuenta
+        expect(await ownerController.setPublicReadOnlyLink(false), isTrue);
+        expect(ownerController.isPublicReadOnlyEnabled, isFalse);
       },
     );
   });

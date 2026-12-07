@@ -240,7 +240,7 @@ class _FtsSearchResultsBody extends StatelessWidget {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           BoxHomePill(
-                            text: '#${box.idCaja}',
+                            text: 'Caja #${box.idCaja}',
                             tone: BoxHomePillTone.id,
                           ),
                           Text(
@@ -1342,7 +1342,7 @@ class _CajaEntityCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           BoxHomePill(
-                            text: '#${box.idCaja}',
+                            text: 'Caja #${box.idCaja}',
                             tone: BoxHomePillTone.id,
                           ),
                           const SizedBox(height: 8),
@@ -1763,7 +1763,7 @@ class _BoxHeroInfo extends StatelessWidget {
           spacing: 8,
           runSpacing: 6,
           children: [
-            BoxHomePill(text: '#${box.idCaja}', tone: BoxHomePillTone.id),
+            BoxHomePill(text: 'Caja #${box.idCaja}', tone: BoxHomePillTone.id),
             if (alm != null) BoxHomePill(text: alm!.ubicacion),
           ],
         ),
