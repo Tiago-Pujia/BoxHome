@@ -2053,11 +2053,22 @@ class SettingsAndShareView extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
               ] else ...[
+                if (controller.pendingPickerFolderId != null) ...[
+                  BoxHomeButton(
+                    label: 'Autorizar carpeta compartida (Google Picker)',
+                    variant: BoxHomeButtonVariant.primary,
+                    expandWidth: true,
+                    leadingIcon: Icons.folder_shared_outlined,
+                    onPressed: () => controller.authorizeSharedFolderViaPicker(),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 BoxHomeButton(
                   label: binding != null
                       ? 'Cambiar carpeta de Google Drive'
                       : 'Crear o vincular carpeta en Google Drive',
-                  variant: binding != null
+                  variant: (binding != null ||
+                          controller.pendingPickerFolderId != null)
                       ? BoxHomeButtonVariant.outline
                       : BoxHomeButtonVariant.primary,
                   expandWidth: true,

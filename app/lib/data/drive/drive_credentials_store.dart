@@ -358,8 +358,7 @@ class OAuthClientConfig {
 
   bool get hasDesktopClient => desktopClientId.trim().isNotEmpty;
   bool get hasAndroidClient => androidClientId.trim().isNotEmpty;
-  bool get hasPickerConfig =>
-      webClientId.trim().isNotEmpty && pickerApiKey.trim().isNotEmpty;
+  bool get hasPickerConfig => pickerApiKey.trim().isNotEmpty;
 
   Map<String, dynamic> toJson() => {
     'desktopClientId': desktopClientId,

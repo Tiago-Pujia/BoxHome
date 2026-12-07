@@ -874,7 +874,7 @@ class BoxHomeController extends ChangeNotifier {
     _pendingPickerFolderId = folderId;
     navigate(BoxHomeView.settings);
     if (isSignedIn) {
-      await linkExistingDriveFolder(folderId);
+      await linkExistingDriveFolder(folderId, autoLaunchPicker: true);
     } else {
       await signInWithGoogleDrive();
     }
@@ -907,7 +907,7 @@ class BoxHomeController extends ChangeNotifier {
       if (_pendingPickerFolderId != null) {
         final pending = _pendingPickerFolderId!;
         _pendingPickerFolderId = null;
-        await linkExistingDriveFolder(pending);
+        await linkExistingDriveFolder(pending, autoLaunchPicker: true);
       }
     } on OAuthFlowException catch (e) {
       showToast(e.message, isError: true);
@@ -1074,12 +1074,16 @@ class BoxHomeController extends ChangeNotifier {
     }
   }
 
-  Future<void> linkExistingDriveFolder(String rawFolderOrLink) async {
+  Future<void> linkExistingDriveFolder(
+    String rawFolderOrLink, {
+    bool autoLaunchPicker = false,
+  }) async {
     final folderId = extractDriveFolderId(rawFolderOrLink);
     if (folderId.isEmpty) return;
 
     _isSyncing = true;
     notifyListeners();
+    var launchPickerAfterFinally = false;
     try {
       _readDb?.close();
       _readDb = null;
@@ -1094,16 +1098,33 @@ class BoxHomeController extends ChangeNotifier {
     } on PickerAuthorizationRequiredException catch (e) {
       _pendingPickerFolderId = e.folderId;
       await _reopenLocalReadDb();
-      showToast(
-        'Esta carpeta es de otra cuenta: autorizála abriendo Google Picker.',
-        isError: true,
-      );
+      if (autoLaunchPicker && _oauthConfig.hasPickerConfig) {
+        launchPickerAfterFinally = true;
+        showToast(
+          'Carpeta compartida detectada: confirmala una sola vez en Google Picker.',
+        );
+      } else {
+        showToast(
+          'Esta carpeta es de otra cuenta: autorizála una vez en Google Picker.',
+          isError: true,
+          actionLabel: _oauthConfig.hasPickerConfig
+              ? 'Abrir Google Picker'
+              : null,
+          onAction: _oauthConfig.hasPickerConfig
+              ? () => authorizeSharedFolderViaPicker(folderId: e.folderId)
+              : null,
+        );
+      }
     } catch (e) {
       await _reopenLocalReadDb();
       _handleSyncException(e);
     } finally {
       _isSyncing = false;
       notifyListeners();
+    }
+
+    if (launchPickerAfterFinally) {
+      await authorizeSharedFolderViaPicker(folderId: folderId);
     }
   }
 
@@ -1114,7 +1135,10 @@ class BoxHomeController extends ChangeNotifier {
       final selection = await oauthService.authorizeFolderWithGooglePicker(
         initialFolderId: folderId ?? _pendingPickerFolderId,
       );
-      await linkExistingDriveFolder(selection.folderId);
+      await linkExistingDriveFolder(
+        selection.folderId,
+        autoLaunchPicker: false,
+      );
     } on OAuthFlowException catch (e) {
       showToast(e.message, isError: true);
     } catch (e) {
