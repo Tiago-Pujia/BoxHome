@@ -33,13 +33,13 @@ El proyecto **BoxHome** completó la **Fase 0** (documentación técnica, licenc
 | :--- | :--- | :--- |
 | **Android** (`.apk`) | Activo — GitHub Releases | En desarrollo activo en `app/android/` (Fases 2 a 5 listas; `PopScope`, cámara QR y esquema `boxhome://`) |
 | **Windows** (`.exe`) | Activo — GitHub Releases | En desarrollo activo en `app/windows/` (Fases 2 a 5 listas; `Mouse 4/5`, atajos y zoom) |
-| **Linux** (`AppImage`, `.deb`, Arch, Fedora) | Activo — GitHub Releases | En desarrollo activo y compilación nativa verificada en `app/linux/` (Fases 2 a 5 listas; `Mouse 4/5`, atajos, `.desktop` y zoom) |
+| **Linux** (Arch, `.deb`, Fedora) | Activo — GitHub Releases | En desarrollo activo y compilación nativa verificada en `app/linux/` (Fases 2 a 5 listas; `Mouse 4/5`, atajos, `.desktop` y zoom) |
 | **iOS (iPhone) y macOS** | Documentado — Implementación a futuro | Fuera de alcance inicial (sin tiendas pagas) |
 
 ---
 
 ## Próximos Pasos Inmediatos (Fase 6)
 
-1. Automatizar los flujos de compilación y empaquetado gratuito en **GitHub Releases** para **Android** (`.apk`), **Windows** (instalador / portable `.exe`) y **Linux** (`AppImage`, `.deb`, paquetes Arch y Fedora `.rpm` / `PKGBUILD`).
+1. Automatizar los flujos de compilación y empaquetado gratuito en **GitHub Releases** para **Android** (`.apk`), **Windows** (instalador `.exe`) y **Linux** (paquetes nativos Arch `.pkg.tar.zst` / `PKGBUILD`, `.deb` y Fedora `.rpm`).
 2. Incorporar verificación in-app de nuevas versiones publicadas en GitHub Releases (integrada también con el aviso de esquema superior `PRAGMA user_version`).
 3. Construir el sitio web estático en **GitHub Pages** exclusivamente informativo y de descarga directa de la última release.

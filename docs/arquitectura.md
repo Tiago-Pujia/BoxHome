@@ -81,8 +81,8 @@ Dado que el inventario reside en una carpeta compartida de Google Drive y múlti
 | **QR, PDF & Deep Links** | Generación QR + PDF A4/Carta (grilla e individual) + Escáner + `app_links` | Etiquetas listas para imprimir y apertura directa por URI. |
 | **Almacenamiento Seguro** | **`flutter_secure_storage`** | Resguardo local cifrado de credenciales y de la API Key propia de Gemini (BYOK). |
 | **Android** | `.apk` (descarga directa en GitHub Releases) | Cámara nativa para QR y deep links, sin depender de tienda paga. |
-| **Windows** | Instalador / Portable `.exe` | Gestión de inventario e impresión de etiquetas PDF desde escritorio. |
-| **Linux** | **AppImage**, `.deb` (Debian/Ubuntu), paquetes **Arch** y **Fedora** (`.rpm` / PKGBUILD) | Empaquetado nativo y portable para las principales distribuciones. |
+| **Windows** | Instalador nativo `.exe` | Gestión de inventario e impresión de etiquetas PDF desde escritorio. |
+| **Linux** | Paquetes nativos: **Arch** (`.pkg.tar.zst` / `PKGBUILD`), `.deb` (Debian/Ubuntu) y `.rpm` (Fedora) | Empaquetado nativo para las principales distribuciones (sin modo portable). |
 | **iOS (iPhone) y macOS** | **Documentado — Implementación a futuro** | Sujeto a restricciones de Apple para instalación sin tienda oficial paga. |
 
 ### Fidelidad Visual y de Interacción respecto al Prototipo
@@ -127,7 +127,7 @@ La integración con IA se planifica como la **última etapa del roadmap**, utili
 
 ## 7. Distribución, Deep Links y Actualizaciones
 
-* **Distribución directa vía GitHub Releases:** Publicación automatizada y gratuita de binarios e instaladores listos para usar en **Android (`.apk`), Windows y Linux** (`AppImage`, `.deb`, Arch, Fedora).
+* **Distribución directa vía GitHub Releases:** Publicación automatizada y gratuita de instaladores y paquetes nativos listos para usar en **Android (`.apk`), Windows (`.exe`) y Linux** (`.pkg.tar.zst` Arch, `.deb`, `.rpm` Fedora).
 * **GitHub Pages:** Sitio web estático con fines exclusivamente informativos y de descarga de instaladores hacia la última release; **no actúa como cliente web** ni sustituye la apertura de la aplicación.
 * **Aviso de actualizaciones in-app:** Al iniciar (con conexión activa), la aplicación consultará la última release publicada en GitHub y notificará al usuario si existe una versión más reciente disponible —mecanismo también utilizado cuando `PRAGMA user_version` detecta que el esquema del inventario fue actualizado por otro dispositivo del hogar.
 * **Esquemas de Deep Link:**

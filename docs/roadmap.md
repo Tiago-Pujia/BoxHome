@@ -85,8 +85,8 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 * Automatización de compilación y publicación gratuita en **GitHub Releases** para:
   * **Android** (`.apk`)
-  * **Windows** (instalador / portable `.exe`)
-  * **Linux** (`AppImage`, `.deb`, paquetes Arch y Fedora `.rpm` / `PKGBUILD`)
+  * **Windows** (instalador `.exe`)
+  * **Linux** (paquetes nativos: **Arch** `.pkg.tar.zst` / `PKGBUILD`, **Debian/Ubuntu** `.deb` y **Fedora** `.rpm`)
 * Notificación in-app de nuevas versiones disponibles en GitHub Releases (integrada también con la alerta por `PRAGMA user_version` superior).
 * Sitio web estático en **GitHub Pages** (exclusivamente informativo y de descarga; no actúa como cliente web).
 
@@ -101,6 +101,12 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Alcance Documentado a Futuro — Ecosistema Apple
+## Mejoras y Alcance a Futuro
 
+### Modo Oscuro (*Dark Mode*)
+* Incorporación de tema oscuro coherente con `branding/tokens.json` (superficies en escala Slate oscura y acentos Kraft Ámbar con contraste accesible), respetando la identidad visual de BoxHome.
+* Selector de apariencia en **Compartir y Ajustes** (*Seguir al sistema / Claro / Oscuro*) con persistencia local de preferencia.
+* Preservación obligatoria de alto contraste sobre fondo blanco en la vista previa/exportación de etiquetas **PDF** y en los **códigos QR** para garantizar lectura en cualquier escáner e impresora.
+
+### Ecosistema Apple
 * Soporte para **iOS (iPhone)** y **macOS** documentado en arquitectura para evaluación futura mediante compilación propia o *sideloading*, sin asumir costos de suscripciones pagas de tiendas oficiales.
