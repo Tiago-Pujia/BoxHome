@@ -33,7 +33,7 @@ En un hogar es habitual guardar artículos, herramientas o cables en cajas cerra
 
 ## 3. Requerimientos No Funcionales (RNF)
 
-* **RNF-01 Soporte multiplataforma y alcance por etapas:** Una única base de código Flutter con distribución activa para **Android**, **Windows** y **Linux** (AppImage, `.deb`, Arch, Fedora). El soporte para **iOS (iPhone)** (así como distribución firmada en ecosistema Apple) queda **documentado y marcado para implementación a futuro**, sin pago de tiendas oficiales.
+* **RNF-01 Soporte multiplataforma y alcance por etapas:** Una única base de código Flutter con distribución activa mediante instaladores/paquetes nativos (sin modo portable) para **Android** (`.apk`), **Windows** (`.exe`) y **Linux** (Arch `.pkg.tar.zst`, `.deb`, Fedora `.rpm`). El soporte para **iOS (iPhone)** (así como distribución firmada en ecosistema Apple) queda **documentado y marcado para implementación a futuro**, sin pago de tiendas oficiales.
 * **RNF-02 Consistencia ante concurrencia y migraciones:** Cero corrupción del archivo `.db` gracias al archivo `.lock` único actualizado con `If-Match` (`etag`), verificación de integridad, transacciones SQLite y control de versiones de esquema mediante `PRAGMA user_version`.
 * **RNF-03 Eficiencia de red y almacenamiento:** Archivo `.db` compacto, compresión automática de fotos (`máx. 1600 px`, JPEG `80%`) referenciadas por `fileId` y descarga únicamente bajo demanda.
 * **RNF-04 Conectividad obligatoria (sin interacción offline):** La aplicación exige conexión activa a Internet para interactuar; ante falta de red, bloquea las acciones de interfaz e informa al usuario para garantizar que nunca se consulte ni modifique un estado desincronizado.

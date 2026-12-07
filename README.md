@@ -77,9 +77,9 @@ BoxHome se distribuye de forma **100% gratuita y directa** a través de **GitHub
 
 | Plataforma | Formato de Distribución | Estado |
 | :--- | :--- | :--- |
-| **Linux (Arch / general)** | Paquete nativo `.pkg.tar.zst` (Arch), `AppImage`, `.deb` / `.rpm` | Funcional (`app/` + build Arch) |
+| **Linux (Arch / general)** | Paquetes nativos: **Arch** (`.pkg.tar.zst`), `.deb` (Debian/Ubuntu) y `.rpm` (Fedora) | Funcional (`app/` + build Arch) |
 | **Android** | Instalador directo `.apk` (con cámara QR, deep links `boxhome://` y OAuth) | Funcional (`app/` + build `.apk`) |
-| **Windows** | Instalador / ejecutable portable `.exe` | Soportado en `app/` (empaquetado en Fase 6) |
+| **Windows** | Instalador nativo `.exe` | Soportado en `app/` (empaquetado en Fase 6) |
 | **iOS (iPhone) y macOS** | Documentado para evaluación futura *(sin suscripciones pagas de Apple Store)* | Futuro |
 
 Para compilar desde el código fuente o poblar una base de prueba local, consultá [app/README.md](app/README.md) y [docs/google_drive_oauth.md](docs/google_drive_oauth.md).
