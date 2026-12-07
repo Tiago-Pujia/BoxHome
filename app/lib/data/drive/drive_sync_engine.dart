@@ -575,6 +575,8 @@ class DriveSyncEngine {
     required T Function(BoxHomeDatabase db) mutator,
     List<String> Function(T result)? photoIdsToDeleteOnDrive,
     Future<void> Function(T result)? onAfterCommit,
+    void Function(double progress, String stage)? onProgress,
+    Future<void> Function(File stagingFile)? onSyncWorkingDb,
   }) async {
     await _assertOnline();
     final binding = await credentialsStore.readDriveBinding();
@@ -602,9 +604,11 @@ class DriveSyncEngine {
       return localRes;
     }
 
+    onProgress?.call(0.12, 'Adquiriendo bloqueo en Drive...');
     final lock = await acquireLock(overrideBinding: binding);
     final stagingFile = File(_stagingDbPath);
     try {
+      onProgress?.call(0.28, 'Descargando última copia de Drive...');
       final latest = await remote.downloadFile(binding.dbFileId);
       await stagingFile.writeAsBytes(latest.bytes, flush: true);
 
@@ -616,8 +620,10 @@ class DriveSyncEngine {
         );
       }
 
+      onProgress?.call(0.46, 'Actualizando respaldo .bak...');
       var nextBinding = await _rotateBackupBytes(binding, latest.bytes);
 
+      onProgress?.call(0.60, 'Aplicando cambios en SQLite...');
       final stagingDb = BoxHomeDatabase.open(
         _stagingDbPath,
         supportedVersion: supportedDbVersion,
@@ -633,6 +639,7 @@ class DriveSyncEngine {
       }
 
       _assertLockStillValid(lock);
+      onProgress?.call(0.76, 'Subiendo inventario.db a Drive...');
       final updatedBytes = await stagingFile.readAsBytes();
       final uploadedDb = await remote.updateFileConditional(
         fileId: nextBinding.dbFileId,
@@ -642,6 +649,7 @@ class DriveSyncEngine {
         keepRevisionForever: true,
       );
 
+      onProgress?.call(0.90, 'Confirmando cambios...');
       if (photoIdsToDeleteOnDrive != null) {
         final photoIds = photoIdsToDeleteOnDrive(mutationResult);
         for (final fid in photoIds) {
@@ -654,7 +662,11 @@ class DriveSyncEngine {
         await onAfterCommit(mutationResult);
       }
 
-      await stagingFile.copy(workingDbPath);
+      if (onSyncWorkingDb != null) {
+        await onSyncWorkingDb(stagingFile);
+      } else {
+        await stagingFile.copy(workingDbPath);
+      }
 
       final nowIso = formatUtcIso8601(_clock());
       nextBinding = nextBinding.copyWith(
@@ -667,6 +679,7 @@ class DriveSyncEngine {
         operationCode,
         '$summary · If-Match ${latest.metadata.versionTag} → ${uploadedDb.versionTag}',
       );
+      onProgress?.call(0.96, 'Liberando bloqueo...');
       return mutationResult;
     } on DrivePreconditionFailedException {
       recordLog(

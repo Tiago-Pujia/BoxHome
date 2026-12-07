@@ -274,6 +274,12 @@ class _BoxHomeShellState extends State<BoxHomeShell> {
                                 isMobile: isMobile,
                                 isOnline: controller.isOnline,
                                 isSyncing: controller.isSyncing,
+                                isUploadingChanges:
+                                    controller.isUploadingChanges,
+                                uploadProgress: controller.syncUploadProgress,
+                                uploadPercent: controller.syncUploadPercent,
+                                uploadStage: controller.syncUploadStage,
+                                pendingSyncCount: controller.pendingSyncCount,
                                 isRemoteLockBusy: controller.remoteLockBusy,
                                 isDriveLinked: controller.isDriveFolderLinked,
                                 showBrowserToolbar:
@@ -613,6 +619,11 @@ class _AppHeaderBar extends StatelessWidget {
     required this.isMobile,
     required this.isOnline,
     required this.isSyncing,
+    required this.isUploadingChanges,
+    required this.uploadProgress,
+    required this.uploadPercent,
+    required this.uploadStage,
+    required this.pendingSyncCount,
     required this.isRemoteLockBusy,
     required this.isDriveLinked,
     required this.showBrowserToolbar,
@@ -630,6 +641,11 @@ class _AppHeaderBar extends StatelessWidget {
   final bool isMobile;
   final bool isOnline;
   final bool isSyncing;
+  final bool isUploadingChanges;
+  final double? uploadProgress;
+  final int uploadPercent;
+  final String uploadStage;
+  final int pendingSyncCount;
   final bool isRemoteLockBusy;
   final bool isDriveLinked;
   final bool showBrowserToolbar;
@@ -643,6 +659,11 @@ class _AppHeaderBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasDeterminateUpload = uploadProgress != null && isOnline;
+    final uploadLabel = pendingSyncCount > 1
+        ? 'Subiendo ($pendingSyncCount) · $uploadPercent%'
+        : 'Subiendo cambios · $uploadPercent%';
+
     final (pillBg, pillFg, pillBorder, pillText) = !isOnline
         ? (
             BoxHomeTokens.red50,
@@ -650,26 +671,35 @@ class _AppHeaderBar extends StatelessWidget {
             BoxHomeTokens.red200,
             'Sin conexión',
           )
-        : (isSyncing || isRemoteLockBusy)
+        : hasDeterminateUpload
             ? (
                 BoxHomeTokens.orange50,
                 BoxHomeTokens.orange600,
                 BoxHomeTokens.orange200,
-                isSyncing ? 'Sincronizando...' : 'Guardando otro dispositivo',
+                uploadLabel,
               )
-            : isDriveLinked
+            : (isSyncing || isRemoteLockBusy)
                 ? (
-                    BoxHomeTokens.emerald50,
-                    BoxHomeTokens.emerald700,
-                    BoxHomeTokens.emerald200,
-                    'Sincronizado',
+                    BoxHomeTokens.orange50,
+                    BoxHomeTokens.orange600,
+                    BoxHomeTokens.orange200,
+                    isSyncing
+                        ? 'Sincronizando...'
+                        : 'Guardando otro dispositivo',
                   )
-                : (
-                    BoxHomeTokens.emerald50,
-                    BoxHomeTokens.emerald700,
-                    BoxHomeTokens.emerald200,
-                    'Sincronizado · Local',
-                  );
+                : isDriveLinked
+                    ? (
+                        BoxHomeTokens.emerald50,
+                        BoxHomeTokens.emerald700,
+                        BoxHomeTokens.emerald200,
+                        'Sincronizado',
+                      )
+                    : (
+                        BoxHomeTokens.emerald50,
+                        BoxHomeTokens.emerald700,
+                        BoxHomeTokens.emerald200,
+                        'Sincronizado · Local',
+                      );
 
     return Container(
       decoration: const BoxDecoration(
@@ -747,7 +777,9 @@ class _AppHeaderBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Tooltip(
-                  message: 'Estado de sincronización y monitor técnico',
+                  message: hasDeterminateUpload && uploadStage.isNotEmpty
+                      ? '$uploadStage ($uploadPercent%) — Monitor técnico'
+                      : 'Estado de sincronización y monitor técnico',
                   child: InkWell(
                     onTap: onSyncTap,
                     borderRadius: BorderRadius.circular(
@@ -768,18 +800,25 @@ class _AppHeaderBar extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Container(
-                            width: 7,
-                            height: 7,
-                            decoration: BoxDecoration(
+                          if (hasDeterminateUpload)
+                            Icon(
+                              Icons.cloud_upload_outlined,
+                              size: 14,
                               color: pillFg,
-                              shape: BoxShape.circle,
+                            )
+                          else
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: pillFg,
+                                shape: BoxShape.circle,
+                              ),
                             ),
-                          ),
-                          if (!isMobile) ...[
+                          if (!isMobile || hasDeterminateUpload) ...[
                             const SizedBox(width: 6),
                             Text(
-                              pillText,
+                              isMobile ? '$uploadPercent%' : pillText,
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -795,7 +834,14 @@ class _AppHeaderBar extends StatelessWidget {
               ],
             ),
           ),
-          if (showReloadProgress)
+          if (hasDeterminateUpload)
+            LinearProgressIndicator(
+              value: uploadProgress,
+              minHeight: 3,
+              color: BoxHomeTokens.amber600,
+              backgroundColor: BoxHomeTokens.amber100,
+            )
+          else if (showReloadProgress)
             const LinearProgressIndicator(
               minHeight: 2,
               color: BoxHomeTokens.amber600,

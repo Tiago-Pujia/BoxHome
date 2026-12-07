@@ -80,6 +80,20 @@ class ParsedBoxHomeDeepLink {
 /// - Sincronización y bloqueo optimista en Google Drive (`inventario.db.lock`).
 /// - Gestión de fotos optimizadas (`máx. 1600 px`, JPEG `80%`), subida a `/fotos/`,
 ///   descarga estrictamente bajo demanda, caché local y purga física en papelera.
+class _PendingCloudMutation {
+  _PendingCloudMutation({
+    required this.opCode,
+    required this.summary,
+    required this.runMutator,
+    required this.runAfterCommit,
+  });
+
+  final String opCode;
+  final String summary;
+  final Object? Function(BoxHomeDatabase db) runMutator;
+  final Future<void> Function(Object? result)? runAfterCommit;
+}
+
 class BoxHomeController extends ChangeNotifier {
   BoxHomeController({
     required this.connectivity,
@@ -89,6 +103,7 @@ class BoxHomeController extends ChangeNotifier {
     PhotoStorageService? photoService,
     this.deepLinkSource,
     this.cliArguments = const [],
+    this.optimisticCloudSync = false,
   }) : photoService =
            photoService ??
            PhotoStorageService(
@@ -108,17 +123,27 @@ class BoxHomeController extends ChangeNotifier {
   final PhotoStorageService photoService;
   final DeepLinkSource? deepLinkSource;
   final List<String> cliArguments;
+  final bool optimisticCloudSync;
 
   DeepLinkCoordinator? _deepLinkCoordinator;
   BoxHomeDatabase? _readDb;
+  bool _disposed = false;
   bool _initialized = false;
   bool _isSyncing = false;
+  bool _isBackgroundSyncing = false;
   bool _isReloadingView = false;
   bool _isForcedReload = false;
   bool _remoteLockBusy = false;
   int? _unsupportedRemoteVersion;
   String? _pendingPickerFolderId;
   String? _pendingInviteModalFolderId;
+
+  // Cola serializada de subidas optimistas en segundo plano con progreso %
+  final List<_PendingCloudMutation> _pendingSyncOps = [];
+  int _inFlightBatchCount = 0;
+  double? _syncUploadProgress;
+  String _syncUploadStage = '';
+  Future<void>? _syncQueueFuture;
 
   OAuthClientConfig _oauthConfig = const OAuthClientConfig();
   OAuthSessionTokens? _sessionTokens;
@@ -160,7 +185,14 @@ class BoxHomeController extends ChangeNotifier {
   // Getters públicos
   bool get initialized => _initialized;
   bool get isOnline => connectivity.isOnline;
-  bool get isSyncing => _isSyncing;
+  bool get isSyncing => _isSyncing || _isBackgroundSyncing;
+  bool get isUploadingChanges =>
+      _isBackgroundSyncing || _pendingSyncOps.isNotEmpty || _syncUploadProgress != null;
+  int get pendingSyncCount => _inFlightBatchCount + _pendingSyncOps.length;
+  double? get syncUploadProgress => _syncUploadProgress;
+  int get syncUploadPercent =>
+      ((_syncUploadProgress ?? 0.0) * 100).round().clamp(0, 100);
+  String get syncUploadStage => _syncUploadStage;
   bool get isReloadingView => _isReloadingView;
   bool get isForcedReload => _isForcedReload;
   bool get remoteLockBusy => _remoteLockBusy;
@@ -250,6 +282,7 @@ class BoxHomeController extends ChangeNotifier {
       photoService: photoService,
       deepLinkSource: PlatformAppLinksSource(),
       cliArguments: cliArguments,
+      optimisticCloudSync: true,
     );
     await controller.initialize();
     return controller;
@@ -978,7 +1011,15 @@ class BoxHomeController extends ChangeNotifier {
     }
   }
 
+  Future<void> waitForPendingSync() async {
+    final active = _syncQueueFuture;
+    if (active != null) {
+      await active;
+    }
+  }
+
   Future<void> refreshFromDrive({bool silentToast = false}) async {
+    await waitForPendingSync();
     if (_driveBinding == null) {
       await _reopenLocalReadDb();
       if (!silentToast) {
@@ -1010,6 +1051,8 @@ class BoxHomeController extends ChangeNotifier {
   }
 
   Future<void> disconnectGoogleDrive() async {
+    _pendingSyncOps.clear();
+    await waitForPendingSync();
     await oauthService.signOutAndRevoke();
     await photoService.clearLocalCache();
     _sessionTokens = null;
@@ -1051,6 +1094,18 @@ class BoxHomeController extends ChangeNotifier {
 
   // ================= ESCRITURAS SINCRONIZADAS =================
 
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  void _updateUploadProgress(double? progress, String stage) {
+    _syncUploadProgress = progress?.clamp(0.0, 1.0);
+    _syncUploadStage = stage;
+    _safeNotify();
+  }
+
   Future<bool> _runMutation<T>({
     required String opCode,
     required String summary,
@@ -1062,9 +1117,23 @@ class BoxHomeController extends ChangeNotifier {
     String? undoLabel,
     Future<void> Function()? onUndo,
   }) async {
+    if (optimisticCloudSync && _driveBinding != null) {
+      return _runOptimisticCloudMutation<T>(
+        opCode: opCode,
+        summary: summary,
+        beforeLock: beforeLock,
+        mutator: mutator,
+        onAfterCommit: onAfterCommit,
+        successToastBuilder: successToastBuilder,
+        successToast: successToast,
+        undoLabel: undoLabel,
+        onUndo: onUndo,
+      );
+    }
+
     _isSyncing = true;
     _remoteLockBusy = false;
-    notifyListeners();
+    _safeNotify();
 
     try {
       if (beforeLock != null) {
@@ -1095,7 +1164,193 @@ class BoxHomeController extends ChangeNotifier {
       return false;
     } finally {
       _isSyncing = false;
-      notifyListeners();
+      _safeNotify();
+    }
+  }
+
+  Future<bool> _runOptimisticCloudMutation<T>({
+    required String opCode,
+    required String summary,
+    Future<void> Function()? beforeLock,
+    required T Function(BoxHomeDatabase db) mutator,
+    Future<void> Function(T result)? onAfterCommit,
+    String Function(T result)? successToastBuilder,
+    String? successToast,
+    String? undoLabel,
+    Future<void> Function()? onUndo,
+  }) async {
+    if (!isOnline) {
+      showToast(
+        'Necesitás conexión a Internet para guardar cambios en BoxHome.',
+        isError: true,
+      );
+      return false;
+    }
+
+    _remoteLockBusy = false;
+
+    try {
+      if (beforeLock != null) {
+        _updateUploadProgress(
+          _syncUploadProgress ?? 0.05,
+          'Procesando adjuntos...',
+        );
+        await beforeLock();
+      }
+
+      // 1. Aplicar inmediatamente en el SQLite local para respuesta instantánea
+      _readDb?.close();
+      _readDb = null;
+      Directory(syncEngine.workspaceDirectoryPath).createSync(recursive: true);
+      final localDb = BoxHomeDatabase.open(
+        syncEngine.workingDbPath,
+        supportedVersion: syncEngine.supportedDbVersion,
+        migrations: syncEngine.migrations,
+      );
+      late final T localRes;
+      try {
+        localRes = mutator(localDb);
+        localDb.verifyIntegrity();
+      } finally {
+        localDb.close();
+      }
+      await _reopenLocalReadDb();
+
+      final msg = successToastBuilder != null
+          ? successToastBuilder(localRes)
+          : successToast;
+      if (msg != null) {
+        showToast(msg, actionLabel: undoLabel, onAction: onUndo);
+      }
+
+      // 2. Encolar subida real a Google Drive en segundo plano
+      _pendingSyncOps.add(
+        _PendingCloudMutation(
+          opCode: opCode,
+          summary: summary,
+          runMutator: (wdb) => mutator(wdb),
+          runAfterCommit: onAfterCommit == null
+              ? null
+              : (res) => onAfterCommit(res as T),
+        ),
+      );
+      if (!_isBackgroundSyncing) {
+        _updateUploadProgress(0.08, 'Preparando subida a Google Drive...');
+      } else {
+        _safeNotify();
+      }
+      _ensureSyncQueueRunning();
+      return true;
+    } catch (e) {
+      await _reopenLocalReadDb();
+      if (!_isBackgroundSyncing && _pendingSyncOps.isEmpty) {
+        _syncUploadProgress = null;
+        _syncUploadStage = '';
+      }
+      _handleSyncException(e);
+      _safeNotify();
+      return false;
+    }
+  }
+
+  void _ensureSyncQueueRunning() {
+    if (_syncQueueFuture != null) return;
+    _syncQueueFuture = _drainSyncQueue().whenComplete(() {
+      _syncQueueFuture = null;
+      if (_pendingSyncOps.isNotEmpty && !_disposed) {
+        _ensureSyncQueueRunning();
+      }
+    });
+  }
+
+  Future<void> _drainSyncQueue() async {
+    _isBackgroundSyncing = true;
+    _safeNotify();
+    var hadError = false;
+
+    try {
+      while (_pendingSyncOps.isNotEmpty && !_disposed) {
+        if (_driveBinding == null) {
+          _pendingSyncOps.clear();
+          break;
+        }
+        final batch = List<_PendingCloudMutation>.from(_pendingSyncOps);
+        _pendingSyncOps.clear();
+        _inFlightBatchCount = batch.length;
+        _safeNotify();
+
+        final opCode = batch.length == 1
+            ? batch.first.opCode
+            : 'BATCH_${batch.length}_OPS';
+        final summary = batch.length == 1
+            ? batch.first.summary
+            : '${batch.length} cambios sincronizados en lote';
+
+        try {
+          await syncEngine.executeWriteTransaction<List<Object?>>(
+            operationCode: opCode,
+            summary: summary,
+            onProgress: (p, stage) {
+              if (!_disposed) {
+                _updateUploadProgress(p, stage);
+              }
+            },
+            mutator: (wdb) {
+              final results = <Object?>[];
+              for (final job in batch) {
+                results.add(job.runMutator(wdb));
+              }
+              return results;
+            },
+            onAfterCommit: (results) async {
+              for (var i = 0; i < batch.length; i++) {
+                final cb = batch[i].runAfterCommit;
+                if (cb != null) {
+                  await cb(results[i]);
+                }
+              }
+            },
+            onSyncWorkingDb: (stagingFile) async {
+              if (_pendingSyncOps.isEmpty && !_disposed) {
+                _readDb?.close();
+                _readDb = null;
+                await stagingFile.copy(syncEngine.workingDbPath);
+                await _reopenLocalReadDb();
+              }
+            },
+          );
+          _driveBinding = await credentialsStore.readDriveBinding();
+        } catch (e) {
+          hadError = true;
+          _pendingSyncOps.clear();
+          _inFlightBatchCount = 0;
+          if (!_disposed) {
+            _handleSyncException(e);
+            try {
+              _readDb?.close();
+              _readDb = null;
+              await syncEngine.syncReadFromDrive();
+              _driveBinding = await credentialsStore.readDriveBinding();
+            } catch (_) {}
+            await _reopenLocalReadDb();
+          }
+          break;
+        } finally {
+          _inFlightBatchCount = 0;
+        }
+      }
+
+      if (!hadError && !_disposed && _pendingSyncOps.isEmpty) {
+        _updateUploadProgress(1.0, 'Cambios sincronizados');
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+      }
+    } finally {
+      _isBackgroundSyncing = false;
+      if (_pendingSyncOps.isEmpty) {
+        _syncUploadProgress = null;
+        _syncUploadStage = '';
+      }
+      _safeNotify();
     }
   }
 
@@ -1468,6 +1723,8 @@ class BoxHomeController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _pendingSyncOps.clear();
     connectivity.removeListener(_onConnectivityChanged);
     _deepLinkCoordinator?.dispose();
     _readDb?.close();

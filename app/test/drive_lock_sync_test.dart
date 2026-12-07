@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:boxhome/core/connectivity/connectivity_monitor.dart';
 import 'package:boxhome/data/drive/drive_api_client.dart';
 import 'package:boxhome/data/drive/drive_credentials_store.dart';
 import 'package:boxhome/data/drive/drive_sync_engine.dart';
@@ -595,6 +596,77 @@ void main() {
         expect(
           BoxHomeController.extractDriveFolderId('  1RawFolderIdOnly  '),
           equals('1RawFolderIdOnly'),
+        );
+      },
+    );
+
+    test(
+      'escritura optimista actualiza SQLite local al instante, reporta progreso % y sincroniza lote en segundo plano',
+      () async {
+        final dir = Directory.systemTemp.createTempSync('boxhome_opt_sync_');
+        addTearDown(() => dir.deleteSync(recursive: true));
+
+        final remote = FakeGoogleDriveRemote();
+        final store = DriveCredentialsStore(InMemorySecureKeyValueStore());
+        final oauth = GoogleOAuthService(credentialsStore: store);
+        final connectivity = ControllableConnectivityService(
+          initialOnline: true,
+        );
+        final syncEngine = DriveSyncEngine(
+          remote: remote,
+          credentialsStore: store,
+          workspaceDirectoryPath: dir.path,
+          isOnlineCheck: connectivity.checkNow,
+        );
+
+        await syncEngine.initializeNewInventoryFolder();
+
+        final controller = BoxHomeController(
+          connectivity: connectivity,
+          credentialsStore: store,
+          oauthService: oauth,
+          syncEngine: syncEngine,
+          optimisticCloudSync: true,
+        );
+        addTearDown(controller.dispose);
+        await controller.initialize();
+
+        final observedPercents = <int>[];
+        controller.addListener(() {
+          if (controller.syncUploadProgress != null) {
+            observedPercents.add(controller.syncUploadPercent);
+          }
+        });
+
+        // 2 inserciones rápidas consecutivas se reflejan al instante en local
+        final ok1 = await controller.saveAlmacen(ubicacion: 'Garaje Rápido');
+        final ok2 = await controller.saveAlmacen(ubicacion: 'Altillo Rápido');
+        expect(ok1, isTrue);
+        expect(ok2, isTrue);
+        expect(
+          controller.activeAlmacenes.map((a) => a.ubicacion),
+          containsAll(['Garaje Rápido', 'Altillo Rápido']),
+        );
+        expect(controller.isUploadingChanges, isTrue);
+
+        // Esperar a que termine la subida en segundo plano
+        await controller.waitForPendingSync();
+
+        expect(controller.isUploadingChanges, isFalse);
+        expect(controller.syncUploadProgress, isNull);
+        expect(observedPercents, isNotEmpty);
+        expect(observedPercents, contains(100));
+
+        // Verificar que ambos almacenes quedaron realmente guardados en Drive
+        final binding = await store.readDriveBinding();
+        final remoteDb = await remote.downloadFile(binding!.dbFileId);
+        final verifyPath = '${dir.path}/verify_remote.db';
+        File(verifyPath).writeAsBytesSync(remoteDb.bytes);
+        final checkDb = BoxHomeDatabase.open(verifyPath);
+        addTearDown(checkDb.close);
+        expect(
+          checkDb.getActiveAlmacenes().map((a) => a.ubicacion),
+          containsAll(['Garaje Rápido', 'Altillo Rápido']),
         );
       },
     );
