@@ -51,6 +51,7 @@ class _BoxHomeShellState extends State<BoxHomeShell> {
       GlobalKey<NavigatorState>();
   final ScrollController _mainScrollController = ScrollController();
   bool _inviteDialogOpen = false;
+  bool _firstInventoryDialogOpen = false;
   String? _shownInviteFolderId;
 
   BoxHomeController get controller => widget.controller;
@@ -135,6 +136,26 @@ class _BoxHomeShellState extends State<BoxHomeShell> {
     });
   }
 
+  void _maybePresentFirstInventoryDialog() {
+    if (!controller.needsFirstInventoryChoice ||
+        _firstInventoryDialogOpen ||
+        _inviteDialogOpen) {
+      return;
+    }
+    _firstInventoryDialogOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !controller.needsFirstInventoryChoice) {
+        _firstInventoryDialogOpen = false;
+        return;
+      }
+      try {
+        await showFirstInventoryChoiceModal(context, controller);
+      } finally {
+        _firstInventoryDialogOpen = false;
+      }
+    });
+  }
+
   bool _isNavActive(BoxHomeView itemView) {
     if (itemView == BoxHomeView.almacenes) {
       return controller.view == BoxHomeView.almacenes ||
@@ -200,6 +221,7 @@ class _BoxHomeShellState extends State<BoxHomeShell> {
       builder: (context, _) {
         if (controller.isOnline && !controller.isVersionBlocked) {
           _maybePresentPendingInviteDialog();
+          _maybePresentFirstInventoryDialog();
         }
         _maybeRestorePendingScroll();
         final width = MediaQuery.sizeOf(context).width;

@@ -64,13 +64,20 @@ class PickerAuthorizationRequiredException implements Exception {
 }
 
 class AnonymousReadOnlyNotEnabledException implements Exception {
-  const AnonymousReadOnlyNotEnabledException(this.folderId);
+  const AnonymousReadOnlyNotEnabledException(this.folderId, {this.details});
 
   final String folderId;
 
+  /// Respuesta de Google Drive que causó el rechazo, para diagnóstico.
+  final String? details;
+
   @override
-  String toString() =>
-      'Todavía no se puede ver este inventario sin cuenta. Iniciá sesión con Google o pedile al dueño que abra BoxHome con conexión para habilitar el acceso.';
+  String toString() {
+    const base =
+        'Todavía no se puede ver este inventario sin cuenta. Iniciá sesión con Google o pedile al dueño que abra BoxHome con conexión para habilitar el acceso.';
+    final d = details?.trim() ?? '';
+    return d.isEmpty ? base : '$base (Google: $d)';
+  }
 }
 
 class LockPayload {
@@ -230,6 +237,30 @@ class DriveSyncEngine {
     await tmp.rename(target.path);
   }
 
+  /// Borra la copia local del inventario (base de trabajo, staging, respaldo
+  /// e instantánea remota). Se usa al cerrar sesión para que el dispositivo
+  /// no siga mostrando datos de la cuenta anterior. La conexión de lectura
+  /// tiene que estar cerrada antes de llamarlo.
+  Future<void> clearLocalWorkspace() async {
+    final paths = [
+      workingDbPath,
+      '$workingDbPath-wal',
+      '$workingDbPath-shm',
+      '$workingDbPath-journal',
+      _stagingDbPath,
+      _fallbackBakPath,
+      _remoteSnapshotPath,
+      '$_remoteSnapshotPath.tmp',
+      p.join(workspaceDirectoryPath, 'inventario.init.db'),
+    ];
+    for (final path in paths) {
+      final file = File(path);
+      if (file.existsSync()) await file.delete();
+    }
+    _snapshotReuseOnWriteDisabled = false;
+    recordLog('LOCAL_WORKSPACE_CLEARED', 'Copia local del inventario borrada');
+  }
+
   void _discardRemoteSnapshot() {
     final file = File(_remoteSnapshotPath);
     if (file.existsSync()) file.deleteSync();
@@ -357,12 +388,14 @@ class DriveSyncEngine {
     required String folderId,
     required String emailAddress,
     String role = 'writer',
+    String? emailMessage,
   }) async {
     await _assertOnline();
     final created = await remote.shareWithEmail(
       fileId: folderId,
       emailAddress: emailAddress,
       role: role,
+      emailMessage: emailMessage,
     );
     recordLog(
       'SHARE_FOLDER',
@@ -404,18 +437,37 @@ class DriveSyncEngine {
     String folderId, {
     String? fallbackFolderName,
     bool readOnly = false,
+    List<String> authorizedFileIds = const [],
   }) async {
     await _assertOnline();
-    final DriveFileMetadata folderMeta;
-    final List<DriveFileMetadata> children;
+    DriveFileMetadata? folderMeta;
+    final children = <DriveFileMetadata>[];
     try {
       folderMeta = await remote.getMetadata(folderId);
-      children = await remote.listChildrenInFolder(folderId);
-    } on DriveResourceNotAccessibleException {
+      children.addAll(await remote.listChildrenInFolder(folderId));
+    } on DriveResourceNotAccessibleException catch (e) {
+      final details = 'HTTP ${e.statusCode}: ${e.details ?? 'sin detalle'}';
       if (readOnly) {
-        throw AnonymousReadOnlyNotEnabledException(folderId);
+        recordLog('LINK_FOLDER_READONLY_DENIED', details);
+        throw AnonymousReadOnlyNotEnabledException(folderId, details: details);
       }
-      throw PickerAuthorizationRequiredException(folderId);
+      // Con drive.file la carpeta del dueño no queda autorizada al elegir
+      // sus archivos en Google Picker: se sigue con los archivos elegidos.
+      recordLog('LINK_FOLDER_LIST_DENIED', details);
+      if (authorizedFileIds.isEmpty) {
+        throw PickerAuthorizationRequiredException(folderId);
+      }
+    }
+    for (final id in authorizedFileIds) {
+      if (id.isEmpty || children.any((f) => f.id == id)) continue;
+      try {
+        children.add(await remote.getMetadata(id));
+      } on DriveResourceNotAccessibleException catch (e) {
+        recordLog(
+          'LINK_FOLDER_PICKED_DENIED',
+          '$id → HTTP ${e.statusCode}: ${e.details ?? 'sin detalle'}',
+        );
+      }
     }
 
     DriveFileMetadata? findByName(String name, {bool folder = false}) {
@@ -432,9 +484,16 @@ class DriveSyncEngine {
     final lockFile = findByName('inventario.db.lock');
     if (readOnly) {
       if (dbFile == null) {
-        throw AnonymousReadOnlyNotEnabledException(folderId);
+        const details = 'la carpeta no muestra inventario.db sin cuenta';
+        recordLog('LINK_FOLDER_READONLY_DENIED', details);
+        throw AnonymousReadOnlyNotEnabledException(folderId, details: details);
       }
     } else if (dbFile == null || lockFile == null) {
+      recordLog(
+        'LINK_FOLDER_MISSING_FILES',
+        'Faltan: ${[if (dbFile == null) 'inventario.db', if (lockFile == null) 'inventario.db.lock'].join(', ')} '
+            '(visibles: ${children.map((f) => f.name).join(', ')})',
+      );
       throw PickerAuthorizationRequiredException(folderId);
     }
 
@@ -449,8 +508,8 @@ class DriveSyncEngine {
 
     final binding = DriveInventoryBinding(
       folderId: folderId,
-      folderName: folderMeta.name.isNotEmpty
-          ? folderMeta.name
+      folderName: (folderMeta?.name.isNotEmpty ?? false)
+          ? folderMeta!.name
           : (fallbackFolderName ?? 'Inventario Compartido'),
       dbFileId: dbFile.id,
       lockFileId: lockFile?.id ?? '',

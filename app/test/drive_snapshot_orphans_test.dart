@@ -94,6 +94,37 @@ void main() {
       );
     });
 
+    test('vincula con los archivos de Google Picker si la carpeta no es accesible', () async {
+      final remote = FakeGoogleDriveRemote();
+      final storeA = DriveCredentialsStore(InMemorySecureKeyValueStore());
+      final engineA = _engine(remote, storeA, _tmp('boxhome_picker_a_'));
+      final owner = await engineA.initializeNewInventoryFolder();
+      await _addAlmacen(engineA, 'Galpón');
+      // drive.file: el invitado no ve la carpeta del dueño, solo lo que eligió.
+      remote.inaccessibleIds.add(owner.folderId);
+
+      final storeB = DriveCredentialsStore(InMemorySecureKeyValueStore());
+      final engineB = _engine(remote, storeB, _tmp('boxhome_picker_b_'));
+      await expectLater(
+        engineB.bindExistingInventoryFolder(owner.folderId),
+        throwsA(isA<PickerAuthorizationRequiredException>()),
+      );
+
+      final binding = await engineB.bindExistingInventoryFolder(
+        owner.folderId,
+        authorizedFileIds: [
+          owner.dbFileId,
+          owner.lockFileId,
+          owner.fotosFolderId,
+        ],
+      );
+      expect(binding.dbFileId, equals(owner.dbFileId));
+      expect(binding.lockFileId, equals(owner.lockFileId));
+      expect(binding.fotosFolderId, equals(owner.fotosFolderId));
+      expect(remote.countFilesNamed('fotos'), equals(1));
+      expect(_ubicaciones(engineB), contains('Galpón'));
+    });
+
     test('sin md5Checksum remoto siempre descarga el .db completo', () async {
       final remote = FakeGoogleDriveRemote()..reportMd5Checksum = false;
       final store = DriveCredentialsStore(InMemorySecureKeyValueStore());

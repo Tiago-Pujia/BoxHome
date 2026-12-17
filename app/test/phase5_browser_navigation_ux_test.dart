@@ -315,10 +315,15 @@ void main() {
 
         // Desvincular Google Drive limpia inmediatamente la pila Back/Forward
         expect(controller.canGoBack, isTrue);
+        expect(controller.activeAlmacenes, isNotEmpty);
         await tester.runAsync(() => controller.disconnectGoogleDrive());
         await tester.pumpAndSettle();
         expect(controller.canGoBack, isFalse);
         expect(controller.canGoForward, isFalse);
+        // Cerrar sesión borra la copia local: no quedan almacenes de la cuenta.
+        expect(controller.activeAlmacenes, isEmpty);
+        expect(controller.activeCajas, isEmpty);
+        expect(controller.pdfSelectedBoxIds, isEmpty);
       },
     );
   });

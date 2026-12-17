@@ -139,6 +139,7 @@ class BoxHomeController extends ChangeNotifier {
   int? _unsupportedRemoteVersion;
   String? _pendingPickerFolderId;
   String? _pendingInviteModalFolderId;
+  bool _needsFirstInventoryChoice = false;
 
   // Cola serializada de subidas optimistas en segundo plano con progreso %
   final List<_PendingCloudMutation> _pendingSyncOps = [];
@@ -210,6 +211,11 @@ class BoxHomeController extends ChangeNotifier {
   String? get pendingPickerFolderId => _pendingPickerFolderId;
   String? get pendingInviteModalFolderId => _pendingInviteModalFolderId;
 
+  /// `true` cuando la cuenta recién conectada no tiene ningún inventario:
+  /// antes de crear uno se pregunta si la persona fue invitada (en ese caso
+  /// tiene que entrar por el QR o el enlace `boxhome://`).
+  bool get needsFirstInventoryChoice => _needsFirstInventoryChoice;
+
   OAuthClientConfig get oauthConfig => _oauthConfig;
   OAuthSessionTokens? get sessionTokens => _sessionTokens;
   DriveInventoryBinding? get driveBinding => _driveBinding;
@@ -276,6 +282,7 @@ class BoxHomeController extends ChangeNotifier {
     );
     final driveApi = GoogleDriveRestApiClient(
       accessTokenProvider: oauth.ensureValidAccessToken,
+      forceRefreshAccessToken: oauth.forceRefreshAccessToken,
       hasUserSessionProvider: () async =>
           (await credentials.readSessionTokens()) != null,
       readOnlyApiKeyProvider: () async =>
@@ -913,6 +920,7 @@ class BoxHomeController extends ChangeNotifier {
       case ConnectFolderDeepLink(:final folderId):
         _pendingPickerFolderId = folderId;
         _pendingInviteModalFolderId = folderId;
+        _needsFirstInventoryChoice = false;
         syncEngine.recordLog(
           'DEEPLINK_INVITE',
           'Invitación detectada hacia carpeta folder=$folderId',
@@ -979,6 +987,8 @@ class BoxHomeController extends ChangeNotifier {
           _driveBinding!.folderId,
           autoLaunchPicker: true,
         );
+      } else if (_driveBinding == null) {
+        await setUpInventoryAfterSignIn();
       }
     } on OAuthFlowException catch (e) {
       showToast(e.message, isError: true);
@@ -988,6 +998,61 @@ class BoxHomeController extends ChangeNotifier {
       _isSyncing = false;
       notifyListeners();
     }
+  }
+
+  /// Deja el dispositivo listo en un solo paso tras iniciar sesión: si la
+  /// cuenta ya tiene un inventario de BoxHome lo vincula (el más reciente).
+  /// Si no tiene ninguno y [askBeforeCreating] es `true`, se pregunta antes
+  /// de crearlo ([needsFirstInventoryChoice]); si es `false`, se crea directo.
+  Future<void> setUpInventoryAfterSignIn({bool askBeforeCreating = true}) async {
+    if (!isOnline) {
+      showToast(
+        'Necesitás conexión a Internet para preparar el inventario.',
+        isError: true,
+      );
+      return;
+    }
+    List<DriveFileMetadata> found;
+    try {
+      found = await syncEngine.discoverExistingInventoryFolders();
+    } catch (e) {
+      _handleSyncException(e);
+      return;
+    }
+    if (found.isEmpty) {
+      if (askBeforeCreating) {
+        _needsFirstInventoryChoice = true;
+        notifyListeners();
+      } else {
+        await createNewDriveInventoryFolder();
+      }
+      return;
+    }
+    await linkExistingDriveFolder(found.first.id);
+    if (found.length > 1 && _driveBinding?.folderId == found.first.id) {
+      showToast(
+        'Se encontraron ${found.length} inventarios en tu Drive: se abrió el más reciente. Podés cambiarlo en Compartir y Ajustes → Cambiar carpeta.',
+      );
+    }
+  }
+
+  /// Respuesta "Crear mi inventario" al aviso de primer inventario.
+  Future<void> createFirstInventory() async {
+    _needsFirstInventoryChoice = false;
+    await createNewDriveInventoryFolder();
+  }
+
+  /// Respuesta "Me invitaron" al aviso de primer inventario: lleva al escáner
+  /// para entrar con el QR o pegar el enlace `boxhome://conectar`.
+  void chooseInvitedInventory() {
+    _needsFirstInventoryChoice = false;
+    navigate(BoxHomeView.qrScanner);
+  }
+
+  void dismissFirstInventoryChoice() {
+    if (!_needsFirstInventoryChoice) return;
+    _needsFirstInventoryChoice = false;
+    notifyListeners();
   }
 
   Future<void> createNewDriveInventoryFolder({
@@ -1098,6 +1163,12 @@ class BoxHomeController extends ChangeNotifier {
     }
   }
 
+  /// Mensaje que Google Drive adjunta al correo de invitación.
+  String get inviteEmailMessage =>
+      'Te invité a mi inventario de BoxHome. Instalá BoxHome, escaneá el QR '
+      'que te muestro o abrí este enlace desde el celular: $shareInviteUri '
+      '— después tocá "Conectar dispositivo" e iniciá sesión con esta cuenta de Google.';
+
   Future<bool> shareInventoryWithEmail(String rawEmail) async {
     final email = rawEmail.trim();
     final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
@@ -1124,10 +1195,11 @@ class BoxHomeController extends ChangeNotifier {
       await syncEngine.shareFolderWithEmail(
         folderId: folderId,
         emailAddress: email,
+        emailMessage: inviteEmailMessage,
       );
       await refreshSharedMembers(silent: true);
       showToast(
-        'Se compartió el inventario con $email. Ahora puede escanear el QR.',
+        'Listo: $email recibe un correo con la invitación. También puede escanear el QR.',
       );
       return true;
     } catch (e) {
@@ -1176,9 +1248,11 @@ class BoxHomeController extends ChangeNotifier {
     try {
       _publicReadOnlyPermission =
           await syncEngine.enablePublicReadOnlyAccess(folderId);
-    } catch (_) {
+    } catch (e) {
       // Sin permisos de propietario o error transitorio: se reintenta en la
-      // próxima actualización de la lista de personas con acceso.
+      // próxima actualización de la lista de personas con acceso. Queda en la
+      // consola de sync para poder diagnosticarlo.
+      syncEngine.recordLog('SHARE_PUBLIC_READONLY_ERROR', '$e');
     } finally {
       _isEnsuringPublicReadOnly = false;
     }
@@ -1205,6 +1279,7 @@ class BoxHomeController extends ChangeNotifier {
         readOnly: true,
       );
       _pendingPickerFolderId = null;
+      _needsFirstInventoryChoice = false;
       _sharedMembers = const [];
       _publicReadOnlyPermission = null;
       _sharedMembersLoadedForFolderId = null;
@@ -1236,6 +1311,7 @@ class BoxHomeController extends ChangeNotifier {
   Future<void> linkExistingDriveFolder(
     String rawFolderOrLink, {
     bool autoLaunchPicker = false,
+    List<String> authorizedFileIds = const [],
   }) async {
     final folderId = extractDriveFolderId(rawFolderOrLink);
     if (folderId.isEmpty) return;
@@ -1246,8 +1322,12 @@ class BoxHomeController extends ChangeNotifier {
     try {
       _readDb?.close();
       _readDb = null;
-      _driveBinding = await syncEngine.bindExistingInventoryFolder(folderId);
+      _driveBinding = await syncEngine.bindExistingInventoryFolder(
+        folderId,
+        authorizedFileIds: authorizedFileIds,
+      );
       _pendingPickerFolderId = null;
+      _needsFirstInventoryChoice = false;
       _sharedMembers = const [];
       _sharedMembersLoadedForFolderId = null;
       await _reopenLocalReadDb();
@@ -1297,6 +1377,7 @@ class BoxHomeController extends ChangeNotifier {
       await linkExistingDriveFolder(
         selection.folderId,
         autoLaunchPicker: false,
+        authorizedFileIds: selection.authorizedFileIds,
       );
     } on OAuthFlowException catch (e) {
       showToast(e.message, isError: true);
@@ -1387,8 +1468,17 @@ class BoxHomeController extends ChangeNotifier {
     _publicReadOnlyPermission = null;
     _sharedMembersLoadedForFolderId = null;
     _pendingPickerFolderId = null;
+    _needsFirstInventoryChoice = false;
     _unsupportedRemoteVersion = null;
     _remoteLockBusy = false;
+    // La copia local es del inventario de esa cuenta: se borra para que el
+    // dispositivo quede vacío y no muestre almacenes ajenos sin sesión.
+    _readDb?.close();
+    _readDb = null;
+    await syncEngine.clearLocalWorkspace();
+    _searchQuery = '';
+    _pdfSelectedBoxIds.clear();
+    _pdfBoxCopies.clear();
     await _reopenLocalReadDb();
     resetHistoryToRoot(rootView: _view);
     showToast('Cuenta de Google Drive desvinculada de este dispositivo.');

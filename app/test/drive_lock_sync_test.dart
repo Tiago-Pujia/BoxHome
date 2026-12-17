@@ -44,6 +44,9 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
   int _permSeq = 1;
   int downloadMediaCalls = 0;
 
+  /// Último `emailMessage` recibido por `shareWithEmail`.
+  String? lastShareEmailMessage;
+
   /// Descargas completas de `inventario.db` (para medir la instantánea local).
   int downloadsNamed(String name) => _downloadsByName[name] ?? 0;
   final Map<String, int> _downloadsByName = {};
@@ -57,6 +60,10 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
   String? preconditionFailOnceForFileId;
 
   String _nextEtag() => '"etag-rev-${++_rev}"';
+
+  /// Recursos que la cuenta no ve (como la carpeta del dueño bajo
+  /// `drive.file`): `getMetadata` responde 404.
+  final Set<String> inaccessibleIds = {};
 
   bool hasFile(String id) => _nodes.containsKey(id) && !_nodes[id]!.trashed;
 
@@ -111,7 +118,7 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
   @override
   Future<DriveFileMetadata> getMetadata(String fileId) async {
     final node = _nodes[fileId];
-    if (node == null || node.trashed) {
+    if (node == null || node.trashed || inaccessibleIds.contains(fileId)) {
       throw DriveResourceNotAccessibleException(
         resourceId: fileId,
         statusCode: 404,
@@ -244,7 +251,9 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
     required String emailAddress,
     String role = 'writer',
     bool sendNotificationEmail = true,
+    String? emailMessage,
   }) async {
+    lastShareEmailMessage = emailMessage;
     final normalized = emailAddress.trim().toLowerCase();
     final list = _permissions.putIfAbsent(
       fileId,
@@ -609,6 +618,144 @@ void main() {
     );
 
     test(
+      'lectura sin cuenta envia Referer local con la clave y explica restricciones de la Clave de API',
+      () async {
+        final captured = <http.Request>[];
+        final api = GoogleDriveRestApiClient(
+          accessTokenProvider: () async => 'no-usar',
+          hasUserSessionProvider: () async => false,
+          readOnlyApiKeyProvider: () async => 'AIza-test',
+          httpClient: MockClient((req) async {
+            captured.add(req);
+            return http.Response(
+              '''{
+  "error": {
+    "code": 403,
+    "message": "Requests from referer <empty> are blocked.",
+    "errors": [{"reason": "forbidden"}],
+    "details": [{
+      "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+      "reason": "API_KEY_HTTP_REFERRER_BLOCKED"
+    }]
+  }
+}''',
+              403,
+            );
+          }),
+        );
+
+        await expectLater(
+          api.getMetadata('folder_publica'),
+          throwsA(
+            isA<DriveApiException>().having(
+              (e) => e.message,
+              'message',
+              contains('Restricciones de aplicación'),
+            ),
+          ),
+        );
+        final req = captured.single;
+        expect(req.url.queryParameters['key'], equals('AIza-test'));
+        expect(req.headers['Referer'], equals('http://127.0.0.1/'));
+        expect(req.headers.containsKey('Authorization'), isFalse);
+      },
+    );
+
+    test(
+      'con sesion, un archivo del dueno que drive.file no deja ver se lee con la Clave de API',
+      () async {
+        final captured = <http.Request>[];
+        final api = GoogleDriveRestApiClient(
+          accessTokenProvider: () async => 'token',
+          hasUserSessionProvider: () async => true,
+          readOnlyApiKeyProvider: () async => 'AIza-test',
+          httpClient: MockClient((req) async {
+            captured.add(req);
+            if (req.headers.containsKey('Authorization')) {
+              return http.Response(
+                '{"error":{"code":404,"message":"File not found: foto1."}}',
+                404,
+              );
+            }
+            return http.Response.bytes([1, 2, 3], 200);
+          }),
+        );
+
+        final bytes = await api.downloadFileContent('foto1');
+        expect(bytes, equals([1, 2, 3]));
+        expect(captured, hasLength(2));
+        expect(captured.last.url.queryParameters['key'], equals('AIza-test'));
+        expect(captured.last.url.queryParameters['alt'], equals('media'));
+        expect(captured.last.headers.containsKey('Authorization'), isFalse);
+      },
+    );
+
+    test(
+      'un 401 con sesion renueva el token una vez y reenvia el pedido',
+      () async {
+        final captured = <http.Request>[];
+        var refreshes = 0;
+        final api = GoogleDriveRestApiClient(
+          accessTokenProvider: () async => 'token-viejo',
+          forceRefreshAccessToken: () async {
+            refreshes++;
+            return 'token-nuevo';
+          },
+          httpClient: MockClient((req) async {
+            captured.add(req);
+            if (req.headers['Authorization'] == 'Bearer token-viejo') {
+              return http.Response(
+                '{"error":{"code":401,"message":"Request had invalid authentication credentials."}}',
+                401,
+              );
+            }
+            return http.Response(
+              '{"id":"p1","type":"user","role":"writer","emailAddress":"a@b.com"}',
+              200,
+            );
+          }),
+        );
+
+        final perm = await api.shareWithEmail(
+          fileId: 'carpeta',
+          emailAddress: 'a@b.com',
+        );
+        expect(perm.id, equals('p1'));
+        expect(refreshes, equals(1));
+        expect(captured, hasLength(2));
+        expect(captured.last.headers['Authorization'], 'Bearer token-nuevo');
+        expect(captured.last.body, equals(captured.first.body));
+      },
+    );
+
+    test(
+      'un 401 que persiste tras renovar pide volver a iniciar sesion',
+      () async {
+        final api = GoogleDriveRestApiClient(
+          accessTokenProvider: () async => 'token-viejo',
+          forceRefreshAccessToken: () async => 'token-tambien-malo',
+          httpClient: MockClient(
+            (req) async => http.Response(
+              '{"error":{"code":401,"message":"Request had invalid authentication credentials."}}',
+              401,
+            ),
+          ),
+        );
+
+        await expectLater(
+          api.listPermissions('carpeta'),
+          throwsA(
+            isA<DriveApiException>().having(
+              (e) => e.message,
+              'message',
+              contains('volvé a iniciarla'),
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
       'EncryptedLocalVaultStore cifra en disco sin texto plano, persiste tras reinicio y detecta manipulación HMAC',
       () async {
         final dir = Directory.systemTemp.createTempSync('boxhome_vault_test_');
@@ -839,6 +986,11 @@ void main() {
           containsAll(['propietario@example.com', 'familiar@gmail.com']),
         );
 
+        expect(
+          remote.lastShareEmailMessage,
+          contains('boxhome://conectar?folder='),
+        );
+
         final invited = controller.sharedMembers.firstWhere(
           (m) => m.emailAddress == 'familiar@gmail.com',
         );
@@ -850,6 +1002,90 @@ void main() {
         expect(
           controller.sharedMembers.map((m) => m.emailAddress),
           isNot(contains('familiar@gmail.com')),
+        );
+      },
+    );
+
+    test(
+      'tras iniciar sesion crea el inventario solo si no hay y reutiliza el existente en otro dispositivo',
+      () async {
+        final dirA = Directory.systemTemp.createTempSync('boxhome_auto_a_');
+        final dirB = Directory.systemTemp.createTempSync('boxhome_auto_b_');
+        addTearDown(() {
+          dirA.deleteSync(recursive: true);
+          dirB.deleteSync(recursive: true);
+        });
+
+        final remote = FakeGoogleDriveRemote();
+
+        Future<BoxHomeController> buildController(
+          Directory dir, {
+          FakeGoogleDriveRemote? remoteOverride,
+        }) async {
+          final store = DriveCredentialsStore(InMemorySecureKeyValueStore());
+          await store.saveSessionTokens(
+            OAuthSessionTokens(
+              accessToken: 'fake-token',
+              expiresAtUtc: DateTime.utc(2099, 1, 1),
+              accountEmail: 'propietario@example.com',
+              scope: kGoogleDriveFileScope,
+            ),
+          );
+          final controller = BoxHomeController(
+            connectivity: ControllableConnectivityService(initialOnline: true),
+            credentialsStore: store,
+            oauthService: GoogleOAuthService(credentialsStore: store),
+            syncEngine: DriveSyncEngine(
+              remote: remoteOverride ?? remote,
+              credentialsStore: store,
+              workspaceDirectoryPath: dir.path,
+              isOnlineCheck: () async => true,
+            ),
+          );
+          addTearDown(controller.dispose);
+          await controller.initialize();
+          return controller;
+        }
+
+        // Primer dispositivo: no hay inventario en Drive -> antes de crear
+        // se pregunta si la persona fue invitada.
+        final first = await buildController(dirA);
+        expect(first.driveBinding, isNull);
+        await first.setUpInventoryAfterSignIn();
+        expect(first.needsFirstInventoryChoice, isTrue);
+        expect(first.driveBinding, isNull);
+        await first.createFirstInventory();
+        expect(first.needsFirstInventoryChoice, isFalse);
+        final created = first.driveBinding;
+        expect(created, isNotNull);
+        expect(created!.readOnly, isFalse);
+
+        // Segundo dispositivo, misma cuenta: se vincula al existente sin
+        // crear otro.
+        final second = await buildController(dirB);
+        await second.setUpInventoryAfterSignIn();
+        expect(second.needsFirstInventoryChoice, isFalse);
+        expect(second.driveBinding?.folderId, equals(created.folderId));
+        expect(
+          await second.syncEngine.discoverExistingInventoryFolders(),
+          hasLength(1),
+        );
+
+        // Cuenta invitada sin inventario propio que elige "Me invitaron": no
+        // se crea nada y se la lleva al escáner (QR o enlace boxhome://).
+        final dirC = Directory.systemTemp.createTempSync('boxhome_auto_c_');
+        addTearDown(() => dirC.deleteSync(recursive: true));
+        final guestRemote = FakeGoogleDriveRemote();
+        final guest = await buildController(dirC, remoteOverride: guestRemote);
+        await guest.setUpInventoryAfterSignIn();
+        expect(guest.needsFirstInventoryChoice, isTrue);
+        guest.chooseInvitedInventory();
+        expect(guest.needsFirstInventoryChoice, isFalse);
+        expect(guest.view, equals(BoxHomeView.qrScanner));
+        expect(guest.driveBinding, isNull);
+        expect(
+          await guest.syncEngine.discoverExistingInventoryFolders(),
+          isEmpty,
         );
       },
     );

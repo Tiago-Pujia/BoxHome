@@ -203,6 +203,7 @@ abstract interface class DriveRemoteDataSource {
     required String emailAddress,
     String role = 'writer',
     bool sendNotificationEmail = true,
+    String? emailMessage,
   });
 
   Future<DrivePermissionRecord> shareWithAnyoneReadOnly(String fileId);
@@ -216,13 +217,77 @@ abstract interface class DriveRemoteDataSource {
 /// Implementación HTTP directa sobre Google Drive REST API v3 (`drive.file`),
 /// preservando cabeceras `ETag` e `If-Match` para bloqueo atómico y lectura
 /// anónima mediante API Key cuando una carpeta está compartida como pública lector.
+/// Si Google responde 401 a un pedido con token OAuth, renueva el token una
+/// vez y reenvía el pedido. El token guardado puede estar invalidado antes de
+/// su vencimiento local (revocación, apps en modo "Testing", reloj corrido).
+class _RetryOnUnauthorizedClient extends http.BaseClient {
+  _RetryOnUnauthorizedClient(this._inner, this._forceRefresh);
+
+  final http.Client _inner;
+  final Future<String> Function()? _forceRefresh;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final forceRefresh = _forceRefresh;
+    final hasBearer =
+        request.headers['Authorization']?.startsWith('Bearer ') ?? false;
+    if (forceRefresh == null || !hasBearer || request is! http.Request) {
+      return _inner.send(request);
+    }
+    final retryCopy = http.Request(request.method, request.url)
+      ..headers.addAll(request.headers)
+      ..followRedirects = request.followRedirects
+      ..maxRedirects = request.maxRedirects
+      ..persistentConnection = request.persistentConnection
+      ..bodyBytes = request.bodyBytes;
+    final res = await _inner.send(request);
+    if (res.statusCode != 401) return res;
+    final String token;
+    try {
+      token = await forceRefresh();
+    } catch (_) {
+      return _withRequest(res, request);
+    }
+    await res.stream.drain<void>();
+    retryCopy.headers['Authorization'] = 'Bearer $token';
+    final retried = await _inner.send(retryCopy);
+    return retried.statusCode == 401 ? _withRequest(retried, retryCopy) : retried;
+  }
+
+  /// Asegura que la respuesta lleve su pedido: `_throwHttpError` lo usa para
+  /// saber que el 401 fue con sesión OAuth (no lectura con Clave de API).
+  static http.StreamedResponse _withRequest(
+    http.StreamedResponse res,
+    http.BaseRequest request,
+  ) {
+    if (res.request != null) return res;
+    return http.StreamedResponse(
+      res.stream,
+      res.statusCode,
+      contentLength: res.contentLength,
+      request: request,
+      headers: res.headers,
+      isRedirect: res.isRedirect,
+      persistentConnection: res.persistentConnection,
+      reasonPhrase: res.reasonPhrase,
+    );
+  }
+
+  @override
+  void close() => _inner.close();
+}
+
 class GoogleDriveRestApiClient implements DriveRemoteDataSource {
   GoogleDriveRestApiClient({
     required this.accessTokenProvider,
     this.hasUserSessionProvider,
     this.readOnlyApiKeyProvider,
+    Future<String> Function()? forceRefreshAccessToken,
     http.Client? httpClient,
-  }) : _http = httpClient ?? http.Client();
+  }) : _http = _RetryOnUnauthorizedClient(
+         httpClient ?? http.Client(),
+         forceRefreshAccessToken,
+       );
 
   final Future<String> Function() accessTokenProvider;
   final Future<bool> Function()? hasUserSessionProvider;
@@ -230,6 +295,16 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
   final http.Client _http;
 
   static const _kFolderMime = 'application/vnd.google-apps.folder';
+
+  /// Motivos con los que Google rechaza una Clave de API por su restricción
+  /// de aplicación (sitio web, Android, iOS o IP). No son falta de permiso
+  /// sobre la carpeta, así que no deben confundirse con ella.
+  static const _kApiKeyRestrictionReasons = {
+    'API_KEY_HTTP_REFERRER_BLOCKED',
+    'API_KEY_ANDROID_APP_BLOCKED',
+    'API_KEY_IOS_APP_BLOCKED',
+    'API_KEY_IP_ADDRESS_BLOCKED',
+  };
   // Google Drive REST API v3 no expone `etag` como campo JSON en `fields`
   // (se recibe únicamente en la cabecera HTTP `ETag`).
   static const _kMetaFields =
@@ -269,8 +344,11 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
             'Falta la Clave de API de Google para lectura sin cuenta. Iniciá sesión con Google.',
       );
     }
+    // La guía de OAuth permite restringir la clave a `http://127.0.0.1/*`
+    // (donde se sirve el puente de Picker): se envía ese Referer para que la
+    // lectura sin cuenta funcione también con esa restricción.
     return (
-      headers: const <String, String>{},
+      headers: const <String, String>{'Referer': 'http://127.0.0.1/'},
       query: {...baseQuery, 'key': apiKey},
     );
   }
@@ -312,7 +390,9 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
               if (d is Map) {
                 final dReason = (d['reason'] as String?)?.trim();
                 if (dReason == 'SERVICE_DISABLED' ||
-                    dReason == 'API_KEY_SERVICE_BLOCKED') {
+                    dReason == 'API_KEY_SERVICE_BLOCKED' ||
+                    (dReason != null &&
+                        _kApiKeyRestrictionReasons.contains(dReason))) {
                   reason = dReason;
                 }
                 final meta = d['metadata'];
@@ -326,6 +406,14 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
             return (
               message:
                   'La Clave de API no tiene habilitada "Google Drive API" en Google Cloud Console. Marcala junto a Google Picker API para habilitar lectura sin cuenta.',
+              reason: reason,
+              activationUrl: activationUrl,
+            );
+          }
+          if (reason != null && _kApiKeyRestrictionReasons.contains(reason)) {
+            return (
+              message:
+                  'La Clave de API de Google tiene una restricción de aplicación que bloquea la lectura sin cuenta ($reason). En Google Cloud Console → Credenciales, poné "Restricciones de aplicación: Ninguna" (dejá las restricciones de API en Drive + Picker).',
               reason: reason,
               activationUrl: activationUrl,
             );
@@ -367,12 +455,23 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
         attemptedEtag: attemptedEtag,
       );
     }
+    final usedOAuth =
+        res.request?.headers['Authorization']?.startsWith('Bearer ') ?? false;
+    if (res.statusCode == 401 && usedOAuth) {
+      throw DriveApiException(
+        statusCode: 401,
+        message:
+            'Google rechazó la sesión de Drive (venció o fue revocada). Cerrá sesión y volvé a iniciarla con Google.',
+        rawBody: res.body,
+      );
+    }
     final parsed = _parseGoogleErrorBody(res.statusCode, res.body);
     if ((res.statusCode == 403 || res.statusCode == 404) &&
         resourceId != null &&
         parsed.reason != 'SERVICE_DISABLED' &&
         parsed.reason != 'API_KEY_SERVICE_BLOCKED' &&
-        parsed.reason != 'accessNotConfigured') {
+        parsed.reason != 'accessNotConfigured' &&
+        !_kApiKeyRestrictionReasons.contains(parsed.reason)) {
       throw DriveResourceNotAccessibleException(
         resourceId: resourceId,
         statusCode: res.statusCode,
@@ -413,13 +512,42 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     );
   }
 
+  /// `GET` de lectura sobre un archivo. Con sesión, si Google lo niega
+  /// (403/404) reintenta con la Clave de API: con `drive.file` el invitado no
+  /// ve con su cuenta lo que subió el dueño (p. ej. sus fotos), pero la
+  /// carpeta tiene lectura pública (`anyone: reader`).
+  Future<http.Response> _getFileForRead(
+    String fileId,
+    Map<String, String> baseQuery,
+  ) async {
+    final req = await _prepareReadRequest(baseQuery);
+    final uri = Uri.https(
+      'www.googleapis.com',
+      '/drive/v3/files/$fileId',
+      req.query,
+    );
+    final res = await _http.get(uri, headers: req.headers);
+    final usedOAuth = req.headers.containsKey('Authorization');
+    if (!usedOAuth || (res.statusCode != 403 && res.statusCode != 404)) {
+      return res;
+    }
+    final apiKey = (await readOnlyApiKeyProvider?.call())?.trim() ?? '';
+    if (apiKey.isEmpty) return res;
+    final publicRes = await _http.get(
+      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', {
+        ...baseQuery,
+        'key': apiKey,
+      }),
+      headers: const {'Referer': 'http://127.0.0.1/'},
+    );
+    return publicRes.statusCode >= 200 && publicRes.statusCode < 300
+        ? publicRes
+        : res;
+  }
+
   @override
   Future<DriveFileMetadata> getMetadata(String fileId) async {
-    final req = await _prepareReadRequest({'fields': _kMetaFields});
-    final res = await _http.get(
-      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', req.query),
-      headers: req.headers,
-    );
+    final res = await _getFileForRead(fileId, {'fields': _kMetaFields});
     if (res.statusCode < 200 || res.statusCode >= 300) {
       _throwHttpError(res, resourceId: fileId);
     }
@@ -501,11 +629,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
   }
 
   Future<http.Response> _getMedia(String fileId) async {
-    final req = await _prepareReadRequest({'alt': 'media'});
-    final mediaRes = await _http.get(
-      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', req.query),
-      headers: req.headers,
-    );
+    final mediaRes = await _getFileForRead(fileId, {'alt': 'media'});
     if (mediaRes.statusCode < 200 || mediaRes.statusCode >= 300) {
       _throwHttpError(mediaRes, resourceId: fileId);
     }
@@ -670,11 +794,14 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     required String emailAddress,
     String role = 'writer',
     bool sendNotificationEmail = true,
+    String? emailMessage,
   }) async {
     final normalizedEmail = emailAddress.trim();
+    final message = emailMessage?.trim() ?? '';
     final res = await _http.post(
       Uri.https('www.googleapis.com', '/drive/v3/files/$fileId/permissions', {
         'sendNotificationEmail': sendNotificationEmail ? 'true' : 'false',
+        if (sendNotificationEmail && message.isNotEmpty) 'emailMessage': message,
         'fields': _kPermissionFields,
       }),
       headers: await _authHeaders({'Content-Type': 'application/json'}),

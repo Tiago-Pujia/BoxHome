@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
@@ -51,16 +52,40 @@ class GoogleOAuthService {
     DateTime Function()? clock,
   }) : _http = httpClient ?? http.Client(),
        _launchUrl = externalUrlLauncher ?? _defaultLaunchUrl,
+       _launchPickerUrl = externalUrlLauncher ?? _defaultLaunchPickerUrl,
        _clock = clock ?? DateTime.now;
 
   final DriveCredentialsStore credentialsStore;
   final http.Client _http;
   final Future<bool> Function(Uri url) _launchUrl;
+  final Future<bool> Function(Uri url) _launchPickerUrl;
   final Future<void> Function()? waitForForeground;
   final DateTime Function() _clock;
 
   static Future<bool> _defaultLaunchUrl(Uri url) {
     return launchUrl(url, mode: LaunchMode.externalApplication);
+  }
+
+  static const _browserChannel = MethodChannel('boxhome/browser');
+
+  /// En Android abre Google Picker en Chrome si está instalado: ahí suele
+  /// estar la sesión de Google del teléfono y el selector no pide iniciar
+  /// sesión. Si no hay Chrome, usa el navegador predeterminado.
+  static Future<bool> _defaultLaunchPickerUrl(Uri url) async {
+    if (Platform.isAndroid) {
+      try {
+        final opened = await _browserChannel.invokeMethod<bool>(
+          'openInChrome',
+          {'url': url.toString()},
+        );
+        if (opened == true) return true;
+      } on PlatformException {
+        // Sin Chrome o canal no disponible: se usa el navegador predeterminado.
+      } on MissingPluginException {
+        // Ídem.
+      }
+    }
+    return _defaultLaunchUrl(url);
   }
 
   /// Verifica que jamás se solicite un alcance restringido como `.../auth/drive`.
@@ -325,11 +350,27 @@ class GoogleOAuthService {
         'No hay sesión activa de Google Drive. Iniciá sesión en Compartir y Ajustes.',
       );
     }
-    final nowUtc = _clock().toUtc();
-    if (!stored.isExpiredAt(nowUtc)) {
+    if (!stored.isExpiredAt(_clock().toUtc())) {
       return stored.accessToken;
     }
+    return _refreshAccessToken(stored);
+  }
 
+  /// Renueva el token aunque todavía no haya vencido según el reloj local.
+  /// Se usa cuando Google rechaza el token guardado con 401 (revocado o
+  /// invalidado antes de tiempo, p. ej. apps OAuth en modo "Testing").
+  Future<String> forceRefreshAccessToken() async {
+    final stored = await credentialsStore.readSessionTokens();
+    if (stored == null) {
+      throw const OAuthFlowException(
+        'No hay sesión activa de Google Drive. Iniciá sesión en Compartir y Ajustes.',
+      );
+    }
+    return _refreshAccessToken(stored);
+  }
+
+  Future<String> _refreshAccessToken(OAuthSessionTokens stored) async {
+    final nowUtc = _clock().toUtc();
     final refresh = stored.refreshToken;
     if (refresh == null || refresh.trim().isEmpty) {
       throw const OAuthFlowException(
@@ -477,7 +518,7 @@ class GoogleOAuthService {
 
     try {
       final pickerUrl = Uri.parse('http://127.0.0.1:${server.port}/picker');
-      final opened = await _launchUrl(pickerUrl);
+      final opened = await _launchPickerUrl(pickerUrl);
       if (!opened) {
         throw const OAuthFlowException(
           'No se pudo abrir el navegador para mostrar Google Picker.',
@@ -572,85 +613,176 @@ class GoogleOAuthService {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>BoxHome — Autorizar carpeta con Google Picker</title>
+  <title>BoxHome — Confirmá el inventario compartido</title>
   <style>
-    body { margin:0; padding:16px; font-family: system-ui, sans-serif; background:#F8FAFC; color:#0F172A; display:flex; align-items:center; justify-content:center; min-height:100vh; box-sizing:border-box; }
-    .card { background:#FFF; border:1px solid #E2E8F0; border-radius:22px; padding:24px; max-width:460px; width:100%; text-align:center; box-shadow:0 12px 28px -6px rgba(15,23,42,0.14); }
-    .pill { display:inline-block; padding:4px 12px; border-radius:999px; font-size:12px; font-weight:700; color:#B45309; background:#FEF3C7; margin-bottom:10px; }
-    button { background:#D97706; color:#FFF; border:none; border-radius:10px; padding:10px 16px; font-weight:600; cursor:pointer; margin-top:14px; }
+    :root { color-scheme: light dark; --bg:#F8FAFC; --card:#FFFFFF; --border:#E2E8F0; --ink:#0F172A; --muted:#475569; --note:#FEF3C7; --note-ink:#92400E; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#121212; --card:#1E1E1E; --border:#2E2E2E; --ink:#F1F5F9; --muted:#A3A3A3; --note:#3A2A0A; --note-ink:#FCD34D; } }
+    body { margin:0; padding:20px; font-family: system-ui, sans-serif; background:var(--bg); color:var(--ink); display:flex; align-items:center; justify-content:center; min-height:100vh; box-sizing:border-box; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:22px; padding:24px; max-width:460px; width:100%; box-shadow:0 12px 28px -6px rgba(15,23,42,0.14); }
+    .pill { display:inline-block; padding:4px 12px; border-radius:999px; font-size:12px; font-weight:700; color:#B45309; background:#FEF3C7; margin-bottom:12px; }
+    h2 { margin:0 0 8px; font-size:20px; }
+    p, li { color:var(--muted); font-size:15px; line-height:1.5; }
+    p { margin:0 0 12px; }
+    ol { margin:0 0 14px; padding-left:22px; }
+    li { margin-bottom:6px; }
+    b { color:var(--ink); }
+    .note { background:var(--note); color:var(--note-ink); border-radius:12px; padding:10px 12px; font-size:14px; line-height:1.45; margin-bottom:16px; }
+    button { width:100%; background:#D97706; color:#FFF; border:none; border-radius:12px; padding:14px 16px; font-size:16px; font-weight:700; cursor:pointer; }
+    button:disabled { opacity:0.55; cursor:default; }
+    #status { margin:14px 0 0; text-align:center; font-weight:600; }
+    button.secondary { background:transparent; color:var(--muted); border:1px solid var(--border); margin-top:10px; font-weight:600; }
+    .steps { list-style:none; margin:0 0 14px; padding:0; }
+    .steps li { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px; margin-bottom:4px; }
+    .steps li.next { background:var(--note); }
+    .steps li.done b { color:#16A34A; }
+    .steps .mark { width:18px; text-align:center; font-weight:700; }
+    .steps .opt { font-size:13px; }
   </style>
   <script src="https://apis.google.com/js/api.js"></script>
 </head>
 <body>
   <div class="card">
-    <span class="pill">BoxHome · drive.file</span>
-    <h2 style="margin:0 0 8px;font-size:19px">Confirmá la carpeta compartida</h2>
-    <p id="status" style="color:#475569;font-size:14px;line-height:1.5;margin:0">Cargando selector oficial de Google Drive... Elegí la carpeta de BoxHome en "Compartidos conmigo" y tocá Seleccionar.</p>
-    <button id="reopen" type="button" style="display:none">Abrir selector nuevamente</button>
+    <span class="pill">BoxHome · Paso único</span>
+    <h2>Confirmá el inventario compartido</h2>
+    <p>Google necesita que toques cada archivo del inventario una sola vez para que BoxHome pueda abrirlo con tu cuenta. El selector se abre una vez por archivo.</p>
+    <ul id="steps" class="steps"></ul>
+    <div class="note">En cada vuelta tocá el archivo que te pide el título y después <b>Seleccionar</b>. Si Google te pide iniciar sesión, usá la misma cuenta con la que entraste a BoxHome.</div>
+    <button id="open" type="button" disabled>Cargando…</button>
+    <button id="cancel" type="button" class="secondary">Cancelar</button>
+    <p id="status"></p>
   </div>
   <script>
     const TOKEN = $escapedToken;
     const DEV_KEY = $escapedKey;
     const APP_ID = $escapedAppId;
     const PARENT_ID = $escapedParent;
+    // Con drive.file, elegir la carpeta NO da acceso a su contenido, y el
+    // selector en celulares no deja marcar varios archivos a la vez: se pide
+    // cada archivo en una vuelta. Los obligatorios son los que BoxHome
+    // necesita para editar; los otros evitan duplicados en la carpeta.
+    const STEPS = [
+      { name: 'inventario.db', label: 'inventario.db', required: true },
+      { name: 'inventario.db.lock', label: 'inventario.db.lock', required: true },
+      { name: 'fotos', label: 'carpeta fotos', required: false },
+      { name: 'inventario.db.bak', label: 'inventario.db.bak', required: false },
+    ];
+    const picked = new Map();
+    let folderId = PARENT_ID;
+    let finished = false;
+    const openBtn = document.getElementById('open');
+    const cancelBtn = document.getElementById('cancel');
+    const statusEl = document.getElementById('status');
+    const stepsEl = document.getElementById('steps');
+
+    const nextStep = () => STEPS.find(st => !picked.has(st.name));
+    const requiredDone = () => STEPS.every(st => !st.required || picked.has(st.name));
+
+    function render() {
+      stepsEl.innerHTML = '';
+      const next = nextStep();
+      for (const st of STEPS) {
+        const li = document.createElement('li');
+        const done = picked.has(st.name);
+        li.className = done ? 'done' : (st === next ? 'next' : '');
+        li.innerHTML = '<span class="mark">' + (done ? '✓' : '○') + '</span><b></b>' +
+          (st.required ? '' : ' <span class="opt">(si aparece)</span>');
+        li.querySelector('b').textContent = st.label;
+        stepsEl.appendChild(li);
+      }
+      if (next && !openBtn.disabled) openBtn.textContent = 'Tocá ' + next.label;
+    }
+
+    async function postResult(body) {
+      await fetch('/picker-result', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)
+      });
+    }
+
+    async function finish() {
+      if (finished) return;
+      finished = true;
+      await postResult({
+        folderId,
+        folderName: 'Inventario Compartido',
+        fileIds: Array.from(picked.values()),
+      });
+      openBtn.style.display = 'none';
+      cancelBtn.style.display = 'none';
+      if (/Android|iPhone|iPad/i.test(navigator.userAgent || '')) {
+        statusEl.textContent = 'Listo. Volviendo a BoxHome…';
+        setTimeout(() => { window.location.href = 'boxhome://oauth-return'; }, 250);
+      } else {
+        statusEl.textContent = 'Listo. Ya podés cerrar esta pestaña y volver a BoxHome.';
+      }
+    }
 
     function launchPicker() {
+      const next = nextStep();
+      if (!next) { finish(); return; }
+      statusEl.textContent = '';
       const sharedFoldersView = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
         .setIncludeFolders(true)
         .setSelectFolderEnabled(true)
         .setOwnedByMe(false)
-        .setMode(google.picker.DocsViewMode.LIST);
-
-      const insideFolderView = new google.picker.DocsView(google.picker.ViewId.DOCS)
-        .setIncludeFolders(true)
-        .setSelectFolderEnabled(true)
-        .setMode(google.picker.DocsViewMode.LIST);
-      if (PARENT_ID) insideFolderView.setParent(PARENT_ID);
+        .setMode(google.picker.DocsViewMode.LIST)
+        .setLabel('Compartidos');
 
       let builder = new google.picker.PickerBuilder()
         .setOAuthToken(TOKEN)
         .setDeveloperKey(DEV_KEY)
+        .setLocale('es-419')
         .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
-        .addView(sharedFoldersView)
-        .addView(insideFolderView)
-        .setTitle('Elegí la carpeta compartida de BoxHome')
-        .setCallback(async (data) => {
-          if (data.action === google.picker.Action.PICKED) {
-            const docs = data.docs || [];
-            const folderDoc = docs.find(d => d.mimeType === 'application/vnd.google-apps.folder');
-            const pickedSubfolderFotos = folderDoc && (folderDoc.name || '').toLowerCase() === 'fotos' && PARENT_ID;
-            const folderId = pickedSubfolderFotos
-              ? PARENT_ID
-              : ((folderDoc && folderDoc.id) || PARENT_ID || (docs[0] && docs[0].parentId) || '');
-            const folderName = pickedSubfolderFotos
-              ? 'Inventario Compartido'
-              : ((folderDoc && folderDoc.name) || 'Inventario Compartido');
-            const fileIds = docs.map(d => d.id);
-            await fetch('/picker-result', {
-              method: 'POST',
-              headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify({ folderId, folderName, fileIds })
-            });
-            document.getElementById('status').textContent = 'Carpeta autorizada. Volviendo a BoxHome...';
-            if (/Android|iPhone|iPad/i.test(navigator.userAgent || '')) {
-              setTimeout(() => { window.location.href = 'boxhome://oauth-return'; }, 250);
-            }
-          } else if (data.action === google.picker.Action.CANCEL) {
-            await fetch('/picker-result', {
-              method: 'POST',
-              headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify({ cancelled: true })
-            });
-            document.getElementById('status').textContent = 'Selección cancelada. Podés volver a BoxHome.';
+        .setTitle('Tocá ' + next.label + ' y después Seleccionar');
+      if (PARENT_ID) {
+        builder = builder.addView(
+          new google.picker.DocsView(google.picker.ViewId.DOCS)
+            .setParent(PARENT_ID)
+            .setIncludeFolders(true)
+            .setSelectFolderEnabled(true)
+            .setMode(google.picker.DocsViewMode.LIST)
+            .setLabel('Inventario'));
+      }
+      builder = builder.addView(sharedFoldersView).setCallback((data) => {
+        if (data.action === google.picker.Action.PICKED) {
+          for (const d of (data.docs || [])) {
+            picked.set(d.name || d.id, d.id);
+            if (d.name === 'inventario.db' && d.parentId && !folderId) folderId = d.parentId;
           }
-        });
+          render();
+          if (nextStep()) {
+            setTimeout(launchPicker, 350);
+          } else {
+            finish();
+          }
+        } else if (data.action === google.picker.Action.CANCEL) {
+          if (requiredDone()) {
+            finish();
+            return;
+          }
+          const missing = STEPS.filter(st => st.required && !picked.has(st.name)).map(st => st.label);
+          statusEl.textContent = 'Falta: ' + missing.join(', ') + '. Tocá el botón para seguir.';
+        }
+      });
       if (APP_ID) builder = builder.setAppId(APP_ID);
       builder.build().setVisible(true);
-      document.getElementById('reopen').style.display = 'inline-block';
     }
 
-    document.getElementById('reopen').addEventListener('click', launchPicker);
-    gapi.load('picker', { callback: launchPicker });
+    openBtn.addEventListener('click', launchPicker);
+    cancelBtn.addEventListener('click', async () => {
+      if (finished) return;
+      finished = true;
+      await postResult({ cancelled: true });
+      openBtn.style.display = 'none';
+      cancelBtn.style.display = 'none';
+      statusEl.textContent = 'Cancelado. Volvé a BoxHome para intentarlo de nuevo.';
+    });
+    render();
+    gapi.load('picker', { callback: () => {
+      openBtn.disabled = false;
+      render();
+    }});
   </script>
 </body>
 </html>

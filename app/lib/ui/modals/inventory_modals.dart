@@ -1574,9 +1574,6 @@ Future<void> showDriveFolderSetupModal(
   final newNameCtrl = TextEditingController(
     text: 'BoxHome — Inventario Familiar',
   );
-  final existingIdCtrl = TextEditingController(
-    text: controller.pendingPickerFolderId ?? '',
-  );
 
   List<DriveFileMetadata> discoveredFolders = const [];
   var loadingFolders = controller.isSignedIn && controller.isOnline;
@@ -1616,9 +1613,9 @@ Future<void> showDriveFolderSetupModal(
         }
 
         return _BoxHomeModalShell(
-          title: 'Gestionar carpeta en Google Drive',
+          title: 'Cambiar de inventario',
           subtitle:
-              'Conectá un inventario ya existente en tu nube o creá uno nuevo',
+              'Elegí otro de tus inventarios en Google Drive o creá uno nuevo',
           maxWidth: 590,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1637,7 +1634,7 @@ Future<void> showDriveFolderSetupModal(
                       children: [
                         const Expanded(
                           child: Text(
-                            'Tus carpetas de BoxHome en Google Drive',
+                            'Tus inventarios en Google Drive',
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 13.5,
@@ -1677,7 +1674,7 @@ Future<void> showDriveFolderSetupModal(
                       )
                     else if (discoveredFolders.isEmpty)
                       Text(
-                        'Todavía no se detectaron carpetas con inventario.db creadas con esta cuenta. Podés crear una abajo o vincular una compartida.',
+                        'No se encontraron inventarios creados con esta cuenta. Para entrar a uno compartido, escaneá su QR.',
                         style: TextStyle(
                           fontSize: 12,
                           color: BoxHomeTokens.slate500,
@@ -1781,7 +1778,7 @@ Future<void> showDriveFolderSetupModal(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'Opción A · Crear nueva carpeta de inventario en mi Drive',
+                      'Crear un inventario nuevo',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 13.5,
@@ -1789,7 +1786,7 @@ Future<void> showDriveFolderSetupModal(
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Inicializa una sola vez inventario.db, inventario.db.lock y /fotos/ bajo drive.file.',
+                      'Se crea una carpeta nueva en tu Google Drive con este nombre.',
                       style: TextStyle(
                         fontSize: 12,
                         color: BoxHomeTokens.slate500,
@@ -1799,7 +1796,7 @@ Future<void> showDriveFolderSetupModal(
                     TextField(controller: newNameCtrl),
                     const SizedBox(height: 10),
                     BoxHomeButton(
-                      label: 'Crear carpeta e inicializar inventario',
+                      label: 'Crear inventario',
                       variant: BoxHomeButtonVariant.primary,
                       onPressed: () async {
                         final name = newNameCtrl.text.trim();
@@ -1809,71 +1806,6 @@ Future<void> showDriveFolderSetupModal(
                           folderName: name,
                         );
                       },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: BoxHomeTokens.slate50,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: BoxHomeTokens.slate200),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'Opción B · Conectar por enlace o carpeta compartida',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Pegá el enlace de Google Drive (https://drive.google.com/drive/folders/...), boxhome://conectar?folder=... o el ID de carpeta.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: BoxHomeTokens.slate500,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: existingIdCtrl,
-                      decoration: const InputDecoration(
-                        hintText:
-                            'https://drive.google.com/drive/folders/... o ID',
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        BoxHomeButton(
-                          label: 'Vincular por ID / Enlace',
-                          variant: BoxHomeButtonVariant.dark,
-                          onPressed: () async {
-                            final raw = existingIdCtrl.text.trim();
-                            if (raw.isEmpty) return;
-                            Navigator.of(ctx).pop();
-                            await controller.linkExistingDriveFolder(raw);
-                          },
-                        ),
-                        BoxHomeButton(
-                          label: 'Abrir Google Picker',
-                          leadingIcon: Icons.folder_shared_outlined,
-                          onPressed: () async {
-                            final raw = existingIdCtrl.text.trim();
-                            Navigator.of(ctx).pop();
-                            await controller.authorizeSharedFolderViaPicker(
-                              folderId: raw.isEmpty ? null : raw,
-                            );
-                          },
-                        ),
-                      ],
                     ),
                   ],
                 ),
@@ -2740,6 +2672,69 @@ Future<void> showSharedFolderInviteModal(
   if (!confirmed && controller.pendingInviteModalFolderId == folderId) {
     controller.dismissPendingInviteModal();
   }
+}
+
+/// Se muestra cuando la cuenta recién conectada no tiene ningún inventario:
+/// evita que una persona invitada cree por error un inventario vacío propio.
+Future<void> showFirstInventoryChoiceModal(
+  BuildContext context,
+  BoxHomeController controller,
+) async {
+  var answered = false;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => _BoxHomeModalShell(
+      title: 'Todavía no tenés un inventario',
+      maxWidth: 460,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'No encontramos ningún inventario de BoxHome en tu Google Drive.',
+            style: TextStyle(
+              fontSize: 13,
+              color: BoxHomeTokens.slate700,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Si alguien te invitó a su inventario, no crees uno nuevo: escaneá el QR que te muestra o abrí el enlace boxhome:// que te pasó.',
+            style: TextStyle(
+              fontSize: 13,
+              color: BoxHomeTokens.slate500,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 18),
+          BoxHomeButton(
+            label: 'Crear mi inventario',
+            variant: BoxHomeButtonVariant.primary,
+            leadingIcon: Icons.add_to_drive_outlined,
+            expandWidth: true,
+            onPressed: () async {
+              answered = true;
+              Navigator.of(ctx).pop();
+              await controller.createFirstInventory();
+            },
+          ),
+          const SizedBox(height: 8),
+          BoxHomeButton(
+            label: 'Me invitaron: escanear QR',
+            variant: BoxHomeButtonVariant.dark,
+            leadingIcon: Icons.qr_code_scanner_rounded,
+            expandWidth: true,
+            onPressed: () {
+              answered = true;
+              Navigator.of(ctx).pop();
+              controller.chooseInvitedInventory();
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+  if (!answered) controller.dismissFirstInventoryChoice();
 }
 
 /// Modal rápido para compartir la carpeta de Google Drive del inventario con
