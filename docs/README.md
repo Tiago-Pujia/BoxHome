@@ -40,7 +40,7 @@ control-almacen/
 ├── app/                # Código fuente principal de la aplicación en Flutter
 ├── branding/           # Identidad visual, logotipos, paleta e iconos de la app
 ├── docs/               # Documentación técnica, imgs/, status, roadmap, git_workflow, agents.md
-├── prototipo/          # Prototipo temporal de interfaz previo al desarrollo de la app
+├── prototipo/          # Prototipo desechado de la Fase 1: no usar como referencia
 ├── LICENSE             # Licencia pública general (GPL-3.0)
 └── README.md           # Presentación general, captura e instrucciones de descarga
 ```

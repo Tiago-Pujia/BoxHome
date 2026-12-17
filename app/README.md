@@ -1,6 +1,6 @@
 # BoxHome — Aplicación Flutter (`app/`)
 
-Código fuente multiplataforma (**Android**, **Windows** y **Linux**) de **BoxHome**, desarrollado en las **Fases 2 a 5** siguiendo estrictamente los tokens de [`../branding/tokens.json`](../branding/tokens.json), los estilos de [`../prototipo/`](../prototipo/) y las invariantes de [`../docs/arquitectura.md`](../docs/arquitectura.md).
+Código fuente multiplataforma (**Android**, **Windows** y **Linux**) de **BoxHome**, desarrollado en las **Fases 2 a 5** siguiendo estrictamente los tokens de [`../branding/tokens.json`](../branding/tokens.json) y las invariantes de [`../docs/arquitectura.md`](../docs/arquitectura.md).
 
 ---
 
