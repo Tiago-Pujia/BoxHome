@@ -110,6 +110,35 @@ void main() {
   );
 
   testWidgets(
+    'en móvil las tarjetas de almacén se dibujan sin errores de layout',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final dir = Directory.systemTemp.createTempSync('boxhome_cards_mob_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+
+      final connectivity = ControllableConnectivityService(initialOnline: true);
+      late final BoxHomeController controller;
+      await tester.runAsync(() async {
+        controller = await _createTestController(
+          dir: dir,
+          connectivity: connectivity,
+        );
+      });
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(BoxHomeRoot(controller: controller));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Galpón - Piso de arriba'), findsOneWidget);
+      expect(find.text('Ver cajas →'), findsWidgets);
+    },
+  );
+
+  testWidgets(
     'adapta barra inferior en móvil (<= 860px) y muestra bloqueo PRAGMA user_version superior',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(390, 844);
