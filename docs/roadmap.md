@@ -66,6 +66,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 * **Entradas de ratón, teclado y gestos móviles:**
   * **Botones laterales del ratón (`Mouse 4` y `Mouse 5`):** Captura global mediante `Listener` (`kBackMouseButton` / `kForwardMouseButton`) con bitmask y control anti-rebote (*debounce*) para evitar dobles saltos entre *pointer down* y *pointer up* en escritorio (Windows y Linux).
   * **Botón / gesto Atrás en Android (`PopScope`):** En lugar de salir de la app de inmediato, consumir el retroceso por orden de prioridad (cerrar visor fullscreen → modal abierto → barra inline de búsqueda → verificación de formulario con cambios sin guardar → paso anterior del historial), delegando al sistema operativo únicamente en la raíz sin historial previo.
+  * **Deslizar para recargar en móvil (*pull-to-refresh*):** Tirar la vista hacia abajo desde arriba hace lo mismo que `F5` y el botón `↻` (`reloadCurrentView`, conservando el `scrollOffset`). Se desactiva sin conexión (`RNF-04`), con bloqueo de `PRAGMA user_version` o con una sincronización en curso; en escritorio no aplica.
   * **Recarga de vista activa (`F5`, `Ctrl + R` / `Cmd + R`, `Ctrl + Shift + R` / `Ctrl + F5`):** Respetando `RNF-04`, sincroniza y refresca la copia SQLite desde Google Drive verificando `PRAGMA user_version` y recarga la vista actual; la variante forzada (`Ctrl + Shift + R` / `Ctrl + F5`) fuerza descarga fresca desde Drive evitando caché de sesión y muestra una barra de progreso sutil.
   * **Atajos de navegación, búsqueda, zoom y lectura:**
     * Navegación por teclado: `Alt + ←` / `Alt + →` (Windows/Linux), `Cmd + [` / `Cmd + ]` o `Cmd + ←` / `Cmd + →` (macOS futuro) y `Alt + Home` para volver a la raíz **Almacenes**.
@@ -102,6 +103,11 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 ---
 
 ## Mejoras y Alcance a Futuro
+
+### Introducción de primer uso (*Onboarding*) *(Implementado en `develop`)*
+* Seis pantallas para quien abre BoxHome por primera vez: qué es, cómo se organiza (lugares → cajas → cosas), buscar o escanear el QR, dónde se guardan los datos (Google Drive propio con `drive.file`), compartir con la familia y una pantalla final con **Iniciar sesión con Google**, **Me invitaron (escanear QR)** y **Explorar primero**.
+* Se muestra solo sin sesión, sin carpeta vinculada ni datos locales, y nunca si se entra por una invitación `boxhome://conectar` (va directo al aviso de invitación).
+* **Omitir** en cualquier pantalla; se recuerda en `BrowserUxPreferences` (`onboardingSeen`, almacenamiento local seguro, nunca en la BD ni Drive) y se puede volver a ver desde **Ajustes → Ver introducción**.
 
 ### Modo Oscuro (*Dark Mode*) *(Implementado en `develop`)*
 * Incorporación de tema oscuro coherente con `branding/tokens.json` (superficies en escala Slate oscura y acentos Kraft Ámbar con contraste accesible), respetando la identidad visual de BoxHome.
