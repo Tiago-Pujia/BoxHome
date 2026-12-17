@@ -369,6 +369,11 @@ class _BoxHomeShellState extends State<BoxHomeShell> {
                                     ],
                                   ),
                                 ),
+                              if (controller.showUpdateBanner)
+                                _UpdateAvailableBanner(
+                                  controller: controller,
+                                  isMobile: isMobile,
+                                ),
                               Expanded(
                                 child: _PullToReload(
                                   enabled: isMobile,
@@ -429,6 +434,11 @@ class _BoxHomeShellState extends State<BoxHomeShell> {
                       foundVersion: controller.unsupportedRemoteVersion!,
                       supportedVersion: kSupportedDbUserVersion,
                       onRecheck: controller.refreshFromDrive,
+                      availableAppVersion:
+                          controller.availableUpdate?.version.toString(),
+                      onDownload: controller.availableUpdate != null
+                          ? controller.openUpdateDownload
+                          : null,
                     ),
 
                   if (controller.activeToast != null)
@@ -1119,6 +1129,71 @@ class _PullToReload extends StatelessWidget {
           !controller.isSyncing,
       onRefresh: controller.reloadCurrentView,
       child: child,
+    );
+  }
+}
+
+/// Aviso no bloqueante de una versión nueva en GitHub Releases.
+class _UpdateAvailableBanner extends StatelessWidget {
+  const _UpdateAvailableBanner({
+    required this.controller,
+    required this.isMobile,
+  });
+
+  final BoxHomeController controller;
+  final bool isMobile;
+
+  @override
+  Widget build(BuildContext context) {
+    final version = controller.availableUpdate?.version.toString() ?? '';
+    return Container(
+      key: const ValueKey('update-available-banner'),
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 12 : 22,
+        vertical: 8,
+      ),
+      decoration: BoxDecoration(
+        color: BoxHomeTokens.sky50,
+        border: Border(bottom: BorderSide(color: BoxHomeTokens.sky200)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.system_update_alt_rounded,
+            size: 16,
+            color: BoxHomeTokens.sky700,
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              'Hay una versión nueva de BoxHome: $version',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: BoxHomeTokens.sky700,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          BoxHomeButton(
+            label: isMobile ? 'Descargar' : 'Descargar ↗',
+            small: true,
+            variant: BoxHomeButtonVariant.primary,
+            onPressed: controller.openUpdateDownload,
+          ),
+          IconButton(
+            onPressed: controller.dismissUpdateBanner,
+            tooltip: 'Ocultar hasta la próxima versión',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(
+              Icons.close_rounded,
+              size: 18,
+              color: BoxHomeTokens.sky700,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
