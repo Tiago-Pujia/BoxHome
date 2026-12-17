@@ -712,32 +712,57 @@ class DriveInventoryBinding {
   }
 }
 
+/// Apariencia de la interfaz elegida en **Compartir y Ajustes**.
+enum BoxHomeAppearance {
+  /// Sigue el brillo del sistema operativo (valor por defecto).
+  system,
+
+  /// Fuerza el tema claro del prototipo.
+  light,
+
+  /// Fuerza el tema oscuro (`colors.dark` de `branding/tokens.json`).
+  dark;
+
+  static BoxHomeAppearance fromName(String? name) {
+    for (final value in values) {
+      if (value.name == name) return value;
+    }
+    return BoxHomeAppearance.system;
+  }
+}
+
 /// Preferencias ergonómicas de interfaz tipo navegador web (`RNF-06`):
 /// - `uiScale`: factor de zoom (`0.8` a `1.5`, por defecto `1.0`).
 /// - `showBrowserToolbar`: oculta por defecto (`false`) los botones `← → ↻`
 ///   en la barra superior para preservar la estética de `prototipo/`.
+/// - `appearance`: tema claro, oscuro o según el sistema (por defecto).
 class BrowserUxPreferences {
   const BrowserUxPreferences({
     this.uiScale = 1.0,
     this.showBrowserToolbar = false,
+    this.appearance = BoxHomeAppearance.system,
   });
 
   final double uiScale;
   final bool showBrowserToolbar;
+  final BoxHomeAppearance appearance;
 
   BrowserUxPreferences copyWith({
     double? uiScale,
     bool? showBrowserToolbar,
+    BoxHomeAppearance? appearance,
   }) {
     return BrowserUxPreferences(
       uiScale: uiScale ?? this.uiScale,
       showBrowserToolbar: showBrowserToolbar ?? this.showBrowserToolbar,
+      appearance: appearance ?? this.appearance,
     );
   }
 
   Map<String, dynamic> toJson() => {
     'uiScale': uiScale,
     'showBrowserToolbar': showBrowserToolbar,
+    'appearance': appearance.name,
   };
 
   factory BrowserUxPreferences.fromJson(Map<String, dynamic> json) {
@@ -746,6 +771,7 @@ class BrowserUxPreferences {
     return BrowserUxPreferences(
       uiScale: clamped,
       showBrowserToolbar: (json['showBrowserToolbar'] as bool?) ?? false,
+      appearance: BoxHomeAppearance.fromName(json['appearance'] as String?),
     );
   }
 }

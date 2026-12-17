@@ -37,7 +37,7 @@ Future<bool> showDiscardUnsavedChangesDialog(BuildContext context) async {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 '¿Descartar cambios sin guardar?',
                 style: TextStyle(
                   fontSize: 17.5,
@@ -46,7 +46,7 @@ Future<bool> showDiscardUnsavedChangesDialog(BuildContext context) async {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Tenés modificaciones pendientes en el formulario abierto. Si salís ahora, esos cambios no se guardarán.',
                 style: TextStyle(
                   fontSize: 13,
@@ -213,7 +213,7 @@ class _BrowserFindBarState extends State<BrowserFindBar> {
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.manage_search_rounded,
             size: 19,
             color: BoxHomeTokens.amber700,
@@ -252,7 +252,7 @@ class _BrowserFindBarState extends State<BrowserFindBar> {
                 _focusNode.requestFocus();
               },
               borderRadius: BorderRadius.circular(8),
-              child: const Padding(
+              child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 child: Text(
                   'Limpiar',
@@ -271,7 +271,7 @@ class _BrowserFindBarState extends State<BrowserFindBar> {
             child: InkWell(
               onTap: widget.controller.closeInlineFind,
               borderRadius: BorderRadius.circular(8),
-              child: const SizedBox(
+              child: SizedBox(
                 width: 30,
                 height: 30,
                 child: Icon(

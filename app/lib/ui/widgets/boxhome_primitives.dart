@@ -47,7 +47,7 @@ class BoxHomeButton extends StatelessWidget {
         Colors.transparent,
       ),
       BoxHomeButtonVariant.dark => (
-        BoxHomeTokens.slate900,
+        BoxHomeTokens.inkSurface,
         Colors.white,
         Colors.transparent,
       ),
@@ -152,12 +152,12 @@ class BoxHomeTrashIconButton extends StatelessWidget {
         color: BoxHomeTokens.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(BoxHomeTokens.radiusSm),
-          side: const BorderSide(color: BoxHomeTokens.red200),
+          side: BorderSide(color: BoxHomeTokens.red200),
         ),
         child: InkWell(
           onTap: onPressed,
           borderRadius: BorderRadius.circular(BoxHomeTokens.radiusSm),
-          child: const SizedBox(
+          child: SizedBox(
             width: 34,
             height: 34,
             child: Icon(
@@ -367,7 +367,7 @@ class BoxHomeStatBox extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   '$value',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 20,
                                     fontWeight: FontWeight.w700,
                                     color: BoxHomeTokens.slate900,
@@ -380,7 +380,7 @@ class BoxHomeStatBox extends StatelessWidget {
                           const SizedBox(height: 6),
                           Text(
                             label,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
                               color: BoxHomeTokens.slate500,
@@ -398,7 +398,7 @@ class BoxHomeStatBox extends StatelessWidget {
                               children: [
                                 Text(
                                   '$value',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 25,
                                     fontWeight: FontWeight.w700,
                                     color: BoxHomeTokens.slate900,
@@ -408,7 +408,7 @@ class BoxHomeStatBox extends StatelessWidget {
                                 const SizedBox(height: 4),
                                 Text(
                                   label,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w500,
                                     color: BoxHomeTokens.slate500,
@@ -459,7 +459,7 @@ class EmptyItemPhotoThumb extends StatelessWidget {
           color: BoxHomeTokens.slate50,
           borderRadius: BorderRadius.circular(10),
         ),
-        child: const Column(
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(

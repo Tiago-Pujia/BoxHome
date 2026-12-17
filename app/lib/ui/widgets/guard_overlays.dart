@@ -48,18 +48,18 @@ class OfflineBlockerOverlay extends StatelessWidget {
                         Container(
                           width: 64,
                           height: 64,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             color: BoxHomeTokens.red50,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.wifi_off_rounded,
                             size: 32,
                             color: BoxHomeTokens.red600,
                           ),
                         ),
                         const SizedBox(height: 14),
-                        const Text(
+                        Text(
                           'Sin conexión a Internet',
                           textAlign: TextAlign.center,
                           style: TextStyle(
@@ -71,7 +71,7 @@ class OfflineBlockerOverlay extends StatelessWidget {
                         const SizedBox(height: 8),
                         RichText(
                           textAlign: TextAlign.center,
-                          text: const TextSpan(
+                          text: TextSpan(
                             style: TextStyle(
                               fontFamily: BoxHomeTokens.fontSans,
                               fontSize: 14,
@@ -157,18 +157,18 @@ class VersionBlockerOverlay extends StatelessWidget {
                         Container(
                           width: 64,
                           height: 64,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             color: BoxHomeTokens.amber100,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.warning_amber_rounded,
                             size: 32,
                             color: BoxHomeTokens.amber700,
                           ),
                         ),
                         const SizedBox(height: 14),
-                        const Text(
+                        Text(
                           'Actualizá BoxHome para continuar',
                           textAlign: TextAlign.center,
                           style: TextStyle(
@@ -183,7 +183,7 @@ class VersionBlockerOverlay extends StatelessWidget {
                           '(esquema v$foundVersion, instalado v$supportedVersion). '
                           'Descargá la última versión de BoxHome en GitHub Releases para abrirlo de forma segura.',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             height: 1.5,
                             color: BoxHomeTokens.slate600,
@@ -248,11 +248,11 @@ class SyncLogDrawerPanel extends StatelessWidget {
       bottom: 0,
       width: 360,
       child: Material(
-        color: BoxHomeTokens.slate900,
+        color: BoxHomeFixedColors.slate900,
         elevation: 16,
         child: Container(
           decoration: const BoxDecoration(
-            border: Border(left: BorderSide(color: BoxHomeTokens.slate700)),
+            border: Border(left: BorderSide(color: BoxHomeFixedColors.slate700)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -271,7 +271,7 @@ class SyncLogDrawerPanel extends StatelessWidget {
                           Text(
                             'Monitor Técnico SQLite / Drive',
                             style: TextStyle(
-                              color: BoxHomeTokens.slate50,
+                              color: BoxHomeFixedColors.slate50,
                               fontWeight: FontWeight.w700,
                               fontSize: 14,
                             ),
@@ -280,7 +280,7 @@ class SyncLogDrawerPanel extends StatelessWidget {
                           Text(
                             'Registro real de PRAGMA user_version y .lock',
                             style: TextStyle(
-                              color: BoxHomeTokens.slate400,
+                              color: BoxHomeFixedColors.slate400,
                               fontSize: 12,
                             ),
                           ),
@@ -291,7 +291,7 @@ class SyncLogDrawerPanel extends StatelessWidget {
                       onPressed: onClose,
                       icon: const Icon(
                         Icons.close_rounded,
-                        color: BoxHomeTokens.slate300,
+                        color: BoxHomeFixedColors.slate300,
                         size: 20,
                       ),
                       tooltip: 'Cerrar monitor',
@@ -300,7 +300,7 @@ class SyncLogDrawerPanel extends StatelessWidget {
                 ),
               ),
               Container(
-                color: BoxHomeTokens.slate800,
+                color: BoxHomeFixedColors.slate800,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 12,
@@ -313,7 +313,7 @@ class SyncLogDrawerPanel extends StatelessWidget {
                       style: const TextStyle(
                         fontFamily: BoxHomeTokens.fontMono,
                         fontSize: 11.5,
-                        color: BoxHomeTokens.slate200,
+                        color: BoxHomeFixedColors.slate200,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -324,13 +324,13 @@ class SyncLogDrawerPanel extends StatelessWidget {
                       style: const TextStyle(
                         fontFamily: BoxHomeTokens.fontMono,
                         fontSize: 11.5,
-                        color: BoxHomeTokens.slate300,
+                        color: BoxHomeFixedColors.slate300,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Divider(height: 1, color: BoxHomeTokens.slate700),
+              const Divider(height: 1, color: BoxHomeFixedColors.slate700),
               Expanded(
                 child: entries.isEmpty
                     ? const Center(
@@ -340,7 +340,7 @@ class SyncLogDrawerPanel extends StatelessWidget {
                             'Aún no se registraron operaciones en esta sesión.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              color: BoxHomeTokens.slate400,
+                              color: BoxHomeFixedColors.slate400,
                               fontSize: 12.5,
                             ),
                           ),
@@ -361,9 +361,9 @@ class SyncLogDrawerPanel extends StatelessWidget {
                               vertical: 9,
                             ),
                             decoration: BoxDecoration(
-                              color: BoxHomeTokens.slate800,
+                              color: BoxHomeFixedColors.slate800,
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: BoxHomeTokens.slate700),
+                              border: Border.all(color: BoxHomeFixedColors.slate700),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -378,7 +378,7 @@ class SyncLogDrawerPanel extends StatelessWidget {
                                         fontFamily: BoxHomeTokens.fontMono,
                                         fontWeight: FontWeight.w700,
                                         fontSize: 11.5,
-                                        color: BoxHomeTokens.amber400,
+                                        color: BoxHomeFixedColors.amber400,
                                       ),
                                     ),
                                     Text(
@@ -386,7 +386,7 @@ class SyncLogDrawerPanel extends StatelessWidget {
                                       style: const TextStyle(
                                         fontFamily: BoxHomeTokens.fontMono,
                                         fontSize: 11,
-                                        color: BoxHomeTokens.amber400,
+                                        color: BoxHomeFixedColors.amber400,
                                       ),
                                     ),
                                   ],
@@ -396,7 +396,7 @@ class SyncLogDrawerPanel extends StatelessWidget {
                                   e.detail,
                                   style: const TextStyle(
                                     fontSize: 12,
-                                    color: BoxHomeTokens.slate100,
+                                    color: BoxHomeFixedColors.slate100,
                                     height: 1.35,
                                   ),
                                 ),
@@ -483,8 +483,11 @@ class _BoxHomeToastOverlayState extends State<BoxHomeToastOverlay> {
             color: Colors.transparent,
             child: Container(
               decoration: BoxDecoration(
-                color: BoxHomeTokens.slate900,
+                color: BoxHomeFixedColors.slate900,
                 borderRadius: BorderRadius.circular(12),
+                border: BoxHomeTokens.isDark
+                    ? Border.all(color: BoxHomeFixedColors.slate700)
+                    : null,
                 boxShadow: BoxHomeTokens.floatShadow,
               ),
               clipBehavior: Clip.antiAlias,
@@ -567,12 +570,12 @@ class _ToastActionButtonState extends State<_ToastActionButton> {
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
           decoration: BoxDecoration(
             color: _hovered
-                ? BoxHomeTokens.amber500
+                ? BoxHomeFixedColors.amber500
                 : const Color(0x29F59E0B),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: _hovered
-                  ? BoxHomeTokens.amber500
+                  ? BoxHomeFixedColors.amber500
                   : const Color(0x73F59E0B),
             ),
           ),
@@ -580,8 +583,8 @@ class _ToastActionButtonState extends State<_ToastActionButton> {
             widget.label,
             style: TextStyle(
               color: _hovered
-                  ? BoxHomeTokens.slate900
-                  : BoxHomeTokens.amber500,
+                  ? BoxHomeFixedColors.slate900
+                  : BoxHomeFixedColors.amber500,
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
             ),
