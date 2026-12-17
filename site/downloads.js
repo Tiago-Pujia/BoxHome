@@ -4,7 +4,7 @@
 (function () {
   "use strict";
 
-  var API = "https://api.github.com/repos/Tiago-Pujia/control-almacen/releases/latest";
+  var API = "https://api.github.com/repos/Tiago-Pujia/BoxHome/releases/latest";
 
   // Nombres que genera .github/workflows/release.yml.
   var patterns = {
@@ -72,7 +72,7 @@
     .catch(function () {
       setStatus(
         'No pudimos consultar la última versión. Encontrala en ' +
-        '<a href="https://github.com/Tiago-Pujia/control-almacen/releases">GitHub Releases</a>.'
+        '<a href="https://github.com/Tiago-Pujia/BoxHome/releases">GitHub Releases</a>.'
       );
     });
 })();

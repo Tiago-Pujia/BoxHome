@@ -9,7 +9,7 @@ Version:        %{_boxhome_version}
 Release:        1
 Summary:        Inventario del hogar organizado por espacios, cajas y objetos
 License:        GPL-3.0-or-later
-URL:            https://github.com/Tiago-Pujia/control-almacen
+URL:            https://github.com/Tiago-Pujia/BoxHome
 BuildArch:      %{_boxhome_arch}
 AutoReqProv:    no
 Requires:       gtk3

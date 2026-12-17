@@ -38,7 +38,7 @@ class FakeUpdateChecker implements UpdateChecker {
 ReleaseInfo releaseOf(String version) => ReleaseInfo(
   version: AppVersion.tryParse(version)!,
   pageUrl: Uri.parse(
-    'https://github.com/Tiago-Pujia/control-almacen/releases/tag/v$version',
+    'https://github.com/Tiago-Pujia/BoxHome/releases/tag/v$version',
   ),
 );
 
@@ -46,7 +46,7 @@ Map<String, dynamic> githubJson(String tag, {bool draft = false}) => {
   'tag_name': tag,
   'draft': draft,
   'html_url':
-      'https://github.com/Tiago-Pujia/control-almacen/releases/tag/$tag',
+      'https://github.com/Tiago-Pujia/BoxHome/releases/tag/$tag',
   'published_at': '2027-01-10T12:00:00Z',
   'assets': [
     {
@@ -179,7 +179,7 @@ void main() {
       expect(release.version.toString(), '0.3.0');
       expect(
         seen.url.toString(),
-        'https://api.github.com/repos/Tiago-Pujia/control-almacen/releases/latest',
+        'https://api.github.com/repos/Tiago-Pujia/BoxHome/releases/latest',
       );
       expect(seen.headers.containsKey('Authorization'), isFalse);
     });

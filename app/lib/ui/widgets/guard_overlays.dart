@@ -132,7 +132,7 @@ class VersionBlockerOverlay extends StatelessWidget {
   final VoidCallback? onDownload;
 
   static final Uri _releasesUri = Uri.parse(
-    'https://github.com/Tiago-Pujia/control-almacen/releases',
+    'https://github.com/Tiago-Pujia/BoxHome/releases',
   );
 
   @override
