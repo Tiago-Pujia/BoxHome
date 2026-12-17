@@ -32,7 +32,7 @@ Bienvenido a la documentación del proyecto **BoxHome** (`control-almacen`), una
 * **Nombre oficial de la aplicación:** **BoxHome**
 * **Esquemas de Deep Link:**
   * Apertura directa de caja: `boxhome://caja/<id_caja>` (por ejemplo, `boxhome://caja/14`)
-  * Vinculación de carpeta de inventario: `boxhome://conectar?folder=<id_carpeta_drive>`
+  * Vinculación de carpeta de inventario: `boxhome://conectar?folder=<id_carpeta_drive>&db=<id_inventario_db>`
 * **Estructura proyectada del repositorio:**
 
 ```text
