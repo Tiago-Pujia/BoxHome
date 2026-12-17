@@ -56,7 +56,7 @@ Todas las rutas a continuación corresponden a la consola oficial (`https://cons
 2. Completá los campos mostrados por la consola:
    * **`Nombre de la aplicación`**: `BoxHome`
    * **`Correo electrónico de asistencia al usuario`**: correo de soporte del proyecto.
-   * **`Logotipo de la app`** (`Archivo de logotipo que debe subirse` → `Explorar`): subir el isotipo cuadrado de `branding/`.
+   * **`Logotipo de la app`** (`Archivo de logotipo que debe subirse` → `Explorar`): opcional. Subir el isotipo cuadrado de `branding/` obliga a verificar la marca antes de publicar (ver [Paso 6](#paso-6-última-etapa-publicar-la-app-en-producción-authaudience)); si no querés esperar esa verificación, dejalo vacío.
    * **`Dominio de la app`**:
      * **`Página principal de la aplicación`**: URL del sitio informativo (GitHub Pages / repositorio).
      * **`Vínculo a la Política de Privacidad de la aplicación`**: enlace público a la política de privacidad explicando el uso acotado a la carpeta del inventario en Drive.
@@ -90,9 +90,9 @@ En el menú lateral, abrí **`Público`** (`/auth/audience`):
 * **Durante desarrollo / pruebas privadas (`Prueba`):**
   * Podés mantener la aplicación en estado **Prueba** y listar los correos autorizados en `Usuarios de prueba` (máximo 100 usuarios).
   * **Limitación clave:** mientras permanezca en *Prueba*, Google hace caducar los *refresh tokens* cada **7 días** (no se pierde ningún dato; simplemente pide volver a tocar *"Iniciar sesión con Google Drive"*).
-* **Para uso continuo o lanzamiento público (`En producción`):**
-  * Pulsá **Publicar aplicación** para pasar a **`En producción`**. Esto elimina el vencimiento de 7 días y permite que cualquier persona agregada con **Agregar persona** inicie sesión sin tener que cargarla en *Usuarios de prueba*.
-  * Completá luego las comprobaciones gratuitas en **`Centro de verificación`** (`/auth/verification`): **`Branding status`** (`Ver información de la marca`) y **`Data access status`** (`Ver acceso a los datos`). Como se utiliza exclusivamente `.../auth/drive.file` (no sensible), **no hay auditoría CASA paga** ni límite operativo de usuarios una vez aprobada.
+* **Para uso continuo o lanzamiento público (`En producción`):** se hace como **última etapa**, una vez que todo funciona en *Prueba*. Ver [Paso 6](#paso-6-última-etapa-publicar-la-app-en-producción-authaudience).
+
+> ⚠️ Si al iniciar sesión Google muestra *"BoxHome no completó el proceso de verificación de Google… Error 403: access_denied"*, la app sigue en **Prueba** y esa cuenta no figura en `Usuarios de prueba`: agregala ahí (`+ Add users`) o publicá la app (Paso 6).
 
 ![Google Auth Platform — Público y límite de usuarios de OAuth](imgs/gcp_3_oauth_publico.png)
 
@@ -142,6 +142,22 @@ Y compilá pasando `--dart-define-from-file="$HOME/.config/boxhome/oauth_defines
 flutter build linux --release --dart-define-from-file="$HOME/.config/boxhome/oauth_defines.json"
 flutter build apk --release --dart-define-from-file="$HOME/.config/boxhome/oauth_defines.json"
 ```
+
+---
+
+### Paso 6 (última etapa): Publicar la app en producción (`/auth/audience`)
+
+Hacelo recién cuando el inicio de sesión, la carpeta compartida, Google Picker y el modo solo lectura ya funcionen con los `Usuarios de prueba`.
+
+1. Abrí **`Google Auth Platform → Público`** ([`/auth/audience`](https://console.cloud.google.com/auth/audience)) con el proyecto de BoxHome seleccionado.
+2. En **`Estado de publicación`**, pulsá **Publicar aplicación** y confirmá para pasar de **`Prueba`** a **`En producción`**.
+3. Resultado:
+   * Cualquier cuenta de Google puede iniciar sesión, sin cargarla en `Usuarios de prueba` (desaparece el `Error 403: access_denied`).
+   * Los *refresh tokens* dejan de vencer a los 7 días.
+4. **Verificación:** como BoxHome solo pide `.../auth/drive.file` (no sensible), **no hace falta la verificación de alcances** ni la auditoría CASA.
+   * Si subiste un **logotipo** en [`Información de la marca`](https://console.cloud.google.com/auth/branding), Google exige **verificar la marca** en **`Centro de verificación`** ([`/auth/verification`](https://console.cloud.google.com/auth/verification)): hasta que se apruebe puede mostrarse la pantalla de *"app no verificada"*. Para evitarlo, dejá el logo vacío.
+   * Revisá antes que **`Nombre de la aplicación`** diga exactamente `BoxHome`: es lo que ve el usuario en la pantalla de consentimiento.
+5. Probá iniciar sesión con una cuenta que **no** estaba en `Usuarios de prueba` para confirmar que el acceso quedó abierto.
 
 ---
 
