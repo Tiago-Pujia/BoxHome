@@ -210,6 +210,9 @@ class DriveSyncEngine {
     if (_syncLog.length > 32) {
       _syncLog.removeRange(32, _syncLog.length);
     }
+    if (Platform.environment['BOXHOME_LOG_STDOUT'] == '1') {
+      stdout.writeln('[SYNC] $operation · $detail');
+    }
   }
 
   Future<void> _assertOnline() async {
@@ -479,8 +482,8 @@ class DriveSyncEngine {
         recordLog('LINK_FOLDER_READONLY_DENIED', details);
         throw AnonymousReadOnlyNotEnabledException(folderId, details: details);
       }
-      // Si la carpeta no se eligió en Google Picker (p. ej. vínculos viejos
-      // hechos eligiendo archivos sueltos), se sigue con los archivos elegidos.
+      // Con drive.file la carpeta del dueño no queda autorizada al elegir
+      // sus archivos en Google Picker: se sigue con los archivos elegidos.
       recordLog('LINK_FOLDER_LIST_DENIED', details);
       if (authorizedFileIds.isEmpty) {
         throw PickerAuthorizationRequiredException(folderId);

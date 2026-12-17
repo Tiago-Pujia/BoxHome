@@ -498,7 +498,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
       throw DriveApiException(
         statusCode: 401,
         message:
-            'Google rechazó la sesión de Drive (venció o fue revocada). Cerrá sesión y volvé a iniciarla con Google.',
+            'Google rechazó la sesión de Drive (venció o se cerró en otro dispositivo). Volvé a iniciar sesión: tus datos siguen en Drive.',
         rawBody: res.body,
       );
     }
@@ -702,12 +702,38 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
 
   @override
   Future<Uint8List> downloadPublicFileContent(String fileId) async {
+    // La URL pública puede servir una copia cacheada por Google (p. ej. un
+    // inventario sin las cajas recién creadas). Con Clave de API, la Drive
+    // API devuelve siempre la última versión; si falla, se usa la URL pública.
+    final apiKey = (await readOnlyApiKeyProvider?.call())?.trim() ?? '';
+    if (apiKey.isNotEmpty) {
+      try {
+        final apiRes = await _http.get(
+          Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', {
+            'alt': 'media',
+            'key': apiKey,
+          }),
+          headers: const {
+            'Referer': 'http://127.0.0.1/',
+            'Cache-Control': 'no-cache',
+          },
+        );
+        if (apiRes.statusCode >= 200 && apiRes.statusCode < 300) {
+          return apiRes.bodyBytes;
+        }
+      } catch (_) {
+        // Se sigue con la URL pública.
+      }
+    }
     final res = await _http.get(
       Uri.https('drive.usercontent.google.com', '/download', {
         'id': fileId,
         'export': 'download',
         'confirm': 't',
+        // Evita que un caché intermedio devuelva una versión vieja.
+        'nocache': DateTime.now().millisecondsSinceEpoch.toString(),
       }),
+      headers: const {'Cache-Control': 'no-cache'},
     );
     final contentType = res.headers['content-type']?.toLowerCase() ?? '';
     // Si el archivo no es público, Google responde con una página HTML (de
