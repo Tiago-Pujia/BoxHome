@@ -4,11 +4,13 @@
 # Versión y bundle se pueden pasar por entorno (lo hace el workflow de
 # GitHub Releases):
 #   BOXHOME_PKGVER=0.3.0 BOXHOME_PKGREL=1 BOXHOME_BUNDLE_DIR=/ruta/bundle makepkg -f
+# Para aarch64 se empaqueta desde x86_64 con un makepkg.conf con CARCH=aarch64
+# (package() solo copia archivos, no ejecuta el binario).
 pkgname=boxhome
 pkgver=${BOXHOME_PKGVER:-0.2.0}
 pkgrel=${BOXHOME_PKGREL:-1}
 pkgdesc="Inventario del hogar organizado por espacios, cajas y objetos en Google Drive"
-arch=('x86_64')
+arch=('x86_64' 'aarch64')
 url="https://github.com/Tiago-Pujia/control-almacen"
 license=('GPL-3.0-or-later')
 depends=('gtk3' 'libsecret' 'xdg-utils')
@@ -23,7 +25,9 @@ options=('!strip' '!debug')
 package() {
   local _repo_root
   _repo_root="$(cd "${startdir}/../../../.." && pwd)"
-  local _bundle_dir="${BOXHOME_BUNDLE_DIR:-${_repo_root}/app/build/linux/x64/release/bundle}"
+  local _flutter_arch=x64
+  [ "${CARCH}" = "aarch64" ] && _flutter_arch=arm64
+  local _bundle_dir="${BOXHOME_BUNDLE_DIR:-${_repo_root}/app/build/linux/${_flutter_arch}/release/bundle}"
   bash "${_repo_root}/app/packaging/linux/stage_tree.sh" \
     "${_bundle_dir}" "${pkgdir}" "${_repo_root}"
 }

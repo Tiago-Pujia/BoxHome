@@ -14,6 +14,19 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <!-- Íconos de línea basados en Lucide (https://lucide.dev, licencia ISC). -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect width="20" height="18" x="2" y="3" rx="2"/><path d="m7 9 3 3-3 3"/><path d="M13 15h4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  </svg>
   <header class="site-header">
     <div class="wrap">
       <a class="brand" href="./" aria-label="BoxHome, inicio">
@@ -57,32 +70,32 @@
         <p class="section-lead">Herramientas, cables, adornos de Navidad o ropa de temporada: encontralos sin abrir diez cajas ni depender de la memoria de una sola persona.</p>
         <div class="grid-3">
           <article class="card feature">
-            <div class="icon" aria-hidden="true">🔎</div>
+            <div class="icon" aria-hidden="true"><svg><use href="#i-search"/></svg></div>
             <h3>Búsqueda al instante</h3>
             <p>Escribí “taladro” y ves en qué caja y en qué lugar está, sin importar tildes ni mayúsculas.</p>
           </article>
           <article class="card feature">
-            <div class="icon" aria-hidden="true">🏷️</div>
+            <div class="icon" aria-hidden="true"><svg><use href="#i-qr"/></svg></div>
             <h3>Etiquetas con QR</h3>
             <p>Imprimí etiquetas en A4, Carta o rollo térmico de 57 mm. Escaneás el QR y se abre la caja.</p>
           </article>
           <article class="card feature">
-            <div class="icon" aria-hidden="true">👨‍👩‍👧</div>
+            <div class="icon" aria-hidden="true"><svg><use href="#i-users"/></svg></div>
             <h3>Compartido con tu familia</h3>
             <p>Invitá por Gmail para que editen, o mostrá el QR para que miren sin necesidad de cuenta.</p>
           </article>
           <article class="card feature">
-            <div class="icon" aria-hidden="true">📷</div>
+            <div class="icon" aria-hidden="true"><svg><use href="#i-camera"/></svg></div>
             <h3>Fotos livianas</h3>
             <p>Las fotos se comprimen antes de subirse y solo se descargan cuando las abrís.</p>
           </article>
           <article class="card feature">
-            <div class="icon" aria-hidden="true">🔁</div>
+            <div class="icon" aria-hidden="true"><svg><use href="#i-sync"/></svg></div>
             <h3>Sin pisarse cambios</h3>
             <p>Si dos personas guardan a la vez, BoxHome ordena los cambios para que nadie pierda lo suyo.</p>
           </article>
           <article class="card feature">
-            <div class="icon" aria-hidden="true">🗑️</div>
+            <div class="icon" aria-hidden="true"><svg><use href="#i-trash"/></svg></div>
             <h3>Papelera</h3>
             <p>Lo que borrás va primero a la papelera: podés recuperarlo o eliminarlo para siempre.</p>
           </article>
@@ -115,28 +128,33 @@
         <p class="release-status" id="release-status">Buscando la última versión…</p>
         <div class="downloads">
           <article class="card download">
-            <h3>Android</h3>
-            <p>Instalador directo <code>.apk</code>. Tu celular te va a pedir permiso para instalar apps desde el navegador.</p>
+            <header><span class="platform-icon" aria-hidden="true"><svg><use href="#i-phone"/></svg></span><h3>Android</h3></header>
+            <p>Instalador directo <code>.apk</code>. El celular te pide permiso para instalar apps desde el navegador.</p>
             <div class="files">
-              <a class="file" data-asset="android" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">Descargar .apk <small>.apk</small></a>
+              <a class="file file-main" data-asset="android" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest"><svg aria-hidden="true"><use href="#i-download"/></svg>Descargar APK <small>Universal</small></a>
+              <div class="file-row"><span>Por procesador <small>más liviano</small></span><span class="chips"><a class="chip" data-asset="android-arm64" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">ARM64</a><a class="chip" data-asset="android-armv7" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">ARMv7</a><a class="chip" data-asset="android-x64" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">x86_64</a></span></div>
             </div>
+            <p class="hint">¿No sabés cuál? El universal funciona en cualquier celular.</p>
           </article>
           <article class="card download">
-            <h3>Windows</h3>
-            <p>Instalador <code>.exe</code> para Windows 10 y 11 (64 bits). No necesita permisos de administrador.</p>
+            <header><span class="platform-icon" aria-hidden="true"><svg><use href="#i-monitor"/></svg></span><h3>Windows</h3></header>
+            <p>Instalador <code>.exe</code> para Windows 10 y 11. Se instala sin permisos de administrador.</p>
             <div class="files">
-              <a class="file" data-asset="windows" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">Descargar instalador <small>x64</small></a>
+              <a class="file file-main" data-asset="windows-x64" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest"><svg aria-hidden="true"><use href="#i-download"/></svg>Descargar instalador <small>x64</small></a>
+              <div class="file-row"><span>Otras arquitecturas <small>Windows en ARM</small></span><span class="chips"><a class="chip" data-asset="windows-arm64" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">ARM64</a></span></div>
             </div>
+            <p class="hint">¿Surface o notebook con Snapdragon? Elegí ARM64.</p>
           </article>
           <article class="card download">
-            <h3>Linux</h3>
+            <header><span class="platform-icon" aria-hidden="true"><svg><use href="#i-terminal"/></svg></span><h3>Linux</h3></header>
             <p>Paquetes nativos para tu distribución, o un <code>.tar.gz</code> portable.</p>
             <div class="files">
-              <a class="file" data-asset="deb" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">Debian / Ubuntu <small>.deb</small></a>
-              <a class="file" data-asset="rpm" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">Fedora <small>.rpm</small></a>
-              <a class="file" data-asset="arch" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">Arch Linux <small>.pkg.tar.zst</small></a>
-              <a class="file" data-asset="tar" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">Portable <small>.tar.gz</small></a>
+              <div class="file-row"><span>Debian / Ubuntu <small>.deb</small></span><span class="chips"><a class="chip" data-asset="deb-x64" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">x86_64</a><a class="chip" data-asset="deb-arm64" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">ARM64</a></span></div>
+              <div class="file-row"><span>Fedora <small>.rpm</small></span><span class="chips"><a class="chip" data-asset="rpm-x64" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">x86_64</a><a class="chip" data-asset="rpm-arm64" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">ARM64</a></span></div>
+              <div class="file-row"><span>Arch Linux <small>.pkg.tar.zst</small></span><span class="chips"><a class="chip" data-asset="arch-x64" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">x86_64</a><a class="chip" data-asset="arch-arm64" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">ARM64</a></span></div>
+              <div class="file-row"><span>Portable <small>.tar.gz</small></span><span class="chips"><a class="chip" data-asset="tar-x64" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">x86_64</a><a class="chip" data-asset="tar-arm64" href="https://github.com/Tiago-Pujia/control-almacen/releases/latest">ARM64</a></span></div>
             </div>
+            <p class="hint">¿Raspberry Pi u otra placa ARM? Elegí ARM64.</p>
           </article>
         </div>
         <div class="note">

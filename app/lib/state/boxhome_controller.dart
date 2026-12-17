@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -328,7 +329,9 @@ class BoxHomeController extends ChangeNotifier {
         platform: Platform.isAndroid
             ? UpdatePlatform.android
             : Platform.isWindows
-            ? UpdatePlatform.windows
+            ? (Abi.current() == Abi.windowsArm64
+                  ? UpdatePlatform.windowsArm64
+                  : UpdatePlatform.windows)
             : Platform.isLinux
             ? UpdatePlatform.linux
             : UpdatePlatform.other,

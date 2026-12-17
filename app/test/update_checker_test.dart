@@ -50,6 +50,16 @@ Map<String, dynamic> githubJson(String tag, {bool draft = false}) => {
   'published_at': '2027-01-10T12:00:00Z',
   'assets': [
     {
+      'name': 'BoxHome-0.3.0-android-arm64-v8a.apk',
+      'browser_download_url':
+          'https://example.test/BoxHome-0.3.0-android-arm64-v8a.apk',
+    },
+    {
+      'name': 'BoxHome-0.3.0-windows-arm64-setup.exe',
+      'browser_download_url':
+          'https://example.test/BoxHome-0.3.0-windows-arm64-setup.exe',
+    },
+    {
       'name': 'BoxHome-0.3.0-android.apk',
       'browser_download_url': 'https://example.test/BoxHome-0.3.0-android.apk',
     },
@@ -106,19 +116,26 @@ void main() {
   });
 
   group('ReleaseInfo.fromGitHubJson', () {
-    test('elige el .apk en Android y el instalador en Windows', () {
+    test('elige el .apk universal en Android y el instalador según la arquitectura en Windows', () {
       final android = ReleaseInfo.fromGitHubJson(
         githubJson('v0.3.0'),
         platform: UpdatePlatform.android,
       )!;
       expect(android.version.toString(), '0.3.0');
-      expect(android.bestUrl.path, endsWith('android.apk'));
+      // El universal, aunque haya APK por ABI antes en la lista.
+      expect(android.bestUrl.path, endsWith('/BoxHome-0.3.0-android.apk'));
 
       final windows = ReleaseInfo.fromGitHubJson(
         githubJson('v0.3.0'),
         platform: UpdatePlatform.windows,
       )!;
-      expect(windows.bestUrl.path, endsWith('setup.exe'));
+      expect(windows.bestUrl.path, endsWith('windows-x64-setup.exe'));
+
+      final windowsArm = ReleaseInfo.fromGitHubJson(
+        githubJson('v0.3.0'),
+        platform: UpdatePlatform.windowsArm64,
+      )!;
+      expect(windowsArm.bestUrl.path, endsWith('windows-arm64-setup.exe'));
     });
 
     test('en Linux abre la página de la release (depende de la distro)', () {

@@ -15,7 +15,7 @@ final Uri kBoxHomeReleasesPage = Uri.parse(
 );
 
 /// Plataforma para elegir el archivo de descarga adecuado.
-enum UpdatePlatform { android, windows, linux, other }
+enum UpdatePlatform { android, windows, windowsArm64, linux, other }
 
 /// Versión publicada en GitHub Releases.
 class ReleaseInfo {
@@ -31,9 +31,9 @@ class ReleaseInfo {
   /// Página de la release (notas de la versión y todos los archivos).
   final Uri pageUrl;
 
-  /// Descarga directa para esta plataforma, si la hay (`.apk` en Android,
-  /// instalador `.exe` en Windows). En Linux depende de la distribución, así
-  /// que se abre la página de la release.
+  /// Descarga directa para esta plataforma, si la hay (`.apk` universal en
+  /// Android, instalador `.exe` de la arquitectura en Windows). En Linux
+  /// depende de la distribución, así que se abre la página de la release.
   final Uri? downloadUrl;
 
   final DateTime? publishedAt;
@@ -60,9 +60,12 @@ class ReleaseInfo {
       final url = raw['browser_download_url'] as String?;
       if (url == null) continue;
       final matches = switch (platform) {
-        UpdatePlatform.android => name.endsWith('.apk'),
+        // El universal (`-android.apk`) sirve en ARM64, ARMv7 y x86_64.
+        UpdatePlatform.android => name.endsWith('-android.apk'),
         UpdatePlatform.windows =>
-          name.endsWith('.exe') && name.contains('windows'),
+          name.endsWith('.exe') && name.contains('windows-x64'),
+        UpdatePlatform.windowsArm64 =>
+          name.endsWith('.exe') && name.contains('windows-arm64'),
         UpdatePlatform.linux || UpdatePlatform.other => false,
       };
       if (matches) {
