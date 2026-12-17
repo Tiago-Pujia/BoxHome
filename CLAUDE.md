@@ -21,6 +21,8 @@ app/         App Flutter (Android, Linux, Windows) — código principal
 branding/    Logos, paleta y tokens.json (fuente de verdad de colores/tipografía)
 docs/        Arquitectura, BD, OAuth, status, roadmap, git_workflow, agents.md
 prototipo/   Prototipo HTML/CSS/JS DESECHADO: no tocarlo ni usarlo como referencia
+site/        Sitio informativo y de descarga (GitHub Pages); `site/build.sh` lo arma
+.github/     Workflows: ci.yml, release.yml (por tag vX.Y.Z), pages.yml
 ```
 
 Código clave en `app/lib/`:
@@ -29,7 +31,9 @@ Código clave en `app/lib/`:
 - `data/drive/` — OAuth + PKCE (`drive.file`), cliente Drive v3, motor de bloqueo `.lock`, credenciales.
 - `data/local/` — SQLite, esquema, FTS5, seed de demo.
 - `data/models/`, `data/photos/` — modelos y manejo de fotos.
-- `core/` — `connectivity/`, `deeplinks/`, `navigation/`, `pdf/`, `qr/`, `theme/`.
+- `core/` — `connectivity/`, `deeplinks/`, `navigation/`, `pdf/`, `qr/`, `theme/`, `updates/`.
+- `core/updates/` — `kBoxHomeVersion` y aviso de nuevas versiones (GitHub Releases). Los tests
+  arman el controller sin `updateChecker`: nunca salen a la red.
 - `core/theme/boxhome_tokens.dart` — tokens de diseño. **No hardcodear colores.** Ver "Tema y modo oscuro".
 - `ui/boxhome_shell.dart` — shell responsivo (escritorio `> 860 px` / móvil `<= 860 px`).
 - `ui/views/` — vistas (`almacenes_views.dart`, `secondary_views.dart`: escáner, PDF, papelera, **Compartir y Ajustes**).
@@ -73,6 +77,14 @@ sudo pacman -U boxhome-<ver>-<rel>-x86_64.pkg.tar.zst   # lo corre el usuario
 credenciales OAuth van solo por `--dart-define-from-file`; no leer ni copiar ese JSON. APK:
 `flutter build apk --release --dart-define-from-file=...`. Nunca pedir la contraseña de `sudo`:
 sugerir `! sudo pacman -U ...` o que lo corra en su terminal.
+
+### Releases
+
+- `app/packaging/` tiene las recetas que usa `release.yml` (Inno Setup, `.deb`, `.rpm`,
+  `linux/arch/PKGBUILD` versionado por `BOXHOME_PKGVER`/`BOXHOME_PKGREL`/`BOXHOME_BUNDLE_DIR`).
+- Al subir de versión, cambiar **juntos** `version:` de `pubspec.yaml` y `kBoxHomeVersion`
+  (`lib/core/updates/app_version.dart`); un test y el workflow verifican que coincidan con el tag.
+- Detalle (secretos, firma Android, Pages) en [docs/releases.md](docs/releases.md).
 
 ## Git
 

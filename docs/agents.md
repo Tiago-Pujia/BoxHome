@@ -21,6 +21,8 @@ control-almacen/
 ├── branding/           # Identidad visual, logotipos, paleta e iconos de la app
 ├── docs/               # Documentación técnica, imgs/, status, roadmap, git_workflow, agents.md
 ├── prototipo/          # Prototipo desechado: no tocar ni usar como referencia
+├── site/               # Sitio informativo y de descarga (GitHub Pages, no es cliente web)
+├── .github/workflows/  # CI, Release (por tag vX.Y.Z) y Pages — ver releases.md
 ├── LICENSE             # Licencia pública general (GPL-3.0)
 └── README.md           # Presentación general, captura e instrucciones de descarga
 ```
