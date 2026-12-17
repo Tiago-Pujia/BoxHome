@@ -6,6 +6,7 @@ import '../data/local/schema_sql.dart';
 import '../state/boxhome_controller.dart';
 import 'modals/inventory_modals.dart';
 import 'views/almacenes_views.dart';
+import 'views/onboarding_view.dart';
 import 'views/secondary_views.dart';
 import 'widgets/boxhome_primitives.dart';
 import 'widgets/browser_ux_widgets.dart';
@@ -411,6 +412,10 @@ class _BoxHomeShellState extends State<BoxHomeShell> {
                       entries: controller.syncLog,
                       onClose: () => controller.toggleSyncDrawer(false),
                     ),
+
+                  // Introducción para quien abre BoxHome por primera vez.
+                  if (controller.shouldShowOnboarding)
+                    OnboardingOverlay(controller: controller),
 
                   // Guardia RNF-04: Bloqueo obligatorio sin conectividad
                   if (!controller.isOnline)
