@@ -20,7 +20,7 @@ control-almacen/
 ├── app/                # Código fuente principal de la aplicación en Flutter
 ├── branding/           # Identidad visual, logotipos, paleta e iconos de la app
 ├── docs/               # Documentación técnica, imgs/, status, roadmap, git_workflow, agents.md
-├── prototipo/          # Prototipo temporal de interfaz previo al desarrollo de la app
+├── prototipo/          # Prototipo desechado: no tocar ni usar como referencia
 ├── LICENSE             # Licencia pública general (GPL-3.0)
 └── README.md           # Presentación general, captura e instrucciones de descarga
 ```
@@ -55,12 +55,12 @@ control-almacen/
   * Al purgar definitivamente desde **Archivados / Papelera**, eliminar también los `.jpg` correspondientes en Google Drive.
 * **OAuth restringido a `drive.file` + Google Picker:** No solicitar alcances amplios sobre todo el Drive del usuario.
 * **IA estrictamente BYOK (última fase):** La clave de Gemini API se solicita al usuario, se almacena en `flutter_secure_storage` y jamás se guarda en `inventario.db`, en Drive ni en el código fuente.
-* **Fidelidad visual estricta respecto al prototipo (`prototipo/`):**
-  * La aplicación final en Flutter (`app/`) **debe seguir muy fielmente el diseño y los estilos definidos en `prototipo/`** (`prototipo/index.html`, `prototipo/css/styles.css`, `prototipo/js/app.js`) junto con los tokens de [branding/tokens.json](../branding/tokens.json).
-  * Respetar con precisión cada margen, relleno (*padding*), separación entre tarjetas, borde, radio, sombra, jerarquía tipográfica, color, ubicación y estilo de botones (incluyendo su disposición en vista escritorio y móvil), miniaturas, estados vacíos y modales validados en el prototipo. No rediseñar ni improvisar estilos alternativos al trasladar la UI a Flutter.
+* **Consistencia visual con la app existente:**
+  * `prototipo/` está desechado y ya no es referencia de diseño. La referencia es la propia app Flutter (`app/`) junto con los tokens de [branding/tokens.json](../branding/tokens.json) (`BoxHomeTokens` y primitivas de `ui/widgets/boxhome_primitives.dart`).
+  * Mantener coherentes márgenes, rellenos (*padding*), bordes, radios, sombras, jerarquía tipográfica, colores y disposición de botones (escritorio y móvil) con las pantallas existentes. No rediseñar ni improvisar estilos alternativos.
 * **Navegación tipo navegador web en ventana única:**
   * Retroceder o avanzar en el historial (`Mouse 4`/`Mouse 5`, `Alt+←/→`, `Cmd+[/]`, Android `PopScope`) debe restaurar la vista y su `scrollOffset` desde el estado en sesión/SQLite local sin disparar descargas redundantes ni adquirir `inventario.db.lock`; únicamente `F5` / `Ctrl+R` / `Ctrl+Shift+R` o una acción explícita resincroniza contra Google Drive (siempre bajo `RNF-04`).
-  * Respetar estrictamente el foco en `EditableText`/`TextField`, cerrar capas por prioridad en `Esc`/`PopScope` (visor fullscreen → modal → buscador inline → historial), pedir confirmación ante cambios sin guardar en formularios abiertos, limpiar la pila de historial al cambiar o desvincular la carpeta de Google Drive y mantener ocultos por defecto los botones `←`, `→`, `↻` en la barra superior (activables desde Ajustes) para no romper la fidelidad con `prototipo/`.
+  * Respetar estrictamente el foco en `EditableText`/`TextField`, cerrar capas por prioridad en `Esc`/`PopScope` (visor fullscreen → modal → buscador inline → historial), pedir confirmación ante cambios sin guardar en formularios abiertos, limpiar la pila de historial al cambiar o desvincular la carpeta de Google Drive y mantener ocultos por defecto los botones `←`, `→`, `↻` en la barra superior (activables desde Ajustes) para no alterar la estética de la interfaz.
 * **Deep Links oficiales:**
   * `boxhome://caja/<id_caja>`
   * `boxhome://conectar?folder=<id_carpeta_drive>`
