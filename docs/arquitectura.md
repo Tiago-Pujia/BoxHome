@@ -50,7 +50,9 @@ Dado que el inventario reside en una carpeta compartida de Google Drive y múlti
 3. **Lectura conectada sin bloqueo:**
    Consultar cajas o buscar productos utiliza la copia local sincronizada al abrir/refrescar la app (requiriendo conexión activa), sin bloquear a otros usuarios.
 4. **Escritura verificada y liberación:**
-   Una vez adquirido el bloqueo, la app descarga la última revisión de `inventario.db`, verifica integridad (`PRAGMA integrity_check`), ejecuta la transacción SQLite, sube `inventario.db` validando su `etag` / `headRevisionId` y finalmente actualiza `inventario.db.lock` a `status: "free"`.
+   Una vez adquirido el bloqueo, la app obtiene la última revisión de `inventario.db`, verifica integridad (`PRAGMA integrity_check`), ejecuta la transacción SQLite, sube `inventario.db` validando su `etag` / `headRevisionId` y finalmente actualiza `inventario.db.lock` a `status: "free"`.
+   * **Instantánea local del remoto:** cada dispositivo guarda una copia byte a byte del último `inventario.db` que bajó o subió (`inventario.remote.db` en su espacio de trabajo). A diferencia de la copia de trabajo, nunca contiene cambios optimistas pendientes. Antes de descargar, la app pide solo los metadatos del archivo: si el `md5Checksum` remoto coincide con el de la instantánea, reutiliza esa copia y omite la descarga del contenido. Aplica tanto a las escrituras como al refresco (`F5` / `Ctrl+R`). Si Drive no informa `md5Checksum`, se descarga siempre.
+   * **Reintento seguro ante `412`:** si la subida es rechazada con `412` después de reutilizar la instantánea, la app repite una sola vez la operación con descarga completa sin soltar el `.lock`, y deja de reutilizar la instantánea en las escrituras del resto de la sesión.
 5. **Expiración por TTL (*Time-To-Live*):**
    El bloqueo expira automáticamente tras un tiempo acotado (por ejemplo, `60 segundos`), permitiendo recuperar el inventario si un dispositivo pierde red o se cierra a mitad de una operación.
 6. **Respaldo previo automático:**
@@ -66,8 +68,9 @@ Dado que el inventario reside en una carpeta compartida de Google Drive y múlti
 
 * **Compresión antes de subir:** Antes de subirse a la subcarpeta `/fotos/` de Google Drive, cada imagen se redimensiona automáticamente a un máximo de **`1600 px` en su lado mayor** y se comprime en formato **JPEG al `80%` de calidad** (~150–300 KB por foto).
 * **Referencia directa por `fileId`:** Las columnas `fotos` en SQLite almacenan un JSON array con los `fileId` de Google Drive (ej. `["1aBcDeFgHiJkLmNoPqRs"]`), manteniendo el `.db` liviano y permitiendo descargar cada foto en una única petición HTTP directa sin búsquedas por nombre.
-* **Descarga bajo demanda y caché local:** Las fotos **solo se descargan cuando el usuario las solicita** (al abrir el detalle y ver la galería), almacenándose en caché local del dispositivo para evitar descargas repetidas.
+* **Descarga bajo demanda y caché local:** Las fotos **solo se descargan cuando el usuario las solicita** (al abrir el detalle y ver la galería), con una única petición de contenido (`alt=media`, sin pedir metadatos, ya que son inmutables), almacenándose en caché local del dispositivo para evitar descargas repetidas.
 * **Purga sincronizada:** Al eliminar definitivamente un elemento desde **Archivados / Papelera**, además de borrar el registro en SQLite, la aplicación elimina de Google Drive los archivos `.jpg` asociados en `/fotos/` para no acumular espacio innecesario.
+* **Barrido de fotos huérfanas:** Si una foto se sube a `/fotos/` pero la transacción SQLite falla después, el `.jpg` queda sin referencia. Tras un refresco exitoso, con sesión de Google iniciada, sin cambios pendientes y como máximo **una vez cada 7 días por dispositivo**, la app lista `/fotos/` (paginando) y borra los archivos que no figuran en ninguna fila de `inventario.db`, incluidas las de la papelera. Solo se borran fotos con **más de 24 h** de antigüedad, para no tocar subidas de otro dispositivo cuya transacción todavía no se confirmó. Los archivos que la cuenta no puede borrar (por ejemplo, de otra cuenta) se registran en la consola de sincronización y se omiten.
 
 ---
 
