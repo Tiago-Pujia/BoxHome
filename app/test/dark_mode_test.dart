@@ -41,13 +41,13 @@ void main() {
     test('la paleta oscura usa las superficies de branding/tokens.json', () {
       expect(BoxHomeTokens.applyBrightness(Brightness.dark), isTrue);
       expect(BoxHomeTokens.isDark, isTrue);
-      expect(BoxHomeTokens.slate50, const Color(0xFF0B1120)); // dark.canvas
-      expect(BoxHomeTokens.surface, const Color(0xFF111827)); // dark.surface
-      expect(BoxHomeTokens.slate100, const Color(0xFF1E293B)); // surfaceSubtle
-      expect(BoxHomeTokens.slate200, const Color(0xFF334155)); // dark.border
-      expect(BoxHomeTokens.slate900, const Color(0xFFF8FAFC)); // textPrimary
-      expect(BoxHomeTokens.slate600, const Color(0xFFCBD5E1)); // textSecondary
-      expect(BoxHomeTokens.slate500, const Color(0xFF94A3B8)); // textMuted
+      expect(BoxHomeTokens.slate50, const Color(0xFF121214)); // dark.canvas
+      expect(BoxHomeTokens.surface, const Color(0xFF1C1C1F)); // dark.surface
+      expect(BoxHomeTokens.slate100, const Color(0xFF27272A)); // surfaceSubtle
+      expect(BoxHomeTokens.slate200, const Color(0xFF3F3F46)); // dark.border
+      expect(BoxHomeTokens.slate900, const Color(0xFFFAFAFA)); // textPrimary
+      expect(BoxHomeTokens.slate600, const Color(0xFFD4D4D8)); // textSecondary
+      expect(BoxHomeTokens.slate500, const Color(0xFFA1A1AA)); // textMuted
       // Volver a aplicar el mismo brillo no reporta cambios.
       expect(BoxHomeTokens.applyBrightness(Brightness.dark), isFalse);
     });
@@ -122,7 +122,7 @@ void main() {
       expect(BoxHomeTokens.isDark, isTrue);
       final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
       expect(app.theme!.brightness, Brightness.dark);
-      expect(app.theme!.scaffoldBackgroundColor, const Color(0xFF0B1120));
+      expect(app.theme!.scaffoldBackgroundColor, const Color(0xFF121214));
       // Sigue en la misma vista: cambiar el tema no navega ni resincroniza.
       expect(controller.view, BoxHomeView.settings);
 
