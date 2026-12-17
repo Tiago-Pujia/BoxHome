@@ -760,18 +760,18 @@ class _AlmacenEntityCard extends StatelessWidget {
               const SizedBox(height: 12),
               Divider(height: 1, color: BoxHomeTokens.slate200),
               const SizedBox(height: 10),
-              // Fila 1: Ver cajas → + Ver foto
+              // Fila 1: Editar + Ver foto
               Row(
                 children: [
                   Expanded(
                     child: BoxHomeButton(
-                      label: 'Ver cajas →',
+                      label: 'Editar',
                       small: true,
                       expandWidth: true,
-                      variant: BoxHomeButtonVariant.dark,
-                      onPressed: () => controller.navigate(
-                        BoxHomeView.almacenDetail,
-                        idAlmacen: almacen.idAlmacen,
+                      onPressed: () => showAlmacenModal(
+                        context,
+                        controller,
+                        existing: almacen,
                       ),
                     ),
                   ),
@@ -796,18 +796,18 @@ class _AlmacenEntityCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              // Fila 2: Editar + Ícono Papelera
+              // Fila 2: Ver cajas → + Ícono Papelera
               Row(
                 children: [
                   Expanded(
                     child: BoxHomeButton(
-                      label: 'Editar',
+                      label: 'Ver cajas →',
                       small: true,
                       expandWidth: true,
-                      onPressed: () => showAlmacenModal(
-                        context,
-                        controller,
-                        existing: almacen,
+                      variant: BoxHomeButtonVariant.dark,
+                      onPressed: () => controller.navigate(
+                        BoxHomeView.almacenDetail,
+                        idAlmacen: almacen.idAlmacen,
                       ),
                     ),
                   ),
@@ -1396,19 +1396,16 @@ class _CajaEntityCard extends StatelessWidget {
               const SizedBox(height: 12),
               Divider(height: 1, color: BoxHomeTokens.slate200),
               const SizedBox(height: 10),
-              // Fila 1: Abrir caja → + Ver foto
+              // Fila 1: Editar / Mover + Ver foto
               Row(
                 children: [
                   Expanded(
                     child: BoxHomeButton(
-                      label: 'Abrir caja →',
+                      label: 'Editar / Mover',
                       small: true,
                       expandWidth: true,
-                      variant: BoxHomeButtonVariant.dark,
-                      onPressed: () => controller.navigate(
-                        BoxHomeView.cajaDetail,
-                        idCaja: box.idCaja,
-                      ),
+                      onPressed: () =>
+                          showCajaModal(context, controller, existing: box),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1433,16 +1430,19 @@ class _CajaEntityCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              // Fila 2: Editar / Mover + Etiqueta PDF + Ícono Papelera
+              // Fila 2: Abrir caja → + Etiqueta PDF + Ícono Papelera
               Row(
                 children: [
                   Expanded(
                     child: BoxHomeButton(
-                      label: 'Editar / Mover',
+                      label: 'Abrir caja →',
                       small: true,
                       expandWidth: true,
-                      onPressed: () =>
-                          showCajaModal(context, controller, existing: box),
+                      variant: BoxHomeButtonVariant.dark,
+                      onPressed: () => controller.navigate(
+                        BoxHomeView.cajaDetail,
+                        idCaja: box.idCaja,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 6),
