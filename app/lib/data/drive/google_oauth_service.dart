@@ -325,11 +325,27 @@ class GoogleOAuthService {
         'No hay sesión activa de Google Drive. Iniciá sesión en Compartir y Ajustes.',
       );
     }
-    final nowUtc = _clock().toUtc();
-    if (!stored.isExpiredAt(nowUtc)) {
+    if (!stored.isExpiredAt(_clock().toUtc())) {
       return stored.accessToken;
     }
+    return _refreshAccessToken(stored);
+  }
 
+  /// Renueva el token aunque todavía no haya vencido según el reloj local.
+  /// Se usa cuando Google rechaza el token guardado con 401 (revocado o
+  /// invalidado antes de tiempo, p. ej. apps OAuth en modo "Testing").
+  Future<String> forceRefreshAccessToken() async {
+    final stored = await credentialsStore.readSessionTokens();
+    if (stored == null) {
+      throw const OAuthFlowException(
+        'No hay sesión activa de Google Drive. Iniciá sesión en Compartir y Ajustes.',
+      );
+    }
+    return _refreshAccessToken(stored);
+  }
+
+  Future<String> _refreshAccessToken(OAuthSessionTokens stored) async {
+    final nowUtc = _clock().toUtc();
     final refresh = stored.refreshToken;
     if (refresh == null || refresh.trim().isEmpty) {
       throw const OAuthFlowException(

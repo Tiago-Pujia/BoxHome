@@ -658,6 +658,71 @@ void main() {
     );
 
     test(
+      'un 401 con sesion renueva el token una vez y reenvia el pedido',
+      () async {
+        final captured = <http.Request>[];
+        var refreshes = 0;
+        final api = GoogleDriveRestApiClient(
+          accessTokenProvider: () async => 'token-viejo',
+          forceRefreshAccessToken: () async {
+            refreshes++;
+            return 'token-nuevo';
+          },
+          httpClient: MockClient((req) async {
+            captured.add(req);
+            if (req.headers['Authorization'] == 'Bearer token-viejo') {
+              return http.Response(
+                '{"error":{"code":401,"message":"Request had invalid authentication credentials."}}',
+                401,
+              );
+            }
+            return http.Response(
+              '{"id":"p1","type":"user","role":"writer","emailAddress":"a@b.com"}',
+              200,
+            );
+          }),
+        );
+
+        final perm = await api.shareWithEmail(
+          fileId: 'carpeta',
+          emailAddress: 'a@b.com',
+        );
+        expect(perm.id, equals('p1'));
+        expect(refreshes, equals(1));
+        expect(captured, hasLength(2));
+        expect(captured.last.headers['Authorization'], 'Bearer token-nuevo');
+        expect(captured.last.body, equals(captured.first.body));
+      },
+    );
+
+    test(
+      'un 401 que persiste tras renovar pide volver a iniciar sesion',
+      () async {
+        final api = GoogleDriveRestApiClient(
+          accessTokenProvider: () async => 'token-viejo',
+          forceRefreshAccessToken: () async => 'token-tambien-malo',
+          httpClient: MockClient(
+            (req) async => http.Response(
+              '{"error":{"code":401,"message":"Request had invalid authentication credentials."}}',
+              401,
+            ),
+          ),
+        );
+
+        await expectLater(
+          api.listPermissions('carpeta'),
+          throwsA(
+            isA<DriveApiException>().having(
+              (e) => e.message,
+              'message',
+              contains('volvé a iniciarla'),
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
       'EncryptedLocalVaultStore cifra en disco sin texto plano, persiste tras reinicio y detecta manipulación HMAC',
       () async {
         final dir = Directory.systemTemp.createTempSync('boxhome_vault_test_');

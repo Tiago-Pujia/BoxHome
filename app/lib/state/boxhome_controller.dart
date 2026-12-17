@@ -282,6 +282,7 @@ class BoxHomeController extends ChangeNotifier {
     );
     final driveApi = GoogleDriveRestApiClient(
       accessTokenProvider: oauth.ensureValidAccessToken,
+      forceRefreshAccessToken: oauth.forceRefreshAccessToken,
       hasUserSessionProvider: () async =>
           (await credentials.readSessionTokens()) != null,
       readOnlyApiKeyProvider: () async =>

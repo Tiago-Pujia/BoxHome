@@ -217,13 +217,77 @@ abstract interface class DriveRemoteDataSource {
 /// Implementación HTTP directa sobre Google Drive REST API v3 (`drive.file`),
 /// preservando cabeceras `ETag` e `If-Match` para bloqueo atómico y lectura
 /// anónima mediante API Key cuando una carpeta está compartida como pública lector.
+/// Si Google responde 401 a un pedido con token OAuth, renueva el token una
+/// vez y reenvía el pedido. El token guardado puede estar invalidado antes de
+/// su vencimiento local (revocación, apps en modo "Testing", reloj corrido).
+class _RetryOnUnauthorizedClient extends http.BaseClient {
+  _RetryOnUnauthorizedClient(this._inner, this._forceRefresh);
+
+  final http.Client _inner;
+  final Future<String> Function()? _forceRefresh;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final forceRefresh = _forceRefresh;
+    final hasBearer =
+        request.headers['Authorization']?.startsWith('Bearer ') ?? false;
+    if (forceRefresh == null || !hasBearer || request is! http.Request) {
+      return _inner.send(request);
+    }
+    final retryCopy = http.Request(request.method, request.url)
+      ..headers.addAll(request.headers)
+      ..followRedirects = request.followRedirects
+      ..maxRedirects = request.maxRedirects
+      ..persistentConnection = request.persistentConnection
+      ..bodyBytes = request.bodyBytes;
+    final res = await _inner.send(request);
+    if (res.statusCode != 401) return res;
+    final String token;
+    try {
+      token = await forceRefresh();
+    } catch (_) {
+      return _withRequest(res, request);
+    }
+    await res.stream.drain<void>();
+    retryCopy.headers['Authorization'] = 'Bearer $token';
+    final retried = await _inner.send(retryCopy);
+    return retried.statusCode == 401 ? _withRequest(retried, retryCopy) : retried;
+  }
+
+  /// Asegura que la respuesta lleve su pedido: `_throwHttpError` lo usa para
+  /// saber que el 401 fue con sesión OAuth (no lectura con Clave de API).
+  static http.StreamedResponse _withRequest(
+    http.StreamedResponse res,
+    http.BaseRequest request,
+  ) {
+    if (res.request != null) return res;
+    return http.StreamedResponse(
+      res.stream,
+      res.statusCode,
+      contentLength: res.contentLength,
+      request: request,
+      headers: res.headers,
+      isRedirect: res.isRedirect,
+      persistentConnection: res.persistentConnection,
+      reasonPhrase: res.reasonPhrase,
+    );
+  }
+
+  @override
+  void close() => _inner.close();
+}
+
 class GoogleDriveRestApiClient implements DriveRemoteDataSource {
   GoogleDriveRestApiClient({
     required this.accessTokenProvider,
     this.hasUserSessionProvider,
     this.readOnlyApiKeyProvider,
+    Future<String> Function()? forceRefreshAccessToken,
     http.Client? httpClient,
-  }) : _http = httpClient ?? http.Client();
+  }) : _http = _RetryOnUnauthorizedClient(
+         httpClient ?? http.Client(),
+         forceRefreshAccessToken,
+       );
 
   final Future<String> Function() accessTokenProvider;
   final Future<bool> Function()? hasUserSessionProvider;
@@ -389,6 +453,16 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
       throw DrivePreconditionFailedException(
         fileId: resourceId,
         attemptedEtag: attemptedEtag,
+      );
+    }
+    final usedOAuth =
+        res.request?.headers['Authorization']?.startsWith('Bearer ') ?? false;
+    if (res.statusCode == 401 && usedOAuth) {
+      throw DriveApiException(
+        statusCode: 401,
+        message:
+            'Google rechazó la sesión de Drive (venció o fue revocada). Cerrá sesión y volvé a iniciarla con Google.',
+        rawBody: res.body,
       );
     }
     final parsed = _parseGoogleErrorBody(res.statusCode, res.body);
