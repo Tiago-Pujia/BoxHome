@@ -544,7 +544,9 @@ class ResponsiveCardGrid extends StatelessWidget {
             children: [
               for (var i = 0; i < children.length; i++) ...[
                 if (i > 0) const SizedBox(height: 14),
-                children[i],
+                // Las tarjetas usan `Expanded` por dentro: necesitan una
+                // altura acotada, igual que en la grilla de varias columnas.
+                IntrinsicHeight(child: children[i]),
               ],
             ],
           );
