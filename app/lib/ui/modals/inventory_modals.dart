@@ -2281,7 +2281,7 @@ class _InlineExternalLinkState extends State<_InlineExternalLink> {
   }
 }
 
-/// Modal tutorial interactivo en 6 pestañas fiel a `openOauthTutorialModal` en `prototipo/`.
+/// Modal tutorial interactivo en 6 pestañas para configurar credenciales OAuth.
 Future<void> showOAuthTutorialModal(BuildContext context) async {
   var stepIdx = 0;
   final guideUri = Uri.parse(
@@ -2555,8 +2555,7 @@ Future<void> showOAuthTutorialModal(BuildContext context) async {
   );
 }
 
-/// Modal de confirmación al abrir un enlace `boxhome://conectar?folder=<ID>`
-/// (`openDeepLinkConnectModal` en `prototipo/js/app.js`).
+/// Modal de confirmación al abrir un enlace `boxhome://conectar?folder=<ID>`.
 Future<void> showSharedFolderInviteModal(
   BuildContext context,
   BoxHomeController controller,

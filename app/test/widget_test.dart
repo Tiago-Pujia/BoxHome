@@ -38,7 +38,7 @@ Future<BoxHomeController> _createTestController({
 
 void main() {
   testWidgets(
-    'renderiza jerarquía fiel al prototipo y bloquea UI ante caída de red (RNF-04)',
+    'renderiza la jerarquía de inicio y bloquea UI ante caída de red (RNF-04)',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1280, 840);
       tester.view.devicePixelRatio = 1.0;
@@ -242,7 +242,7 @@ void main() {
   );
 
   testWidgets(
-    'hover de barra lateral usa colores exactos del prototipo sin grises intermedios ni resaltado múltiple',
+    'hover de barra lateral usa colores exactos de los tokens sin grises intermedios ni resaltado múltiple',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1280, 840);
       tester.view.devicePixelRatio = 1.0;

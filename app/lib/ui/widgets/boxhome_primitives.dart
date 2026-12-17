@@ -439,8 +439,7 @@ class BoxHomeStatBox extends StatelessWidget {
   }
 }
 
-/// Marco vacío de miniatura (`68×60`) con texto `"No hay ninguna foto"`,
-/// fiel a `.item-row__thumb--empty` en `prototipo/css/styles.css`.
+/// Marco vacío de miniatura (`68×60`) con texto `"No hay ninguna foto"`.
 class EmptyItemPhotoThumb extends StatelessWidget {
   const EmptyItemPhotoThumb({super.key});
 

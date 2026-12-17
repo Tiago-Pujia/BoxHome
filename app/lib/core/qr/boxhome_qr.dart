@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/boxhome_tokens.dart';
 
 /// Generador QR puro en Dart (ISO/IEC 18004, modo Byte, ECC Nivel M, V1–V8),
-/// portado fielmente desde `prototipo/js/qr.js` sin dependencias externas.
+/// sin dependencias externas.
 class BoxHomeQrMatrix {
   const BoxHomeQrMatrix({required this.size, required this.modules});
 
