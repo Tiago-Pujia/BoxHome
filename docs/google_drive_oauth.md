@@ -89,7 +89,7 @@ En el menú lateral, abrí **`Público`** (`/auth/audience`):
 * **`Tipo de usuario`**: **`Usuarios externos`** (`Marcar como interno` permanece deshabilitado fuera de organizaciones de Google Workspace).
 * **Durante desarrollo / pruebas privadas (`Prueba`):**
   * Podés mantener la aplicación en estado **Prueba** y listar los correos autorizados en `Usuarios de prueba` (máximo 100 usuarios).
-  * **Limitación clave:** mientras permanezca en *Prueba*, Google hace caducar los *refresh tokens* cada **7 días** (no se pierde ningún dato; simplemente pide volver a tocar *"Iniciar sesión con Google Drive"*).
+  * **Limitación clave:** mientras permanezca en *Prueba*, Google hace caducar los *refresh tokens* cada **7 días** (no se pierde ningún dato; simplemente pide volver a tocar *"Conectar con Google Drive"*).
 * **Para uso continuo o lanzamiento público (`En producción`):** se hace como **última etapa**, una vez que todo funciona en *Prueba*. Ver [Paso 6](#paso-6-última-etapa-publicar-la-app-en-producción-authaudience).
 
 > ⚠️ Si al iniciar sesión Google muestra *"BoxHome no completó el proceso de verificación de Google… Error 403: access_denied"*, la app sigue en **Prueba** y esa cuenta no figura en `Usuarios de prueba`: agregala ahí (`+ Add users`) o publicá la app (Paso 6).
@@ -106,7 +106,7 @@ Abrí **`Google Auth Platform → Clientes`** (`/auth/clients`) y tocá **`+ Cre
 1. Seleccioná **`Tipo de aplicación *`: `App de escritorio`**.
 2. Asigná **`Nombre *`**: `BoxHome` y pulsá **Crear**.
 3. Al finalizar, tocá **Descargar JSON** para bajar el archivo `client_secret_*.json` (bloque `"installed"`).
-4. En **BoxHome → Compartir y Ajustes → Configurar credenciales OAuth / Picker**, tocá **Cargar archivo JSON** y seleccioná ese archivo para autocompletar **Client ID Escritorio**, **Client Secret Escritorio** y el **Número de Proyecto GCP (App ID)** sin copiarlos a mano.
+4. *(Solo en compilaciones sin credenciales embebidas, ver 5.3)* En **BoxHome → Compartir y Ajustes → Configurar credenciales OAuth / Picker**, tocá **Cargar archivo JSON** y seleccioná ese archivo para autocompletar **Client ID Escritorio**, **Client Secret Escritorio** y el **Número de Proyecto GCP (App ID)** sin copiarlos a mano.
 5. En `app/` (Windows, Linux y Android), BoxHome ejecuta el flujo **OAuth 2.0 + PKCE (`S256`)** abriendo el navegador del sistema y recibiendo el código en un servidor *loopback* local (`http://127.0.0.1:<puerto>/oauth2callback`). En Android, tras completar la autorización la página redirige automáticamente a `boxhome://oauth-return` para devolver BoxHome al primer plano antes de canjear el token (evitando bloqueos DNS en segundo plano de Android/Samsung).
 
 *(Opcional: si deseás crear también un cliente nativo de tipo `Android`, cargá el `applicationId` `io.github.tiago_pujia.boxhome` y la huella SHA-1 obtenida con `keytool -keystore ruta/a/tu-keystore.jks -list -v`.)*
@@ -137,7 +137,11 @@ Para distribuir binarios (`.apk`, paquete de Arch, etc.) listos para usar por cu
 }
 ```
 
-Y compilá pasando `--dart-define-from-file="$HOME/.config/boxhome/oauth_defines.json"`:
+Los valores quedan embebidos en el binario mediante `String.fromEnvironment` (`OAuthClientConfig` en `app/lib/data/drive/drive_credentials_store.dart`). Con ellos, la sección **Credenciales de Google** (configuración manual + tutorial de 6 pasos) **no se muestra** en *Compartir y Ajustes*: el usuario final solo ve **Conectar con Google Drive**. Si se compila sin el archivo, la sección vuelve a aparecer para que cada quien use su propio proyecto de Google Cloud.
+
+> El *Client Secret* de un cliente **App de escritorio** no es confidencial para Google (cualquier binario instalado puede inspeccionarse); la protección real del flujo es **PKCE**. El archivo nunca se versiona.
+
+Compilá pasando `--dart-define-from-file="$HOME/.config/boxhome/oauth_defines.json"`:
 ```bash
 flutter build linux --release --dart-define-from-file="$HOME/.config/boxhome/oauth_defines.json"
 flutter build apk --release --dart-define-from-file="$HOME/.config/boxhome/oauth_defines.json"
@@ -163,21 +167,50 @@ Hacelo recién cuando el inicio de sesión, la carpeta compartida, Google Picker
 
 ## 4. Flujo Técnico en la App (`app/`), Compartición y Seguridad
 
-### Apertura de inventario propio vs carpeta compartida
-1. **Dispositivo creador o misma cuenta Google:**
-   * BoxHome crea la carpeta raíz en Drive y genera allí una única vez `inventario.db`, `inventario.db.lock` (`status: "free"`), `inventario.db.bak` y la subcarpeta `/fotos/`. Como los creó la propia app, `drive.file` autoriza todas las lecturas y escrituras por `fileId` sin pasos extra.
-   * Si volvés a instalar BoxHome o iniciás sesión en otro dispositivo con tu misma cuenta, el asistente **Crear o vincular carpeta en Google Drive** descubre automáticamente tus carpetas existentes (`name = 'inventario.db' and trashed = false`) para reconectarlas en 1 clic, o acepta pegar un enlace `https://drive.google.com/drive/folders/...` o `boxhome://conectar?folder=...`.
-2. **Invitar a otro integrante como Editor (**Agregar persona**):**
-   * En **Compartir y Ajustes**, tocá **Agregar persona** e ingresá el correo de Google del familiar. BoxHome otorga permiso de **Editor** (`role: writer`) sobre la carpeta mediante `POST /drive/v3/files/{folderId}/permissions`, muestra la lista de **Personas con acceso** y permite revocar permisos con `×`.
-   * El invitado escanea el QR (`boxhome://conectar?folder=<ID>&db=<ID>`), toca **Conectar dispositivo** e inicia sesión con su Google. Si es la primera vez desde esa cuenta, BoxHome abre **Google Picker automáticamente** en la pestaña **Invitación**, que muestra solo la carpeta del QR: se toca la carpeta y **Seleccionar**, una sola vez. Con `drive.file`, elegir la carpeta da acceso a su contenido (`inventario.db`, `.lock`, `.bak` y `/fotos/`), así que no hace falta elegir los archivos de a uno. Después vuelve solo a la app (`boxhome://oauth-return`).
-3. **Acceso anónimo en modo Solo lectura sin cuenta:**
-   * Está **siempre habilitado**: al vincular la carpeta (y en cada arranque con sesión) la app crea automáticamente el permiso `type: anyone, role: reader` si falta. No hay casilla para desactivarlo.
-   * El QR lleva el `fileId` de `inventario.db` (`boxhome://conectar?folder=<ID>&db=<ID>`). Sin sesión, la app baja la base y las fotos por la URL pública de descarga de Drive (`drive.usercontent.google.com/download?id=<fileId>&export=download`), sin Clave de API ni configuración en Google Cloud: alcanza con el permiso `anyone: reader`. Si la carpeta no es pública, Google responde con una página HTML y la app muestra el aviso con **Iniciar sesión**.
-   * Limitaciones: sin metadatos, el lector anónimo ve la carpeta como *Inventario Compartido* y baja la base completa en cada actualización (`F5`). Los QR viejos sin `db` usan la Clave de API como antes.
-   * Quien escanee el QR desde una app recién instalada puede elegir **Ver sin cuenta (solo lectura)** para explorar almacenes, cajas, búsqueda FTS5 y fotos sin iniciar sesión. Todas las escrituras permanecen bloqueadas y se muestra una barra superior con el botón **Iniciar sesión para editar** para promover el acceso cuando quiera.
-4. **Sincronización optimista en segundo plano y protocolo `.lock`:**
-   * Las escrituras actualizan SQLite local al instante y se encolan de forma serializada hacia Google Drive mostrando el avance porcentual (`Subiendo cambios · XX%`) en la barra superior.
-   * Cada escritura en Drive continúa regida estrictamente por el protocolo optimista de [arquitectura.md](arquitectura.md#3-protocolo-de-sincronización-bloqueo-y-versionado) (`If-Match: <etag>` sobre `lock_file_id`, TTL `60s`, verificación `PRAGMA integrity_check` y control hacia adelante con `PRAGMA user_version`).
+### Flujo de usuario
+
+El objetivo es que nadie tenga que entender Drive, carpetas ni IDs: **un botón para el dueño y un QR para los invitados**. La entrada a un inventario ajeno es **únicamente** por el QR o el enlace `boxhome://conectar?folder=<ID>&db=<ID>` (no se pegan IDs ni enlaces web de Drive). Quien abre la app por primera vez ve antes una **introducción de 6 pantallas** que se puede omitir (no aparece si se entra por una invitación).
+
+#### 1. Dueño, primera vez
+1. **Compartir y Ajustes → Conectar con Google Drive** → login de Google en el navegador (permiso `drive.file`).
+2. Al volver, `setUpInventoryAfterSignIn()` busca inventarios de la cuenta (`name = 'inventario.db' and trashed = false`, ordenados por `modifiedTime desc`).
+3. Si no hay ninguno, aparece el aviso **"Todavía no tenés un inventario"**:
+   * **Crear mi inventario** → crea la carpeta `BoxHome — Inventario Familiar` con `inventario.db`, `inventario.db.lock` (`"free"`), `inventario.db.bak` y `/fotos/`, y activa en segundo plano el permiso `anyone: reader`. Como los creó la propia app, `drive.file` autoriza todas las lecturas y escrituras por `fileId` sin pasos extra.
+   * **Me invitaron: escanear QR** → no crea nada y abre el escáner. Evita que un invitado que tocó "Conectar" sin el QR termine con un inventario vacío propio (bajo `drive.file` la app no ve carpetas ajenas hasta autorizarlas en Picker).
+4. Desde Ajustes, el botón explícito **Crear inventario en Google Drive** crea directamente, sin el aviso.
+
+#### 2. Dueño en otro dispositivo o tras reinstalar
+1. **Conectar con Google Drive** con la misma cuenta.
+2. Si hay un inventario, se vincula solo. Si hay varios, se abre el más reciente y un aviso indica que se puede cambiar en **Compartir y Ajustes → Cambiar de inventario** (lista los inventarios propios o crea uno nuevo).
+
+#### 3. Invitar a un editor
+* **Dueño:** **Personas con acceso → Agregar persona** → correo de Google. BoxHome otorga `role: writer` (`POST /drive/v3/files/{folderId}/permissions`) y Drive envía un correo con un mensaje (`emailMessage`) que incluye el enlace de invitación y las instrucciones. Luego puede mostrarle el QR de **Compartir inventario**. Los permisos se revocan con `×`.
+* **Invitado:**
+  1. Instala BoxHome y escanea el QR (o abre el enlace) → modal **Vincular inventario compartido** → **Conectar dispositivo**.
+  2. Login con su Google.
+  3. **Google Picker** se abre solo en la pestaña **Invitación**, que muestra únicamente la carpeta del QR: la toca y **Seleccionar**. Ocurre **una sola vez por cuenta**. Con `drive.file`, elegir la carpeta da acceso a su contenido (`inventario.db`, `.lock`, `.bak` y `/fotos/`), así que no hace falta elegir los archivos de a uno. Después vuelve solo a la app (`boxhome://oauth-return`).
+  4. Queda conectado con permiso de edición.
+* **Si el dueño no lo agregó como editor:** puede ver el inventario, pero al intentar un cambio Google rechaza la escritura (`403`) y la app avisa que el dueño todavía no le dio permiso para editar; el cambio se descarta y se vuelve a bajar la base.
+
+#### 4. Ver sin cuenta (solo lectura)
+1. Escanea el QR → **Ver sin cuenta (solo lectura)**.
+2. Navega almacenes, cajas, búsqueda FTS5 y fotos; las escrituras quedan bloqueadas y una barra superior ofrece **Iniciar sesión para editar**.
+3. Si después inicia sesión (y el dueño lo agregó como editor), se vincula la misma carpeta (con Picker la primera vez) sin volver a escanear.
+
+Detalles técnicos:
+* El permiso `type: anyone, role: reader` está **siempre habilitado**: se crea al vincular la carpeta y se verifica en cada arranque con sesión. No hay casilla para desactivarlo.
+* El QR lleva el `fileId` de `inventario.db`. Sin sesión, la app baja la base y las fotos por la URL pública de descarga de Drive (`drive.usercontent.google.com/download?id=<fileId>&export=download`), sin Clave de API ni configuración en Google Cloud. Si la carpeta no es pública, Google responde con una página HTML y la app muestra el aviso con **Iniciar sesión**.
+* Limitaciones: sin metadatos, el lector anónimo ve la carpeta como *Inventario Compartido* y baja la base completa en cada actualización (`F5` o deslizar hacia abajo). Los QR viejos sin `db` usan la Clave de API como antes.
+
+#### 5. Qué muestra *Compartir y Ajustes*
+* **Sin inventario vinculado:** solo **Google Drive** (Conectar / Crear inventario / Me invitaron) y **Apariencia**. Las tarjetas **Compartir inventario** y **Personas con acceso** aparecen recién cuando hay un inventario.
+* **Con inventario:** Compartir (QR, copiar enlace, guardar PNG), Personas con acceso (solo dueño/editores, no invitados de solo lectura), Google Drive (Sincronizar ahora, Cambiar de inventario, Abrir carpeta en Google Drive, Cerrar sesión) y Apariencia (tema, zoom, controles de la barra y **Ver introducción**).
+* **Credenciales de Google** (configuración manual y tutorial) solo si la app se compiló sin credenciales embebidas (ver 5.3).
+
+### Sincronización optimista en segundo plano y protocolo `.lock`
+
+* Las escrituras actualizan SQLite local al instante y se encolan de forma serializada hacia Google Drive mostrando el avance porcentual (`Subiendo cambios · XX%`) en la barra superior.
+* Cada escritura en Drive continúa regida estrictamente por el protocolo optimista de [arquitectura.md](arquitectura.md#3-protocolo-de-sincronización-bloqueo-y-versionado) (`If-Match: <etag>` sobre `lock_file_id`, TTL `60s`, verificación `PRAGMA integrity_check` y control hacia adelante con `PRAGMA user_version`).
 
 ### Reglas de seguridad para credenciales y secretos (Regla 4 de `agents.md`)
 * **Nunca commitear** archivos `client_secret_*.json`, `oauth_defines.json`, `.jks` / `.keystore`, contraseñas ni tokens en el repositorio Git.
