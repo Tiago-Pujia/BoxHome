@@ -630,6 +630,13 @@ class GoogleOAuthService {
     button { width:100%; background:#D97706; color:#FFF; border:none; border-radius:12px; padding:14px 16px; font-size:16px; font-weight:700; cursor:pointer; }
     button:disabled { opacity:0.55; cursor:default; }
     #status { margin:14px 0 0; text-align:center; font-weight:600; }
+    button.secondary { background:transparent; color:var(--muted); border:1px solid var(--border); margin-top:10px; font-weight:600; }
+    .steps { list-style:none; margin:0 0 14px; padding:0; }
+    .steps li { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px; margin-bottom:4px; }
+    .steps li.next { background:var(--note); }
+    .steps li.done b { color:#16A34A; }
+    .steps .mark { width:18px; text-align:center; font-weight:700; }
+    .steps .opt { font-size:13px; }
   </style>
   <script src="https://apis.google.com/js/api.js"></script>
 </head>
@@ -637,14 +644,11 @@ class GoogleOAuthService {
   <div class="card">
     <span class="pill">BoxHome · Paso único</span>
     <h2>Confirmá el inventario compartido</h2>
-    <p>Google necesita que marques los archivos del inventario una sola vez para que BoxHome pueda abrirlos con tu cuenta.</p>
-    <ol>
-      <li>Tocá <b>Elegir archivos</b>.</li>
-      <li>Marcá <b>todos</b> los elementos de la lista: <b>inventario.db</b>, <b>inventario.db.lock</b>, <b>inventario.db.bak</b> y <b>fotos</b>.</li>
-      <li>Tocá <b>Seleccionar</b>. Volvés solo a BoxHome.</li>
-    </ol>
-    <div class="note">Si Google te pide iniciar sesión, usá la misma cuenta con la que entraste a BoxHome.</div>
+    <p>Google necesita que toques cada archivo del inventario una sola vez para que BoxHome pueda abrirlo con tu cuenta. El selector se abre una vez por archivo.</p>
+    <ul id="steps" class="steps"></ul>
+    <div class="note">En cada vuelta tocá el archivo que te pide el título y después <b>Seleccionar</b>. Si Google te pide iniciar sesión, usá la misma cuenta con la que entraste a BoxHome.</div>
     <button id="open" type="button" disabled>Cargando…</button>
+    <button id="cancel" type="button" class="secondary">Cancelar</button>
     <p id="status"></p>
   </div>
   <script>
@@ -652,85 +656,132 @@ class GoogleOAuthService {
     const DEV_KEY = $escapedKey;
     const APP_ID = $escapedAppId;
     const PARENT_ID = $escapedParent;
-    const FOLDER_MIME = 'application/vnd.google-apps.folder';
-    const REQUIRED_NAMES = ['inventario.db', 'inventario.db.lock'];
+    // Con drive.file, elegir la carpeta NO da acceso a su contenido, y el
+    // selector en celulares no deja marcar varios archivos a la vez: se pide
+    // cada archivo en una vuelta. Los obligatorios son los que BoxHome
+    // necesita para editar; los otros evitan duplicados en la carpeta.
+    const STEPS = [
+      { name: 'inventario.db', label: 'inventario.db', required: true },
+      { name: 'inventario.db.lock', label: 'inventario.db.lock', required: true },
+      { name: 'fotos', label: 'carpeta fotos', required: false },
+      { name: 'inventario.db.bak', label: 'inventario.db.bak', required: false },
+    ];
+    const picked = new Map();
+    let folderId = PARENT_ID;
+    let finished = false;
     const openBtn = document.getElementById('open');
+    const cancelBtn = document.getElementById('cancel');
     const statusEl = document.getElementById('status');
+    const stepsEl = document.getElementById('steps');
+
+    const nextStep = () => STEPS.find(st => !picked.has(st.name));
+    const requiredDone = () => STEPS.every(st => !st.required || picked.has(st.name));
+
+    function render() {
+      stepsEl.innerHTML = '';
+      const next = nextStep();
+      for (const st of STEPS) {
+        const li = document.createElement('li');
+        const done = picked.has(st.name);
+        li.className = done ? 'done' : (st === next ? 'next' : '');
+        li.innerHTML = '<span class="mark">' + (done ? '✓' : '○') + '</span><b></b>' +
+          (st.required ? '' : ' <span class="opt">(si aparece)</span>');
+        li.querySelector('b').textContent = st.label;
+        stepsEl.appendChild(li);
+      }
+      if (next && !openBtn.disabled) openBtn.textContent = 'Tocá ' + next.label;
+    }
+
+    async function postResult(body) {
+      await fetch('/picker-result', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)
+      });
+    }
+
+    async function finish() {
+      if (finished) return;
+      finished = true;
+      await postResult({
+        folderId,
+        folderName: 'Inventario Compartido',
+        fileIds: Array.from(picked.values()),
+      });
+      openBtn.style.display = 'none';
+      cancelBtn.style.display = 'none';
+      if (/Android|iPhone|iPad/i.test(navigator.userAgent || '')) {
+        statusEl.textContent = 'Listo. Volviendo a BoxHome…';
+        setTimeout(() => { window.location.href = 'boxhome://oauth-return'; }, 250);
+      } else {
+        statusEl.textContent = 'Listo. Ya podés cerrar esta pestaña y volver a BoxHome.';
+      }
+    }
 
     function launchPicker() {
-      // Si el enlace o QR ya trae la carpeta, el selector muestra solo esa
-      // carpeta: basta tocarla y Seleccionar. La vista de carpetas
-      // compartidas queda como respaldo en la segunda pestaña.
+      const next = nextStep();
+      if (!next) { finish(); return; }
+      statusEl.textContent = '';
       const sharedFoldersView = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
         .setIncludeFolders(true)
         .setSelectFolderEnabled(true)
         .setOwnedByMe(false)
-        .setMode(google.picker.DocsViewMode.LIST);
+        .setMode(google.picker.DocsViewMode.LIST)
+        .setLabel('Compartidos');
 
       let builder = new google.picker.PickerBuilder()
         .setOAuthToken(TOKEN)
         .setDeveloperKey(DEV_KEY)
         .setLocale('es-419')
-        .setTitle('Marcá todos los archivos de BoxHome');
-
-      // Con drive.file, elegir una carpeta NO da acceso a lo que tiene
-      // adentro: hay que marcar sus archivos. Si el QR trae la carpeta, la
-      // primera pestaña muestra directamente su contenido.
-      if (PARENT_ID) {
-        const inventoryView = new google.picker.DocsView(google.picker.ViewId.DOCS)
-          .setParent(PARENT_ID)
-          .setIncludeFolders(true)
-          .setSelectFolderEnabled(true)
-          .setMode(google.picker.DocsViewMode.LIST)
-          .setLabel('Inventario');
-        builder = builder.addView(inventoryView);
-      }
-      builder = builder.addView(sharedFoldersView)
         .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
-        .setCallback(async (data) => {
-          if (data.action === google.picker.Action.PICKED) {
-            const docs = data.docs || [];
-            const names = new Set(docs.map(d => d.name));
-            const missing = REQUIRED_NAMES.filter(n => !names.has(n));
-            if (missing.length) {
-              statusEl.textContent = 'Faltó marcar: ' + missing.join(', ') +
-                '. Tocá Elegir archivos y marcá todos los elementos de la lista.';
-              return;
-            }
-            const dbDoc = docs.find(d => d.name === 'inventario.db');
-            const folderId = PARENT_ID || (dbDoc && dbDoc.parentId) || '';
-            const folderName = 'Inventario Compartido';
-            const fileIds = docs.map(d => d.id);
-            await fetch('/picker-result', {
-              method: 'POST',
-              headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify({ folderId, folderName, fileIds })
-            });
-            openBtn.style.display = 'none';
-            statusEl.textContent = 'Listo. Volviendo a BoxHome…';
-            if (/Android|iPhone|iPad/i.test(navigator.userAgent || '')) {
-              setTimeout(() => { window.location.href = 'boxhome://oauth-return'; }, 250);
-            } else {
-              statusEl.textContent = 'Listo. Ya podés cerrar esta pestaña y volver a BoxHome.';
-            }
-          } else if (data.action === google.picker.Action.CANCEL) {
-            await fetch('/picker-result', {
-              method: 'POST',
-              headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify({ cancelled: true })
-            });
-            openBtn.style.display = 'none';
-            statusEl.textContent = 'No marcaste ningún archivo. Volvé a BoxHome para intentarlo de nuevo.';
+        .setTitle('Tocá ' + next.label + ' y después Seleccionar');
+      if (PARENT_ID) {
+        builder = builder.addView(
+          new google.picker.DocsView(google.picker.ViewId.DOCS)
+            .setParent(PARENT_ID)
+            .setIncludeFolders(true)
+            .setSelectFolderEnabled(true)
+            .setMode(google.picker.DocsViewMode.LIST)
+            .setLabel('Inventario'));
+      }
+      builder = builder.addView(sharedFoldersView).setCallback((data) => {
+        if (data.action === google.picker.Action.PICKED) {
+          for (const d of (data.docs || [])) {
+            picked.set(d.name || d.id, d.id);
+            if (d.name === 'inventario.db' && d.parentId && !folderId) folderId = d.parentId;
           }
-        });
+          render();
+          if (nextStep()) {
+            setTimeout(launchPicker, 350);
+          } else {
+            finish();
+          }
+        } else if (data.action === google.picker.Action.CANCEL) {
+          if (requiredDone()) {
+            finish();
+            return;
+          }
+          const missing = STEPS.filter(st => st.required && !picked.has(st.name)).map(st => st.label);
+          statusEl.textContent = 'Falta: ' + missing.join(', ') + '. Tocá el botón para seguir.';
+        }
+      });
       if (APP_ID) builder = builder.setAppId(APP_ID);
       builder.build().setVisible(true);
     }
 
     openBtn.addEventListener('click', launchPicker);
+    cancelBtn.addEventListener('click', async () => {
+      if (finished) return;
+      finished = true;
+      await postResult({ cancelled: true });
+      openBtn.style.display = 'none';
+      cancelBtn.style.display = 'none';
+      statusEl.textContent = 'Cancelado. Volvé a BoxHome para intentarlo de nuevo.';
+    });
+    render();
     gapi.load('picker', { callback: () => {
       openBtn.disabled = false;
-      openBtn.textContent = 'Elegir archivos';
+      render();
     }});
   </script>
 </body>
