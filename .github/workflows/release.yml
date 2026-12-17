@@ -1,0 +1,266 @@
+name: Release
+
+# Publica una versión en GitHub Releases al empujar un tag `vX.Y.Z` desde `main`.
+# Ver docs/releases.md (secretos, firma Android y pasos).
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag existente a (re)publicar, p. ej. v0.3.0'
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+  RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  version:
+    name: Verificar versión y tests
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+      - id: v
+        name: Tag == pubspec.yaml == kBoxHomeVersion
+        run: |
+          pubspec="$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' app/pubspec.yaml)"
+          dart_const="$(sed -n "s/^const String kBoxHomeVersion = '\(.*\)';/\1/p" app/lib/core/updates/app_version.dart)"
+          tag="${RELEASE_TAG#v}"
+          echo "tag=$tag pubspec=$pubspec dart=$dart_const"
+          if [ "$tag" != "$pubspec" ] || [ "$tag" != "$dart_const" ]; then
+            echo "::error::El tag ($tag), pubspec.yaml ($pubspec) y kBoxHomeVersion ($dart_const) deben coincidir."
+            exit 1
+          fi
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+          if [[ "$tag" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Dependencias de sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsqlite3-dev libgtk-3-dev libsecret-1-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+  android:
+    name: Android (.apk)
+    needs: version
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Credenciales OAuth (dart-define)
+        env:
+          OAUTH_DEFINES: ${{ secrets.BOXHOME_OAUTH_DEFINES }}
+        run: |
+          if [ -z "$OAUTH_DEFINES" ]; then
+            echo "::error::Falta el secreto BOXHOME_OAUTH_DEFINES."
+            exit 1
+          fi
+          printf '%s' "$OAUTH_DEFINES" > "$RUNNER_TEMP/oauth_defines.json"
+      - name: Keystore de firma
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Falta el secreto ANDROID_KEYSTORE_BASE64: un APK firmado con la clave de depuración no sirve para publicar."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/boxhome-release.jks"
+          cat > android/key.properties <<PROPS
+          storeFile=$RUNNER_TEMP/boxhome-release.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          PROPS
+      - run: flutter pub get
+      - run: flutter build apk --release --dart-define-from-file="$RUNNER_TEMP/oauth_defines.json"
+      - name: Renombrar
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/BoxHome-${{ needs.version.outputs.version }}-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: app/dist/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows (instalador .exe)
+    needs: version
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Credenciales OAuth (dart-define)
+        env:
+          OAUTH_DEFINES: ${{ secrets.BOXHOME_OAUTH_DEFINES }}
+        run: |
+          if [ -z "$OAUTH_DEFINES" ]; then
+            echo "::error::Falta el secreto BOXHOME_OAUTH_DEFINES."
+            exit 1
+          fi
+          printf '%s' "$OAUTH_DEFINES" > "$RUNNER_TEMP/oauth_defines.json"
+      - run: flutter pub get
+      - run: flutter build windows --release --dart-define-from-file="$RUNNER_TEMP/oauth_defines.json"
+      - name: Incluir runtime de Visual C++
+        run: |
+          for dll in msvcp140.dll vcruntime140.dll vcruntime140_1.dll; do
+            cp "/c/Windows/System32/$dll" build/windows/x64/runner/Release/
+          done
+      - name: Instalar Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+      - name: Compilar instalador
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" `
+            "/DMyAppVersion=${{ needs.version.outputs.version }}" `
+            "/DSourceDir=$PWD\build\windows\x64\runner\Release" `
+            "/DOutputDir=$PWD\dist" `
+            packaging\windows\boxhome.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: app/dist/*.exe
+          if-no-files-found: error
+
+  linux:
+    name: Linux (.tar.gz, .deb, .rpm)
+    needs: version
+    # Ubuntu 22.04 (glibc 2.35) para que el binario corra en distros más viejas.
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+      - name: Dependencias de compilación
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev libsecret-1-dev \
+            libjsoncpp-dev rpm
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Credenciales OAuth (dart-define)
+        env:
+          OAUTH_DEFINES: ${{ secrets.BOXHOME_OAUTH_DEFINES }}
+        run: |
+          if [ -z "$OAUTH_DEFINES" ]; then
+            echo "::error::Falta el secreto BOXHOME_OAUTH_DEFINES."
+            exit 1
+          fi
+          printf '%s' "$OAUTH_DEFINES" > "$RUNNER_TEMP/oauth_defines.json"
+      - run: flutter pub get
+      - run: flutter build linux --release --dart-define-from-file="$RUNNER_TEMP/oauth_defines.json"
+      - name: Empaquetar
+        run: bash packaging/linux/build_packages.sh build/linux/x64/release/bundle "${{ needs.version.outputs.version }}" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: app/dist/*
+          if-no-files-found: error
+
+  arch:
+    name: Arch Linux (.pkg.tar.zst)
+    needs: [version, linux]
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: linux-dist
+      - name: makepkg
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          # pacman no admite '-' en pkgver: 0.3.0-beta.1 -> 0.3.0beta.1 (< 0.3.0).
+          pkgver="$(printf '%s' "$VERSION" | sed 's/-//; s/-/./g')"
+          mkdir -p bundle arch-dist
+          tar -xzf "linux-dist/boxhome-${VERSION}-linux-x86_64.tar.gz" -C bundle --strip-components=1
+          useradd -m builder
+          chown -R builder: "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE/app/packaging/linux/arch' && \
+            BOXHOME_PKGVER='$pkgver' BOXHOME_PKGREL=1 \
+            BOXHOME_BUNDLE_DIR='$GITHUB_WORKSPACE/bundle' \
+            PKGDEST='$GITHUB_WORKSPACE/arch-dist' makepkg -f --noconfirm --nodeps"
+          ls -l arch-dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch
+          path: arch-dist/*.pkg.tar.zst
+          if-no-files-found: error
+
+  publish:
+    name: Publicar en GitHub Releases
+    needs: [version, android, windows, linux, arch]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Sumas SHA-256
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: BoxHome ${{ needs.version.outputs.version }}
+          prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: dist/*

@@ -1,0 +1,29 @@
+# Maintainer: Tiago Pujia <https://github.com/Tiago-Pujia>
+#
+# Empaqueta el bundle ya compilado (`flutter build linux --release`).
+# Versión y bundle se pueden pasar por entorno (lo hace el workflow de
+# GitHub Releases):
+#   BOXHOME_PKGVER=0.3.0 BOXHOME_PKGREL=1 BOXHOME_BUNDLE_DIR=/ruta/bundle makepkg -f
+pkgname=boxhome
+pkgver=${BOXHOME_PKGVER:-0.2.0}
+pkgrel=${BOXHOME_PKGREL:-1}
+pkgdesc="Inventario del hogar organizado por espacios, cajas y objetos en Google Drive"
+arch=('x86_64')
+url="https://github.com/Tiago-Pujia/control-almacen"
+license=('GPL-3.0-or-later')
+depends=('gtk3' 'libsecret' 'xdg-utils')
+optdepends=(
+  'gnome-keyring: almacenamiento cifrado de credenciales OAuth y claves'
+  'kwallet: alternativa KDE para libsecret'
+  'xdg-desktop-portal: selector de archivos nativo del entorno'
+  'zenity: selector de archivos alternativo en entornos GTK'
+)
+options=('!strip' '!debug')
+
+package() {
+  local _repo_root
+  _repo_root="$(cd "${startdir}/../../../.." && pwd)"
+  local _bundle_dir="${BOXHOME_BUNDLE_DIR:-${_repo_root}/app/build/linux/x64/release/bundle}"
+  bash "${_repo_root}/app/packaging/linux/stage_tree.sh" \
+    "${_bundle_dir}" "${pkgdir}" "${_repo_root}"
+}
