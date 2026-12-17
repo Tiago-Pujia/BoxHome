@@ -131,6 +131,7 @@ class BoxHomeController extends ChangeNotifier {
   bool _disposed = false;
   bool _initialized = false;
   bool _isSyncing = false;
+  Future<int>? _orphanPhotoSweep;
   bool _isBackgroundSyncing = false;
   bool _isReloadingView = false;
   bool _isForcedReload = false;
@@ -1334,6 +1335,7 @@ class BoxHomeController extends ChangeNotifier {
       await syncEngine.syncReadFromDrive();
       _driveBinding = await credentialsStore.readDriveBinding();
       await _reopenLocalReadDb();
+      _maybeStartOrphanPhotoSweep();
       if (!silentToast) {
         showToast('Inventario sincronizado con Google Drive.');
       }
@@ -1345,6 +1347,34 @@ class BoxHomeController extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// Barrido de fotos huérfanas en `/fotos/` (subidas cuya transacción
+  /// falló). Corre en segundo plano tras un refresh exitoso, solo con sesión,
+  /// sin cambios pendientes y como mucho una vez cada 7 días por dispositivo.
+  void _maybeStartOrphanPhotoSweep() {
+    if (_orphanPhotoSweep != null || _disposed) return;
+    final binding = _driveBinding;
+    final readDb = _readDb;
+    if (binding == null || binding.readOnly || !isSignedIn || readDb == null) {
+      return;
+    }
+    if (_pendingSyncOps.isNotEmpty || !photoService.isOrphanSweepDue()) return;
+
+    // Las referencias salen del inventario.db recién sincronizado, antes de
+    // cualquier await, para no leer un SQLite que otra operación reemplace.
+    final referenced = readDb.allReferencedPhotoIds();
+    _orphanPhotoSweep = photoService
+        .purgeOrphanPhotos(referencedFileIds: referenced)
+        .catchError((Object e) {
+          syncEngine.recordLog('PHOTO_ORPHAN_ERROR', '$e');
+          return 0;
+        })
+        .whenComplete(() => _orphanPhotoSweep = null);
+  }
+
+  /// Espera el barrido de fotos huérfanas en curso, si lo hay (para tests).
+  @visibleForTesting
+  Future<int?> waitForOrphanPhotoSweep() async => _orphanPhotoSweep;
 
   Future<void> disconnectGoogleDrive() async {
     _pendingSyncOps.clear();

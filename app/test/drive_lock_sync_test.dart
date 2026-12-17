@@ -7,6 +7,7 @@ import 'package:boxhome/data/drive/drive_sync_engine.dart';
 import 'package:boxhome/data/drive/google_oauth_service.dart';
 import 'package:boxhome/data/local/boxhome_database.dart';
 import 'package:boxhome/state/boxhome_controller.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,7 +22,8 @@ class FakeDriveNode {
     this.parentId,
     required this.bytes,
     required this.etag,
-  });
+    DateTime? modifiedAt,
+  }) : modifiedAt = modifiedAt ?? DateTime.now().toUtc();
 
   final String id;
   final String name;
@@ -29,6 +31,7 @@ class FakeDriveNode {
   final String? parentId;
   Uint8List bytes;
   String etag;
+  DateTime modifiedAt;
   bool trashed = false;
 }
 
@@ -40,7 +43,18 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
   int _rev = 100;
   int _permSeq = 1;
   int downloadMediaCalls = 0;
+
+  /// Descargas completas de `inventario.db` (para medir la instantánea local).
+  int downloadsNamed(String name) => _downloadsByName[name] ?? 0;
+  final Map<String, int> _downloadsByName = {};
+
+  /// Si es `false`, el fake no informa `md5Checksum` (como un Drive que no lo da).
+  bool reportMd5Checksum = true;
   bool simulatePreconditionRaceOnNextPatch = false;
+
+  /// Responde `412` una sola vez al próximo PATCH de ese `fileId` (cambiando
+  /// solo su ETag, no su contenido).
+  String? preconditionFailOnceForFileId;
 
   String _nextEtag() => '"etag-rev-${++_rev}"';
 
@@ -133,8 +147,7 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
     return out;
   }
 
-  @override
-  Future<DriveDownloadedFile> downloadFile(String fileId) async {
+  FakeDriveNode _readableNode(String fileId) {
     final node = _nodes[fileId];
     if (node == null || node.trashed) {
       throw DriveResourceNotAccessibleException(
@@ -143,10 +156,25 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
       );
     }
     downloadMediaCalls++;
+    _downloadsByName[node.name] = (_downloadsByName[node.name] ?? 0) + 1;
+    return node;
+  }
+
+  @override
+  Future<DriveDownloadedFile> downloadFile(
+    String fileId, {
+    DriveFileMetadata? knownMetadata,
+  }) async {
+    final node = _readableNode(fileId);
     return DriveDownloadedFile(
-      metadata: _toMeta(node),
+      metadata: knownMetadata ?? _toMeta(node),
       bytes: Uint8List.fromList(node.bytes),
     );
+  }
+
+  @override
+  Future<Uint8List> downloadFileContent(String fileId) async {
+    return Uint8List.fromList(_readableNode(fileId).bytes);
   }
 
   @override
@@ -158,6 +186,14 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
     bool keepRevisionForever = false,
   }) async {
     final node = _nodes[fileId]!;
+    if (preconditionFailOnceForFileId == fileId) {
+      preconditionFailOnceForFileId = null;
+      node.etag = _nextEtag();
+      throw DrivePreconditionFailedException(
+        fileId: fileId,
+        attemptedEtag: ifMatchEtag,
+      );
+    }
     if (simulatePreconditionRaceOnNextPatch) {
       simulatePreconditionRaceOnNextPatch = false;
       node.etag = _nextEtag();
@@ -174,7 +210,8 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
     }
     node
       ..bytes = Uint8List.fromList(bytes)
-      ..etag = _nextEtag();
+      ..etag = _nextEtag()
+      ..modifiedAt = DateTime.now().toUtc();
     return _toMeta(node);
   }
 
@@ -269,6 +306,8 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
     name: node.name,
     mimeType: node.mimeType,
     etag: node.etag,
+    md5Checksum: reportMd5Checksum ? md5.convert(node.bytes).toString() : null,
+    modifiedTimeIso: node.modifiedAt.toIso8601String(),
   );
 }
 

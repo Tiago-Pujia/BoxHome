@@ -77,6 +77,13 @@ class DriveFileMetadata {
   /// Token de versión prioritario para `If-Match` en Drive API v3 (`ETag` HTTP).
   String? get versionTag => etag ?? headRevisionId;
 
+  /// `modifiedTime` parseado a UTC, o `null` si Drive no lo informó.
+  DateTime? get modifiedTimeUtc {
+    final raw = modifiedTimeIso?.trim() ?? '';
+    if (raw.isEmpty) return null;
+    return DateTime.tryParse(raw)?.toUtc();
+  }
+
   factory DriveFileMetadata.fromJson(
     Map<String, dynamic> json, {
     String? httpHeaderEtag,
@@ -160,7 +167,16 @@ abstract interface class DriveRemoteDataSource {
   /// (aquellas que contienen un `inventario.db` activo creado o autorizado).
   Future<List<DriveFileMetadata>> findInventoryFolders();
 
-  Future<DriveDownloadedFile> downloadFile(String fileId);
+  /// Descarga metadatos + contenido. Si el llamador ya tiene los metadatos
+  /// recién leídos (`knownMetadata`), se omite la petición de metadatos.
+  Future<DriveDownloadedFile> downloadFile(
+    String fileId, {
+    DriveFileMetadata? knownMetadata,
+  });
+
+  /// Descarga únicamente el contenido (`alt=media`), en una sola petición.
+  /// Para archivos inmutables como las fotos, donde no hace falta `ETag`.
+  Future<Uint8List> downloadFileContent(String fileId);
 
   Future<DriveFileMetadata> createFileOnce({
     required String name,
@@ -419,24 +435,32 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     await getMetadata(folderId);
 
     final escapedId = folderId.replaceAll("'", r"\'");
-    final req = await _prepareReadRequest({
-      'q': "'$escapedId' in parents and trashed = false",
-      'pageSize': '100',
-      'orderBy': 'createdTime asc',
-      'fields': 'files($_kMetaFields)',
-    });
-    final res = await _http.get(
-      Uri.https('www.googleapis.com', '/drive/v3/files', req.query),
-      headers: req.headers,
-    );
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      _throwHttpError(res, resourceId: folderId);
-    }
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    final list = (data['files'] as List?) ?? const [];
-    return list
-        .map((e) => DriveFileMetadata.fromJson(e as Map<String, dynamic>))
-        .toList(growable: false);
+    final out = <DriveFileMetadata>[];
+    String? pageToken;
+    do {
+      final req = await _prepareReadRequest({
+        'q': "'$escapedId' in parents and trashed = false",
+        'pageSize': '1000',
+        'orderBy': 'createdTime asc',
+        'fields': 'nextPageToken,files($_kMetaFields)',
+        'pageToken': ?pageToken,
+      });
+      final res = await _http.get(
+        Uri.https('www.googleapis.com', '/drive/v3/files', req.query),
+        headers: req.headers,
+      );
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        _throwHttpError(res, resourceId: folderId);
+      }
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final list = (data['files'] as List?) ?? const [];
+      out.addAll(
+        list.map((e) => DriveFileMetadata.fromJson(e as Map<String, dynamic>)),
+      );
+      final next = (data['nextPageToken'] as String?)?.trim() ?? '';
+      pageToken = next.isEmpty ? null : next;
+    } while (pageToken != null);
+    return List.unmodifiable(out);
   }
 
   @override
@@ -476,9 +500,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     return folders;
   }
 
-  @override
-  Future<DriveDownloadedFile> downloadFile(String fileId) async {
-    final meta = await getMetadata(fileId);
+  Future<http.Response> _getMedia(String fileId) async {
     final req = await _prepareReadRequest({'alt': 'media'});
     final mediaRes = await _http.get(
       Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', req.query),
@@ -487,6 +509,22 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     if (mediaRes.statusCode < 200 || mediaRes.statusCode >= 300) {
       _throwHttpError(mediaRes, resourceId: fileId);
     }
+    return mediaRes;
+  }
+
+  @override
+  Future<Uint8List> downloadFileContent(String fileId) async {
+    final mediaRes = await _getMedia(fileId);
+    return mediaRes.bodyBytes;
+  }
+
+  @override
+  Future<DriveDownloadedFile> downloadFile(
+    String fileId, {
+    DriveFileMetadata? knownMetadata,
+  }) async {
+    final meta = knownMetadata ?? await getMetadata(fileId);
+    final mediaRes = await _getMedia(fileId);
     final mediaEtag = _extractEtag(mediaRes.headers);
     final mergedMeta = mediaEtag != null && mediaEtag != meta.etag
         ? DriveFileMetadata(
