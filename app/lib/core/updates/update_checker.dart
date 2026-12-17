@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import 'app_version.dart';
 
 /// Repositorio público donde se publican las versiones de BoxHome.
-const String kBoxHomeRepository = 'Tiago-Pujia/control-almacen';
+const String kBoxHomeRepository = 'Tiago-Pujia/BoxHome';
 
 /// Página de descargas (también es el destino si no hay un archivo para
 /// la plataforma actual).

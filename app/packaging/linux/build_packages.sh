@@ -51,7 +51,7 @@ Depends: libgtk-3-0 | libgtk-3-0t64, libsecret-1-0, xdg-utils
 Recommends: gnome-keyring | kwalletmanager, xdg-desktop-portal
 Suggests: zenity
 Maintainer: Tiago Pujia <https://github.com/Tiago-Pujia>
-Homepage: https://github.com/Tiago-Pujia/control-almacen
+Homepage: https://github.com/Tiago-Pujia/BoxHome
 Description: Inventario del hogar organizado por espacios, cajas y objetos
  BoxHome guarda tu inventario doméstico (lugares, cajas y cosas) en una
  carpeta de tu propio Google Drive, sin servidores ni cuentas nuevas.

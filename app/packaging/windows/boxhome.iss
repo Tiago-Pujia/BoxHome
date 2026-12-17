@@ -19,7 +19,7 @@
 
 #define MyAppName "BoxHome"
 #define MyAppExeName "boxhome.exe"
-#define MyAppUrl "https://github.com/Tiago-Pujia/control-almacen"
+#define MyAppUrl "https://github.com/Tiago-Pujia/BoxHome"
 
 [Setup]
 AppId={{66C23101-D417-4421-9B4E-26E64936684D}
