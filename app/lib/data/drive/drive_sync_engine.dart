@@ -64,13 +64,20 @@ class PickerAuthorizationRequiredException implements Exception {
 }
 
 class AnonymousReadOnlyNotEnabledException implements Exception {
-  const AnonymousReadOnlyNotEnabledException(this.folderId);
+  const AnonymousReadOnlyNotEnabledException(this.folderId, {this.details});
 
   final String folderId;
 
+  /// Respuesta de Google Drive que causó el rechazo, para diagnóstico.
+  final String? details;
+
   @override
-  String toString() =>
-      'Todavía no se puede ver este inventario sin cuenta. Iniciá sesión con Google o pedile al dueño que abra BoxHome con conexión para habilitar el acceso.';
+  String toString() {
+    const base =
+        'Todavía no se puede ver este inventario sin cuenta. Iniciá sesión con Google o pedile al dueño que abra BoxHome con conexión para habilitar el acceso.';
+    final d = details?.trim() ?? '';
+    return d.isEmpty ? base : '$base (Google: $d)';
+  }
 }
 
 class LockPayload {
@@ -413,9 +420,11 @@ class DriveSyncEngine {
     try {
       folderMeta = await remote.getMetadata(folderId);
       children = await remote.listChildrenInFolder(folderId);
-    } on DriveResourceNotAccessibleException {
+    } on DriveResourceNotAccessibleException catch (e) {
       if (readOnly) {
-        throw AnonymousReadOnlyNotEnabledException(folderId);
+        final details = 'HTTP ${e.statusCode}: ${e.details ?? 'sin detalle'}';
+        recordLog('LINK_FOLDER_READONLY_DENIED', details);
+        throw AnonymousReadOnlyNotEnabledException(folderId, details: details);
       }
       throw PickerAuthorizationRequiredException(folderId);
     }
@@ -434,7 +443,9 @@ class DriveSyncEngine {
     final lockFile = findByName('inventario.db.lock');
     if (readOnly) {
       if (dbFile == null) {
-        throw AnonymousReadOnlyNotEnabledException(folderId);
+        const details = 'la carpeta no muestra inventario.db sin cuenta';
+        recordLog('LINK_FOLDER_READONLY_DENIED', details);
+        throw AnonymousReadOnlyNotEnabledException(folderId, details: details);
       }
     } else if (dbFile == null || lockFile == null) {
       throw PickerAuthorizationRequiredException(folderId);

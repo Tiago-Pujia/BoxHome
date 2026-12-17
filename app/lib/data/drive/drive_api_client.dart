@@ -231,6 +231,16 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
   final http.Client _http;
 
   static const _kFolderMime = 'application/vnd.google-apps.folder';
+
+  /// Motivos con los que Google rechaza una Clave de API por su restricción
+  /// de aplicación (sitio web, Android, iOS o IP). No son falta de permiso
+  /// sobre la carpeta, así que no deben confundirse con ella.
+  static const _kApiKeyRestrictionReasons = {
+    'API_KEY_HTTP_REFERRER_BLOCKED',
+    'API_KEY_ANDROID_APP_BLOCKED',
+    'API_KEY_IOS_APP_BLOCKED',
+    'API_KEY_IP_ADDRESS_BLOCKED',
+  };
   // Google Drive REST API v3 no expone `etag` como campo JSON en `fields`
   // (se recibe únicamente en la cabecera HTTP `ETag`).
   static const _kMetaFields =
@@ -270,8 +280,11 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
             'Falta la Clave de API de Google para lectura sin cuenta. Iniciá sesión con Google.',
       );
     }
+    // La guía de OAuth permite restringir la clave a `http://127.0.0.1/*`
+    // (donde se sirve el puente de Picker): se envía ese Referer para que la
+    // lectura sin cuenta funcione también con esa restricción.
     return (
-      headers: const <String, String>{},
+      headers: const <String, String>{'Referer': 'http://127.0.0.1/'},
       query: {...baseQuery, 'key': apiKey},
     );
   }
@@ -313,7 +326,9 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
               if (d is Map) {
                 final dReason = (d['reason'] as String?)?.trim();
                 if (dReason == 'SERVICE_DISABLED' ||
-                    dReason == 'API_KEY_SERVICE_BLOCKED') {
+                    dReason == 'API_KEY_SERVICE_BLOCKED' ||
+                    (dReason != null &&
+                        _kApiKeyRestrictionReasons.contains(dReason))) {
                   reason = dReason;
                 }
                 final meta = d['metadata'];
@@ -327,6 +342,14 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
             return (
               message:
                   'La Clave de API no tiene habilitada "Google Drive API" en Google Cloud Console. Marcala junto a Google Picker API para habilitar lectura sin cuenta.',
+              reason: reason,
+              activationUrl: activationUrl,
+            );
+          }
+          if (reason != null && _kApiKeyRestrictionReasons.contains(reason)) {
+            return (
+              message:
+                  'La Clave de API de Google tiene una restricción de aplicación que bloquea la lectura sin cuenta ($reason). En Google Cloud Console → Credenciales, poné "Restricciones de aplicación: Ninguna" (dejá las restricciones de API en Drive + Picker).',
               reason: reason,
               activationUrl: activationUrl,
             );
@@ -373,7 +396,8 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
         resourceId != null &&
         parsed.reason != 'SERVICE_DISABLED' &&
         parsed.reason != 'API_KEY_SERVICE_BLOCKED' &&
-        parsed.reason != 'accessNotConfigured') {
+        parsed.reason != 'accessNotConfigured' &&
+        !_kApiKeyRestrictionReasons.contains(parsed.reason)) {
       throw DriveResourceNotAccessibleException(
         resourceId: resourceId,
         statusCode: res.statusCode,

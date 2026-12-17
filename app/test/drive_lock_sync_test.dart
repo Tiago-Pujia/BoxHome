@@ -614,6 +614,50 @@ void main() {
     );
 
     test(
+      'lectura sin cuenta envia Referer local con la clave y explica restricciones de la Clave de API',
+      () async {
+        final captured = <http.Request>[];
+        final api = GoogleDriveRestApiClient(
+          accessTokenProvider: () async => 'no-usar',
+          hasUserSessionProvider: () async => false,
+          readOnlyApiKeyProvider: () async => 'AIza-test',
+          httpClient: MockClient((req) async {
+            captured.add(req);
+            return http.Response(
+              '''{
+  "error": {
+    "code": 403,
+    "message": "Requests from referer <empty> are blocked.",
+    "errors": [{"reason": "forbidden"}],
+    "details": [{
+      "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+      "reason": "API_KEY_HTTP_REFERRER_BLOCKED"
+    }]
+  }
+}''',
+              403,
+            );
+          }),
+        );
+
+        await expectLater(
+          api.getMetadata('folder_publica'),
+          throwsA(
+            isA<DriveApiException>().having(
+              (e) => e.message,
+              'message',
+              contains('Restricciones de aplicación'),
+            ),
+          ),
+        );
+        final req = captured.single;
+        expect(req.url.queryParameters['key'], equals('AIza-test'));
+        expect(req.headers['Referer'], equals('http://127.0.0.1/'));
+        expect(req.headers.containsKey('Authorization'), isFalse);
+      },
+    );
+
+    test(
       'EncryptedLocalVaultStore cifra en disco sin texto plano, persiste tras reinicio y detecta manipulación HMAC',
       () async {
         final dir = Directory.systemTemp.createTempSync('boxhome_vault_test_');

@@ -1247,9 +1247,11 @@ class BoxHomeController extends ChangeNotifier {
     try {
       _publicReadOnlyPermission =
           await syncEngine.enablePublicReadOnlyAccess(folderId);
-    } catch (_) {
+    } catch (e) {
       // Sin permisos de propietario o error transitorio: se reintenta en la
-      // próxima actualización de la lista de personas con acceso.
+      // próxima actualización de la lista de personas con acceso. Queda en la
+      // consola de sync para poder diagnosticarlo.
+      syncEngine.recordLog('SHARE_PUBLIC_READONLY_ERROR', '$e');
     } finally {
       _isEnsuringPublicReadOnly = false;
     }
