@@ -359,6 +359,7 @@ class BoxHomeController extends ChangeNotifier {
     _uiScale = uxPrefs.uiScale;
     _showBrowserToolbar = uxPrefs.showBrowserToolbar;
     _appearance = uxPrefs.appearance;
+    _onboardingSeen = uxPrefs.onboardingSeen;
 
     await _reopenLocalReadDb();
 
@@ -727,8 +728,43 @@ class BoxHomeController extends ChangeNotifier {
           uiScale: _uiScale,
           showBrowserToolbar: _showBrowserToolbar,
           appearance: _appearance,
+          onboardingSeen: _onboardingSeen,
         ),
       );
+
+  // ================= INTRODUCCIÓN INICIAL =================
+
+  bool _onboardingSeen = false;
+  bool _onboardingReopened = false;
+
+  /// La introducción se muestra solo a quien abre BoxHome por primera vez:
+  /// sin sesión, sin inventario vinculado ni datos locales, y sin una
+  /// invitación pendiente (quien entra por QR ya sabe a qué viene). Desde
+  /// Ajustes se puede volver a ver.
+  bool get shouldShowOnboarding {
+    if (_onboardingReopened) return true;
+    if (_onboardingSeen || isSignedIn || _driveBinding != null) return false;
+    if (_pendingInviteModalFolderId != null) return false;
+    return activeAlmacenes.isEmpty && activeCajas.isEmpty;
+  }
+
+  /// Cierra la introducción (Omitir, Empezar o una de sus acciones) y
+  /// recuerda en este dispositivo que ya se vio.
+  Future<void> completeOnboarding() async {
+    final changed = !_onboardingSeen || _onboardingReopened;
+    _onboardingReopened = false;
+    if (!changed) return;
+    _onboardingSeen = true;
+    notifyListeners();
+    await _saveBrowserUxPreferences();
+  }
+
+  /// Vuelve a mostrar la introducción desde Ajustes.
+  void reopenOnboarding() {
+    if (_onboardingReopened) return;
+    _onboardingReopened = true;
+    notifyListeners();
+  }
 
   /// Recarga contextual de vista activa (`F5`, `Ctrl + R`, `Ctrl + Shift + R`)
   /// respetando estrictamente `RNF-04` y verificando `PRAGMA user_version`.
@@ -932,6 +968,10 @@ class BoxHomeController extends ChangeNotifier {
         _pendingPickerFolderId = folderId;
         _pendingInviteModalFolderId = folderId;
         _pendingInviteDbFileId = dbFileId;
+        // Quien entra por una invitación va directo al aviso.
+        if (_onboardingReopened || !_onboardingSeen) {
+          unawaited(completeOnboarding());
+        }
         _needsFirstInventoryChoice = false;
         syncEngine.recordLog(
           'DEEPLINK_INVITE',

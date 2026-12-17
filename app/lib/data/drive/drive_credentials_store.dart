@@ -736,26 +736,31 @@ enum BoxHomeAppearance {
 /// - `showBrowserToolbar`: oculta por defecto (`false`) los botones `← → ↻`
 ///   en la barra superior para preservar la estética de `prototipo/`.
 /// - `appearance`: tema claro, oscuro o según el sistema (por defecto).
+/// - `onboardingSeen`: si ya se vio (o se omitió) la introducción inicial.
 class BrowserUxPreferences {
   const BrowserUxPreferences({
     this.uiScale = 1.0,
     this.showBrowserToolbar = false,
     this.appearance = BoxHomeAppearance.system,
+    this.onboardingSeen = false,
   });
 
   final double uiScale;
   final bool showBrowserToolbar;
   final BoxHomeAppearance appearance;
+  final bool onboardingSeen;
 
   BrowserUxPreferences copyWith({
     double? uiScale,
     bool? showBrowserToolbar,
     BoxHomeAppearance? appearance,
+    bool? onboardingSeen,
   }) {
     return BrowserUxPreferences(
       uiScale: uiScale ?? this.uiScale,
       showBrowserToolbar: showBrowserToolbar ?? this.showBrowserToolbar,
       appearance: appearance ?? this.appearance,
+      onboardingSeen: onboardingSeen ?? this.onboardingSeen,
     );
   }
 
@@ -763,6 +768,7 @@ class BrowserUxPreferences {
     'uiScale': uiScale,
     'showBrowserToolbar': showBrowserToolbar,
     'appearance': appearance.name,
+    'onboardingSeen': onboardingSeen,
   };
 
   factory BrowserUxPreferences.fromJson(Map<String, dynamic> json) {
@@ -772,6 +778,7 @@ class BrowserUxPreferences {
       uiScale: clamped,
       showBrowserToolbar: (json['showBrowserToolbar'] as bool?) ?? false,
       appearance: BoxHomeAppearance.fromName(json['appearance'] as String?),
+      onboardingSeen: (json['onboardingSeen'] as bool?) ?? false,
     );
   }
 }

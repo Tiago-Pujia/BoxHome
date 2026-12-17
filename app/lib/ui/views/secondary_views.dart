@@ -2573,6 +2573,37 @@ class _AppearanceSettingsCard extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: BoxHomeTokens.slate50,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: BoxHomeTokens.slate200),
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                Text(
+                  'Introducción a BoxHome',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: BoxHomeTokens.slate800,
+                  ),
+                ),
+                BoxHomeButton(
+                  label: 'Ver introducción',
+                  small: true,
+                  leadingIcon: Icons.auto_stories_outlined,
+                  onPressed: controller.reopenOnboarding,
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
