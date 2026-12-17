@@ -79,9 +79,9 @@ BoxHome se distribuye de forma **100% gratuita y directa** a través de **GitHub
 
 | Plataforma | Formato de Distribución | Estado |
 | :--- | :--- | :--- |
-| **Linux (Arch / general)** | Paquetes nativos: **Arch** (`.pkg.tar.zst`), `.deb` (Debian/Ubuntu), `.rpm` (Fedora) y `.tar.gz` portable | Funcional (GitHub Releases) |
-| **Android** | Instalador directo `.apk` (con cámara QR, deep links `boxhome://` y OAuth) | Funcional (GitHub Releases) |
-| **Windows** | Instalador nativo `.exe` (por usuario, registra `boxhome://`) | Empaquetado listo (GitHub Releases) |
+| **Linux (Arch / general)** | Paquetes nativos: **Arch** (`.pkg.tar.zst`), `.deb` (Debian/Ubuntu), `.rpm` (Fedora) y `.tar.gz` portable, en x86_64 y ARM64 | Funcional (GitHub Releases) |
+| **Android** | Instalador directo `.apk` universal o por procesador (con cámara QR, deep links `boxhome://` y OAuth) | Funcional (GitHub Releases) |
+| **Windows** | Instalador nativo `.exe` x64 y ARM64 (por usuario, registra `boxhome://`) | Empaquetado listo (GitHub Releases) |
 | **iOS (iPhone) y macOS** | Documentado para evaluación futura *(sin suscripciones pagas de Apple Store)* | Futuro |
 
 Descargá la última versión desde [GitHub Releases](https://github.com/Tiago-Pujia/control-almacen/releases/latest) o el [sitio de BoxHome](https://tiago-pujia.github.io/control-almacen/). Cada versión incluye `SHA256SUMS.txt` para verificar la descarga, y la app te avisa cuando sale una nueva (*Ajustes → Versión y actualizaciones*).
