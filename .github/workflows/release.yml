@@ -58,7 +58,7 @@ jobs:
           flutter test
 
   android:
-    name: Android (.apk)
+    name: Android (.apk universal y por ABI)
     needs: version
     runs-on: ubuntu-24.04
     defaults:
@@ -105,11 +105,20 @@ jobs:
           keyPassword=$KEY_PASSWORD
           PROPS
       - run: flutter pub get
-      - run: flutter build apk --release --dart-define-from-file="$RUNNER_TEMP/oauth_defines.json"
-      - name: Renombrar
+      - name: APK universal (ARM64, ARMv7 y x86_64)
+        run: flutter build apk --release --dart-define-from-file="$RUNNER_TEMP/oauth_defines.json"
+      - name: Renombrar universal
         run: |
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/BoxHome-${{ needs.version.outputs.version }}-android.apk"
+      - name: APK por ABI (más livianos)
+        run: flutter build apk --release --split-per-abi --dart-define-from-file="$RUNNER_TEMP/oauth_defines.json"
+      - name: Renombrar por ABI
+        run: |
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            cp "build/app/outputs/flutter-apk/app-${abi}-release.apk" \
+              "dist/BoxHome-${{ needs.version.outputs.version }}-android-${abi}.apk"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: android
@@ -117,9 +126,17 @@ jobs:
           if-no-files-found: error
 
   windows:
-    name: Windows (instalador .exe)
+    name: Windows ${{ matrix.arch }} (instalador .exe)
     needs: version
-    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2022
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         working-directory: app
@@ -128,11 +145,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.RELEASE_TAG }}
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+      # Clonar el SDK funciona igual en x64 y en ARM64 (no depende de que
+      # haya un archivo precompilado para la arquitectura del runner).
+      - name: Flutter ${{ env.FLUTTER_VERSION }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --version
       - name: Credenciales OAuth (dart-define)
         env:
           OAUTH_DEFINES: ${{ secrets.BOXHOME_OAUTH_DEFINES }}
@@ -147,7 +167,7 @@ jobs:
       - name: Incluir runtime de Visual C++
         run: |
           for dll in msvcp140.dll vcruntime140.dll vcruntime140_1.dll; do
-            cp "/c/Windows/System32/$dll" build/windows/x64/runner/Release/
+            cp "/c/Windows/System32/$dll" "build/windows/${{ matrix.arch }}/runner/Release/"
           done
       - name: Instalar Inno Setup
         shell: pwsh
@@ -157,20 +177,29 @@ jobs:
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" `
             "/DMyAppVersion=${{ needs.version.outputs.version }}" `
-            "/DSourceDir=$PWD\build\windows\x64\runner\Release" `
+            "/DMyAppArch=${{ matrix.arch }}" `
+            "/DSourceDir=$PWD\build\windows\${{ matrix.arch }}\runner\Release" `
             "/DOutputDir=$PWD\dist" `
             packaging\windows\boxhome.iss
       - uses: actions/upload-artifact@v4
         with:
-          name: windows
+          name: windows-${{ matrix.arch }}
           path: app/dist/*.exe
           if-no-files-found: error
 
   linux:
-    name: Linux (.tar.gz, .deb, .rpm)
+    name: Linux ${{ matrix.arch }} (.tar.gz, .deb, .rpm)
     needs: version
-    # Ubuntu 22.04 (glibc 2.35) para que el binario corra en distros más viejas.
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 22.04 (glibc 2.35) para que el binario corra en distros más viejas.
+          - arch: x64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         working-directory: app
@@ -184,11 +213,12 @@ jobs:
           sudo apt-get install -y clang cmake ninja-build pkg-config \
             libgtk-3-dev liblzma-dev libstdc++-12-dev libsecret-1-dev \
             libjsoncpp-dev rpm
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+      - name: Flutter ${{ env.FLUTTER_VERSION }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --version
       - name: Credenciales OAuth (dart-define)
         env:
           OAUTH_DEFINES: ${{ secrets.BOXHOME_OAUTH_DEFINES }}
@@ -201,15 +231,18 @@ jobs:
       - run: flutter pub get
       - run: flutter build linux --release --dart-define-from-file="$RUNNER_TEMP/oauth_defines.json"
       - name: Empaquetar
-        run: bash packaging/linux/build_packages.sh build/linux/x64/release/bundle "${{ needs.version.outputs.version }}" dist
+        run: |
+          bash packaging/linux/build_packages.sh \
+            "build/linux/${{ matrix.arch }}/release/bundle" \
+            "${{ needs.version.outputs.version }}" dist "${{ matrix.arch }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: linux
+          name: linux-${{ matrix.arch }}
           path: app/dist/*
           if-no-files-found: error
 
   arch:
-    name: Arch Linux (.pkg.tar.zst)
+    name: Arch Linux (.pkg.tar.zst x86_64 y aarch64)
     needs: [version, linux]
     runs-on: ubuntu-24.04
     container: archlinux:base-devel
@@ -219,22 +252,31 @@ jobs:
           ref: ${{ env.RELEASE_TAG }}
       - uses: actions/download-artifact@v4
         with:
-          name: linux
+          pattern: linux-*
           path: linux-dist
+          merge-multiple: true
       - name: makepkg
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           # pacman no admite '-' en pkgver: 0.3.0-beta.1 -> 0.3.0beta.1 (< 0.3.0).
           pkgver="$(printf '%s' "$VERSION" | sed 's/-//; s/-/./g')"
-          mkdir -p bundle arch-dist
-          tar -xzf "linux-dist/boxhome-${VERSION}-linux-x86_64.tar.gz" -C bundle --strip-components=1
           useradd -m builder
+          mkdir -p arch-dist
+          for carch in x86_64 aarch64; do
+            mkdir -p "bundle-$carch"
+            tar -xzf "linux-dist/boxhome-${VERSION}-linux-${carch}.tar.gz" -C "bundle-$carch" --strip-components=1
+            # package() solo copia archivos: se puede empaquetar aarch64 desde x86_64.
+            sed "s/^CARCH=.*/CARCH=\"$carch\"/" /etc/makepkg.conf > "makepkg-$carch.conf"
+          done
           chown -R builder: "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE/app/packaging/linux/arch' && \
-            BOXHOME_PKGVER='$pkgver' BOXHOME_PKGREL=1 \
-            BOXHOME_BUNDLE_DIR='$GITHUB_WORKSPACE/bundle' \
-            PKGDEST='$GITHUB_WORKSPACE/arch-dist' makepkg -f --noconfirm --nodeps"
+          for carch in x86_64 aarch64; do
+            su builder -c "cd '$GITHUB_WORKSPACE/app/packaging/linux/arch' && \
+              BOXHOME_PKGVER='$pkgver' BOXHOME_PKGREL=1 \
+              BOXHOME_BUNDLE_DIR='$GITHUB_WORKSPACE/bundle-$carch' \
+              PKGDEST='$GITHUB_WORKSPACE/arch-dist' \
+              makepkg -f --noconfirm --nodeps --config '$GITHUB_WORKSPACE/makepkg-$carch.conf'"
+          done
           ls -l arch-dist
       - uses: actions/upload-artifact@v4
         with:

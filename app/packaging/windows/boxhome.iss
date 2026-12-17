@@ -1,13 +1,17 @@
 ; Instalador de BoxHome para Windows (Inno Setup 6).
 ; Lo compila el workflow de GitHub Releases:
 ;   iscc /DMyAppVersion=0.3.0 /DSourceDir=<bundle> /DOutputDir=<salida> boxhome.iss
-; <bundle> es build\windows\x64\runner\Release (con las DLL de VC++ copiadas).
+; <bundle> es build\windows\<arch>\runner\Release (con las DLL de VC++ copiadas).
+; /DMyAppArch=arm64 arma el instalador para Windows en ARM.
 
 #ifndef MyAppVersion
   #define MyAppVersion "0.0.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\build\windows\x64\runner\Release"
+#endif
+#ifndef MyAppArch
+  #define MyAppArch "x64"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\..\build\windows\installer"
@@ -31,14 +35,19 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=..\..\..\LICENSE
 OutputDir={#OutputDir}
-OutputBaseFilename=BoxHome-{#MyAppVersion}-windows-x64-setup
+OutputBaseFilename=BoxHome-{#MyAppVersion}-windows-{#MyAppArch}-setup
 SetupIconFile=..\..\windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+#if MyAppArch == "arm64"
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
+#else
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#endif
 ; Por defecto se instala para el usuario actual (sin pedir administrador).
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog

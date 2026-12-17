@@ -1,5 +1,5 @@
 # Reempaqueta el bundle ya compilado de BoxHome (no compila desde fuentes).
-# Lo invoca `build_packages.sh` con _boxhome_version y _boxhome_stage.
+# Lo invoca `build_packages.sh` con _boxhome_version, _boxhome_stage y _boxhome_arch.
 %global debug_package %{nil}
 %global __os_install_post %{nil}
 %global _build_id_links none
@@ -10,7 +10,7 @@ Release:        1
 Summary:        Inventario del hogar organizado por espacios, cajas y objetos
 License:        GPL-3.0-or-later
 URL:            https://github.com/Tiago-Pujia/control-almacen
-BuildArch:      x86_64
+BuildArch:      %{_boxhome_arch}
 AutoReqProv:    no
 Requires:       gtk3
 Requires:       libsecret
