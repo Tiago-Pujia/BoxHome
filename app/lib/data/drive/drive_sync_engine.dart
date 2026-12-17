@@ -210,6 +210,9 @@ class DriveSyncEngine {
     if (_syncLog.length > 32) {
       _syncLog.removeRange(32, _syncLog.length);
     }
+    if (Platform.environment['BOXHOME_LOG_STDOUT'] == '1') {
+      stdout.writeln('[SYNC] $operation · $detail');
+    }
   }
 
   Future<void> _assertOnline() async {

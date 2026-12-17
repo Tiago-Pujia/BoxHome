@@ -453,6 +453,9 @@ class BoxHomeController extends ChangeNotifier {
     String? actionLabel,
     Future<void> Function()? onAction,
   }) {
+    if (Platform.environment['BOXHOME_LOG_STDOUT'] == '1') {
+      stdout.writeln('[TOAST${isError ? ' ERROR' : ''}] $message');
+    }
     _activeToast = BoxHomeToastMessage(
       id: ++_toastSeq,
       message: message,
