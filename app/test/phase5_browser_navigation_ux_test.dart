@@ -26,9 +26,18 @@ class CountingDriveRemote extends FakeGoogleDriveRemote {
   }
 
   @override
-  Future<DriveDownloadedFile> downloadFile(String fileId) {
+  Future<DriveDownloadedFile> downloadFile(
+    String fileId, {
+    DriveFileMetadata? knownMetadata,
+  }) {
     downloadCalls += 1;
-    return super.downloadFile(fileId);
+    return super.downloadFile(fileId, knownMetadata: knownMetadata);
+  }
+
+  @override
+  Future<Uint8List> downloadFileContent(String fileId) {
+    downloadCalls += 1;
+    return super.downloadFileContent(fileId);
   }
 
   @override

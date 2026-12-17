@@ -1160,15 +1160,8 @@ class BoxHomeDatabase {
     });
   }
 
-  /// Devuelve únicamente los `fileId` de `candidateIds` que ya no están
-  /// referenciados en ninguna fila activa ni archivada de SQLite.
-  List<String> filterUnreferencedPhotoIds(Iterable<String> candidateIds) {
-    final candidates = candidateIds
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toSet();
-    if (candidates.isEmpty) return const [];
-
+  /// Todos los `fileId` de fotos referenciados por filas activas o en papelera.
+  Set<String> allReferencedPhotoIds() {
     final referenced = <String>{};
     for (final table in const [
       'tbl_almacen',
@@ -1182,7 +1175,19 @@ class BoxHomeDatabase {
         referenced.addAll(decodeFotosJson(r['fotos']));
       }
     }
+    return referenced;
+  }
 
+  /// Devuelve únicamente los `fileId` de `candidateIds` que ya no están
+  /// referenciados en ninguna fila activa ni archivada de SQLite.
+  List<String> filterUnreferencedPhotoIds(Iterable<String> candidateIds) {
+    final candidates = candidateIds
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toSet();
+    if (candidates.isEmpty) return const [];
+
+    final referenced = allReferencedPhotoIds();
     return candidates
         .where((fid) => !referenced.contains(fid))
         .toList(growable: false);

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../local/boxhome_database.dart';
@@ -179,6 +181,16 @@ class DriveSyncEngine {
   String get _fallbackBakPath =>
       p.join(workspaceDirectoryPath, 'inventario.bak.db');
 
+  /// Copia byte a byte del último `inventario.db` remoto conocido (bajado o
+  /// subido por este dispositivo). A diferencia de [workingDbPath], nunca
+  /// contiene cambios locales optimistas pendientes de subir.
+  String get _remoteSnapshotPath =>
+      p.join(workspaceDirectoryPath, 'inventario.remote.db');
+
+  /// Se activa si reutilizar la instantánea en una escritura terminó en `412`:
+  /// desde ese momento las escrituras de la sesión vuelven a descargar siempre.
+  bool _snapshotReuseOnWriteDisabled = false;
+
   void recordLog(String operation, String detail) {
     _syncLog.insert(
       0,
@@ -197,6 +209,54 @@ class DriveSyncEngine {
     if (!await isOnlineCheck()) {
       throw const OfflineOperationBlockedException();
     }
+  }
+
+  /// Bytes de la instantánea local si coinciden con el `md5Checksum` remoto.
+  Future<Uint8List?> _snapshotBytesMatching(DriveFileMetadata meta) async {
+    final remoteMd5 = meta.md5Checksum?.trim().toLowerCase() ?? '';
+    if (remoteMd5.isEmpty) return null;
+    final file = File(_remoteSnapshotPath);
+    if (!file.existsSync()) return null;
+    final bytes = await file.readAsBytes();
+    if (md5.convert(bytes).toString() != remoteMd5) return null;
+    return bytes;
+  }
+
+  Future<void> _saveRemoteSnapshot(List<int> bytes) async {
+    final target = File(_remoteSnapshotPath);
+    final tmp = File('$_remoteSnapshotPath.tmp');
+    await tmp.writeAsBytes(bytes, flush: true);
+    if (target.existsSync()) target.deleteSync();
+    await tmp.rename(target.path);
+  }
+
+  void _discardRemoteSnapshot() {
+    final file = File(_remoteSnapshotPath);
+    if (file.existsSync()) file.deleteSync();
+  }
+
+  /// Lee `inventario.db` remoto: primero sus metadatos y, si el `md5Checksum`
+  /// coincide con la instantánea local, se ahorra la descarga del contenido.
+  Future<({DriveDownloadedFile file, bool fromSnapshot})> _fetchRemoteDb(
+    String dbFileId, {
+    required bool allowSnapshot,
+  }) async {
+    final meta = await remote.getMetadata(dbFileId);
+    if (allowSnapshot) {
+      final cached = await _snapshotBytesMatching(meta);
+      if (cached != null) {
+        recordLog(
+          'SNAPSHOT_HIT',
+          'inventario.db sin cambios remotos (md5 ${meta.md5Checksum}); se omite la descarga',
+        );
+        return (
+          file: DriveDownloadedFile(metadata: meta, bytes: cached),
+          fromSnapshot: true,
+        );
+      }
+    }
+    final downloaded = await remote.downloadFile(dbFileId, knownMetadata: meta);
+    return (file: downloaded, fromSnapshot: false);
   }
 
   /// Inicializa por primera vez una carpeta raíz en Google Drive creando una
@@ -254,6 +314,7 @@ class DriveSyncEngine {
 
     await initFile.copy(workingDbPath);
     initFile.deleteSync();
+    await _saveRemoteSnapshot(initialDbBytes);
 
     final nowIso = formatUtcIso8601(_clock());
     final binding = DriveInventoryBinding(
@@ -513,7 +574,10 @@ class DriveSyncEngine {
     if (binding == null) return;
 
     Directory(workspaceDirectoryPath).createSync(recursive: true);
-    final downloaded = await remote.downloadFile(binding.dbFileId);
+    final downloaded = (await _fetchRemoteDb(
+      binding.dbFileId,
+      allowSnapshot: true,
+    )).file;
     final stagingFile = File(_stagingDbPath);
     await stagingFile.writeAsBytes(downloaded.bytes, flush: true);
 
@@ -522,6 +586,7 @@ class DriveSyncEngine {
       inspection = BoxHomeDatabase.inspectFile(_stagingDbPath);
     } on CorruptDatabaseException {
       if (stagingFile.existsSync()) stagingFile.deleteSync();
+      _discardRemoteSnapshot();
       if (binding.backupFileId != null) {
         final bak = await remote.downloadFile(binding.backupFileId!);
         final bakFile = File(_fallbackBakPath);
@@ -565,6 +630,7 @@ class DriveSyncEngine {
 
     await stagingFile.copy(workingDbPath);
     stagingFile.deleteSync();
+    await _saveRemoteSnapshot(downloaded.bytes);
 
     final nowIso = formatUtcIso8601(_clock());
     await credentialsStore.saveDriveBinding(
@@ -620,6 +686,7 @@ class DriveSyncEngine {
 
       await stagingFile.copy(workingDbPath);
       stagingFile.deleteSync();
+      await _saveRemoteSnapshot(migratedBytes);
 
       updatedBinding = updatedBinding.copyWith(
         lastKnownDbEtag: uploadedMeta.versionTag,
@@ -631,6 +698,7 @@ class DriveSyncEngine {
         'Migrado esquema SQLite ${preInspect.userVersion} → $supportedDbVersion bajo .lock',
       );
     } on DrivePreconditionFailedException {
+      _discardRemoteSnapshot();
       throw const LockConflictException(
         'El archivo inventario.db cambió durante la migración (HTTP 412).',
       );
@@ -685,46 +753,74 @@ class DriveSyncEngine {
     final lock = await acquireLock(overrideBinding: binding);
     final stagingFile = File(_stagingDbPath);
     try {
-      onProgress?.call(0.28, 'Descargando última copia de Drive...');
-      final latest = await remote.downloadFile(binding.dbFileId);
-      await stagingFile.writeAsBytes(latest.bytes, flush: true);
+      var nextBinding = binding;
+      late T mutationResult;
+      late DriveFileMetadata latestMeta;
+      late DriveFileMetadata uploadedDb;
+      late List<int> updatedBytes;
 
-      final inspection = BoxHomeDatabase.inspectFile(_stagingDbPath);
-      if (inspection.requiresForwardUpgrade(supportedDbVersion)) {
-        throw UnsupportedSchemaVersionException(
-          foundVersion: inspection.userVersion,
-          supportedVersion: supportedDbVersion,
+      // Hasta 2 intentos bajo el mismo .lock: el primero puede reutilizar la
+      // instantánea local; si esa subida recibe 412, se repite con descarga
+      // completa (el remoto no cambió de contenido, así que es seguro).
+      for (var attempt = 0; ; attempt++) {
+        final allowSnapshot = attempt == 0 && !_snapshotReuseOnWriteDisabled;
+        onProgress?.call(0.28, 'Descargando última copia de Drive...');
+        final fetched = await _fetchRemoteDb(
+          binding.dbFileId,
+          allowSnapshot: allowSnapshot,
         );
+        final latest = fetched.file;
+        latestMeta = latest.metadata;
+        await stagingFile.writeAsBytes(latest.bytes, flush: true);
+
+        final inspection = BoxHomeDatabase.inspectFile(_stagingDbPath);
+        if (inspection.requiresForwardUpgrade(supportedDbVersion)) {
+          throw UnsupportedSchemaVersionException(
+            foundVersion: inspection.userVersion,
+            supportedVersion: supportedDbVersion,
+          );
+        }
+
+        onProgress?.call(0.46, 'Actualizando respaldo .bak...');
+        nextBinding = await _rotateBackupBytes(nextBinding, latest.bytes);
+
+        onProgress?.call(0.60, 'Aplicando cambios en SQLite...');
+        final stagingDb = BoxHomeDatabase.open(
+          _stagingDbPath,
+          supportedVersion: supportedDbVersion,
+          migrations: migrations,
+          clock: _clock,
+        );
+        try {
+          mutationResult = mutator(stagingDb);
+          stagingDb.verifyIntegrity();
+        } finally {
+          stagingDb.close();
+        }
+
+        _assertLockStillValid(lock);
+        onProgress?.call(0.76, 'Subiendo inventario.db a Drive...');
+        updatedBytes = await stagingFile.readAsBytes();
+        try {
+          uploadedDb = await remote.updateFileConditional(
+            fileId: nextBinding.dbFileId,
+            bytes: updatedBytes,
+            mimeType: 'application/x-sqlite3',
+            ifMatchEtag: latestMeta.versionTag,
+            keepRevisionForever: true,
+          );
+          break;
+        } on DrivePreconditionFailedException {
+          _discardRemoteSnapshot();
+          if (!fetched.fromSnapshot) rethrow;
+          _snapshotReuseOnWriteDisabled = true;
+          recordLog(
+            'SNAPSHOT_412',
+            'If-Match rechazado tras reutilizar la instantánea; se reintenta con descarga completa',
+          );
+        }
       }
-
-      onProgress?.call(0.46, 'Actualizando respaldo .bak...');
-      var nextBinding = await _rotateBackupBytes(binding, latest.bytes);
-
-      onProgress?.call(0.60, 'Aplicando cambios en SQLite...');
-      final stagingDb = BoxHomeDatabase.open(
-        _stagingDbPath,
-        supportedVersion: supportedDbVersion,
-        migrations: migrations,
-        clock: _clock,
-      );
-      late final T mutationResult;
-      try {
-        mutationResult = mutator(stagingDb);
-        stagingDb.verifyIntegrity();
-      } finally {
-        stagingDb.close();
-      }
-
-      _assertLockStillValid(lock);
-      onProgress?.call(0.76, 'Subiendo inventario.db a Drive...');
-      final updatedBytes = await stagingFile.readAsBytes();
-      final uploadedDb = await remote.updateFileConditional(
-        fileId: nextBinding.dbFileId,
-        bytes: updatedBytes,
-        mimeType: 'application/x-sqlite3',
-        ifMatchEtag: latest.metadata.versionTag,
-        keepRevisionForever: true,
-      );
+      await _saveRemoteSnapshot(updatedBytes);
 
       onProgress?.call(0.90, 'Confirmando cambios...');
       if (photoIdsToDeleteOnDrive != null) {
@@ -754,7 +850,7 @@ class DriveSyncEngine {
 
       recordLog(
         operationCode,
-        '$summary · If-Match ${latest.metadata.versionTag} → ${uploadedDb.versionTag}',
+        '$summary · If-Match ${latestMeta.versionTag} → ${uploadedDb.versionTag}',
       );
       onProgress?.call(0.96, 'Liberando bloqueo...');
       return mutationResult;

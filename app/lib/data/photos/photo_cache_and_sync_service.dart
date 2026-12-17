@@ -213,16 +213,17 @@ class PhotoStorageService {
       throw const DriveFileNotFoundOnCacheException();
     }
 
-    final downloaded = await remote.downloadFile(fileId);
-    final savedFile = await writeToLocalCache(fileId, downloaded.bytes);
+    // Las fotos son inmutables: alcanza con el contenido (una sola petición).
+    final bytes = await remote.downloadFileContent(fileId);
+    final savedFile = await writeToLocalCache(fileId, bytes);
     onLog?.call(
       'PHOTO_GET',
-      'Descarga bajo demanda fileId=$fileId (${(downloaded.bytes.lengthInBytes / 1024).round()} KB) → caché local',
+      'Descarga bajo demanda fileId=$fileId (${(bytes.lengthInBytes / 1024).round()} KB) → caché local',
     );
     return CachedPhotoAsset(
       fileId: fileId,
       file: savedFile,
-      bytes: downloaded.bytes,
+      bytes: bytes,
       loadedFromCache: false,
     );
   }
@@ -255,6 +256,75 @@ class PhotoStorageService {
       );
     }
     return deletedCount;
+  }
+
+  /// Antigüedad mínima de un `.jpg` sin referencia para considerarlo huérfano.
+  /// Evita borrar fotos que otro dispositivo acaba de subir y todavía no
+  /// confirmó en `inventario.db` (la transacción dura, como mucho, el TTL).
+  static const Duration orphanMinAge = Duration(hours: 24);
+
+  /// Frecuencia máxima del barrido automático de huérfanas por dispositivo.
+  static const Duration orphanSweepInterval = Duration(days: 7);
+
+  File get _lastSweepMarker =>
+      File(p.join(workspaceDirectoryPath, 'photo_sweep_at.txt'));
+
+  /// `true` si pasó [orphanSweepInterval] desde el último barrido completo.
+  bool isOrphanSweepDue({DateTime? nowUtc}) {
+    final marker = _lastSweepMarker;
+    if (!marker.existsSync()) return true;
+    final last = DateTime.tryParse(marker.readAsStringSync().trim());
+    if (last == null) return true;
+    final now = (nowUtc ?? DateTime.now()).toUtc();
+    return !now.isBefore(last.toUtc().add(orphanSweepInterval));
+  }
+
+  /// Borra de `/fotos/` (y de la caché local) los `.jpg` que no figuran en
+  /// [referencedFileIds] y tienen más de [orphanMinAge]. Quedan huérfanos
+  /// cuando una foto se subió pero la transacción de SQLite falló después.
+  ///
+  /// [referencedFileIds] debe salir de un `inventario.db` recién sincronizado,
+  /// incluyendo filas en papelera. Los errores por archivo (por ejemplo, fotos
+  /// de otra cuenta que esta no puede borrar) se registran y no cortan el resto.
+  Future<int> purgeOrphanPhotos({
+    required Set<String> referencedFileIds,
+    DateTime? nowUtc,
+  }) async {
+    await _ensureOnline();
+    final binding = await credentialsStore.readDriveBinding();
+    if (binding == null || binding.fotosFolderId.trim().isEmpty) return 0;
+
+    final now = (nowUtc ?? DateTime.now()).toUtc();
+    final cutoff = now.subtract(orphanMinAge);
+    final children = await remote.listChildrenInFolder(binding.fotosFolderId);
+
+    var deleted = 0;
+    var failed = 0;
+    for (final file in children) {
+      if (file.mimeType == 'application/vnd.google-apps.folder') continue;
+      if (referencedFileIds.contains(file.id)) continue;
+      final modified = file.modifiedTimeUtc;
+      // Sin fecha confiable no se puede descartar una subida en curso.
+      if (modified == null || modified.isAfter(cutoff)) continue;
+      try {
+        await remote.deleteFile(file.id);
+        final cached = cacheFileFor(file.id);
+        if (cached.existsSync()) await cached.delete();
+        deleted++;
+      } catch (e) {
+        failed++;
+        onLog?.call('PHOTO_ORPHAN_SKIP', 'No se pudo borrar ${file.id}: $e');
+      }
+    }
+
+    Directory(workspaceDirectoryPath).createSync(recursive: true);
+    await _lastSweepMarker.writeAsString(now.toIso8601String(), flush: true);
+    onLog?.call(
+      'PHOTO_ORPHAN_SWEEP',
+      'Revisadas ${children.length} foto(s) en /fotos/: $deleted huérfana(s) borrada(s)'
+          '${failed > 0 ? ', $failed sin permiso' : ''}',
+    );
+    return deleted;
   }
 
   Future<void> clearLocalCache() async {
