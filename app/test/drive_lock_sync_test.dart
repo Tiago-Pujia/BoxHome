@@ -876,7 +876,10 @@ void main() {
 
         final remote = FakeGoogleDriveRemote();
 
-        Future<BoxHomeController> buildController(Directory dir) async {
+        Future<BoxHomeController> buildController(
+          Directory dir, {
+          FakeGoogleDriveRemote? remoteOverride,
+        }) async {
           final store = DriveCredentialsStore(InMemorySecureKeyValueStore());
           await store.saveSessionTokens(
             OAuthSessionTokens(
@@ -891,7 +894,7 @@ void main() {
             credentialsStore: store,
             oauthService: GoogleOAuthService(credentialsStore: store),
             syncEngine: DriveSyncEngine(
-              remote: remote,
+              remote: remoteOverride ?? remote,
               credentialsStore: store,
               workspaceDirectoryPath: dir.path,
               isOnlineCheck: () async => true,
@@ -902,10 +905,15 @@ void main() {
           return controller;
         }
 
-        // Primer dispositivo: no hay inventario en Drive -> se crea solo.
+        // Primer dispositivo: no hay inventario en Drive -> antes de crear
+        // se pregunta si la persona fue invitada.
         final first = await buildController(dirA);
         expect(first.driveBinding, isNull);
         await first.setUpInventoryAfterSignIn();
+        expect(first.needsFirstInventoryChoice, isTrue);
+        expect(first.driveBinding, isNull);
+        await first.createFirstInventory();
+        expect(first.needsFirstInventoryChoice, isFalse);
         final created = first.driveBinding;
         expect(created, isNotNull);
         expect(created!.readOnly, isFalse);
@@ -914,10 +922,28 @@ void main() {
         // crear otro.
         final second = await buildController(dirB);
         await second.setUpInventoryAfterSignIn();
+        expect(second.needsFirstInventoryChoice, isFalse);
         expect(second.driveBinding?.folderId, equals(created.folderId));
         expect(
           await second.syncEngine.discoverExistingInventoryFolders(),
           hasLength(1),
+        );
+
+        // Cuenta invitada sin inventario propio que elige "Me invitaron": no
+        // se crea nada y se la lleva al escáner (QR o enlace boxhome://).
+        final dirC = Directory.systemTemp.createTempSync('boxhome_auto_c_');
+        addTearDown(() => dirC.deleteSync(recursive: true));
+        final guestRemote = FakeGoogleDriveRemote();
+        final guest = await buildController(dirC, remoteOverride: guestRemote);
+        await guest.setUpInventoryAfterSignIn();
+        expect(guest.needsFirstInventoryChoice, isTrue);
+        guest.chooseInvitedInventory();
+        expect(guest.needsFirstInventoryChoice, isFalse);
+        expect(guest.view, equals(BoxHomeView.qrScanner));
+        expect(guest.driveBinding, isNull);
+        expect(
+          await guest.syncEngine.discoverExistingInventoryFolders(),
+          isEmpty,
         );
       },
     );

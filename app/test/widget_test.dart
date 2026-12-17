@@ -79,7 +79,10 @@ void main() {
 
       await tester.tap(find.text('Compartir y Ajustes'));
       await tester.pumpAndSettle();
-      expect(find.text('Compartir inventario'), findsOneWidget);
+      // Sin inventario vinculado no se muestra Compartir: solo el botón de
+      // conexión en un paso.
+      expect(find.text('Compartir inventario'), findsNothing);
+      expect(find.text('Conectar con Google Drive'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Tutorial: Configurar OAuth Google Drive'));
       await tester.pumpAndSettle();

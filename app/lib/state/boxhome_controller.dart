@@ -139,6 +139,7 @@ class BoxHomeController extends ChangeNotifier {
   int? _unsupportedRemoteVersion;
   String? _pendingPickerFolderId;
   String? _pendingInviteModalFolderId;
+  bool _needsFirstInventoryChoice = false;
 
   // Cola serializada de subidas optimistas en segundo plano con progreso %
   final List<_PendingCloudMutation> _pendingSyncOps = [];
@@ -209,6 +210,11 @@ class BoxHomeController extends ChangeNotifier {
   bool get isVersionBlocked => _unsupportedRemoteVersion != null;
   String? get pendingPickerFolderId => _pendingPickerFolderId;
   String? get pendingInviteModalFolderId => _pendingInviteModalFolderId;
+
+  /// `true` cuando la cuenta recién conectada no tiene ningún inventario:
+  /// antes de crear uno se pregunta si la persona fue invitada (en ese caso
+  /// tiene que entrar por el QR o el enlace `boxhome://`).
+  bool get needsFirstInventoryChoice => _needsFirstInventoryChoice;
 
   OAuthClientConfig get oauthConfig => _oauthConfig;
   OAuthSessionTokens? get sessionTokens => _sessionTokens;
@@ -913,6 +919,7 @@ class BoxHomeController extends ChangeNotifier {
       case ConnectFolderDeepLink(:final folderId):
         _pendingPickerFolderId = folderId;
         _pendingInviteModalFolderId = folderId;
+        _needsFirstInventoryChoice = false;
         syncEngine.recordLog(
           'DEEPLINK_INVITE',
           'Invitación detectada hacia carpeta folder=$folderId',
@@ -993,9 +1000,10 @@ class BoxHomeController extends ChangeNotifier {
   }
 
   /// Deja el dispositivo listo en un solo paso tras iniciar sesión: si la
-  /// cuenta ya tiene un inventario de BoxHome lo vincula (el más reciente) y,
-  /// si no tiene ninguno, crea la carpeta en Drive automáticamente.
-  Future<void> setUpInventoryAfterSignIn() async {
+  /// cuenta ya tiene un inventario de BoxHome lo vincula (el más reciente).
+  /// Si no tiene ninguno y [askBeforeCreating] es `true`, se pregunta antes
+  /// de crearlo ([needsFirstInventoryChoice]); si es `false`, se crea directo.
+  Future<void> setUpInventoryAfterSignIn({bool askBeforeCreating = true}) async {
     if (!isOnline) {
       showToast(
         'Necesitás conexión a Internet para preparar el inventario.',
@@ -1011,7 +1019,12 @@ class BoxHomeController extends ChangeNotifier {
       return;
     }
     if (found.isEmpty) {
-      await createNewDriveInventoryFolder();
+      if (askBeforeCreating) {
+        _needsFirstInventoryChoice = true;
+        notifyListeners();
+      } else {
+        await createNewDriveInventoryFolder();
+      }
       return;
     }
     await linkExistingDriveFolder(found.first.id);
@@ -1020,6 +1033,25 @@ class BoxHomeController extends ChangeNotifier {
         'Se encontraron ${found.length} inventarios en tu Drive: se abrió el más reciente. Podés cambiarlo en Compartir y Ajustes → Cambiar carpeta.',
       );
     }
+  }
+
+  /// Respuesta "Crear mi inventario" al aviso de primer inventario.
+  Future<void> createFirstInventory() async {
+    _needsFirstInventoryChoice = false;
+    await createNewDriveInventoryFolder();
+  }
+
+  /// Respuesta "Me invitaron" al aviso de primer inventario: lleva al escáner
+  /// para entrar con el QR o pegar el enlace `boxhome://conectar`.
+  void chooseInvitedInventory() {
+    _needsFirstInventoryChoice = false;
+    navigate(BoxHomeView.qrScanner);
+  }
+
+  void dismissFirstInventoryChoice() {
+    if (!_needsFirstInventoryChoice) return;
+    _needsFirstInventoryChoice = false;
+    notifyListeners();
   }
 
   Future<void> createNewDriveInventoryFolder({
@@ -1244,6 +1276,7 @@ class BoxHomeController extends ChangeNotifier {
         readOnly: true,
       );
       _pendingPickerFolderId = null;
+      _needsFirstInventoryChoice = false;
       _sharedMembers = const [];
       _publicReadOnlyPermission = null;
       _sharedMembersLoadedForFolderId = null;
@@ -1287,6 +1320,7 @@ class BoxHomeController extends ChangeNotifier {
       _readDb = null;
       _driveBinding = await syncEngine.bindExistingInventoryFolder(folderId);
       _pendingPickerFolderId = null;
+      _needsFirstInventoryChoice = false;
       _sharedMembers = const [];
       _sharedMembersLoadedForFolderId = null;
       await _reopenLocalReadDb();
@@ -1426,6 +1460,7 @@ class BoxHomeController extends ChangeNotifier {
     _publicReadOnlyPermission = null;
     _sharedMembersLoadedForFolderId = null;
     _pendingPickerFolderId = null;
+    _needsFirstInventoryChoice = false;
     _unsupportedRemoteVersion = null;
     _remoteLockBusy = false;
     await _reopenLocalReadDb();
