@@ -103,7 +103,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ## Mejoras y Alcance a Futuro
 
-### Modo Oscuro (*Dark Mode*)
+### Modo Oscuro (*Dark Mode*) *(Implementado en `develop`)*
 * Incorporación de tema oscuro coherente con `branding/tokens.json` (superficies en escala Slate oscura y acentos Kraft Ámbar con contraste accesible), respetando la identidad visual de BoxHome.
 * Selector de apariencia en **Compartir y Ajustes** (*Seguir al sistema / Claro / Oscuro*) con persistencia local de preferencia.
 * Preservación obligatoria de alto contraste sobre fondo blanco en la vista previa/exportación de etiquetas **PDF** y en los **códigos QR** para garantizar lectura en cualquier escáner e impresora.

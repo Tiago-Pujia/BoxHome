@@ -43,7 +43,7 @@ BoxHome organiza tus cosas en una jerarquía simple de tres niveles:
 * **Movimiento ágil entre cajas:** Transferí unidades de un artículo de una caja a otra en una sola operación atómica.
 * **Fotos optimizadas bajo demanda:** Las imágenes se comprimen automáticamente (`JPEG`, máx. `1600 px`) antes de subirse y solo se descargan cuando decidís abrir la galería, cuidando tus datos y almacenamiento.
 * **Papelera con restauración y purga física:** Si enviás un espacio, caja o producto a *Papelera*, podés restaurarlo en un toque o eliminarlo definitivamente borrando también sus fotos huérfanas en Drive.
-* **Experiencia ergonómica de escritorio y móvil:** Historial Back/Forward (`Alt + ←/→` y botones laterales `Mouse 4/5`), búsqueda en página (`Ctrl + F`), zoom persistente (`80%–150%`), bóveda local cifrada en Linux sin depender de KWallet/`gnome-keyring`, autodetección de carpetas en Drive, importación de credenciales desde `.json` y tutorial interactivo en 6 pasos dentro de la app.
+* **Experiencia ergonómica de escritorio y móvil:** Historial Back/Forward (`Alt + ←/→` y botones laterales `Mouse 4/5`), búsqueda en página (`Ctrl + F`), zoom persistente (`80%–150%`), **modo oscuro** (*Sistema / Claro / Oscuro*, con etiquetas PDF y QR siempre sobre blanco), bóveda local cifrada en Linux sin depender de KWallet/`gnome-keyring`, autodetección de carpetas en Drive, importación de credenciales desde `.json` y tutorial interactivo en 6 pasos dentro de la app.
 * **Asistencia con Inteligencia Artificial *(etapa final)*:** Consultas en lenguaje natural (por ejemplo, *"¿Dónde están las luces de navidad?"*) usando tu propia clave gratuita de Gemini API, almacenada de forma segura en tu dispositivo.
 
 ---
