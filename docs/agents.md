@@ -1,6 +1,6 @@
 # Guía para Agentes de IA y Colaboradores (`agents.md`)
 
-Este archivo resume las invariantes técnicas, límites de arquitectura y reglas del repositorio que todo agente de IA o desarrollador debe respetar al trabajar en **BoxHome** (`control-almacen`).
+Este archivo resume las invariantes técnicas, límites de arquitectura y reglas del repositorio que todo agente de IA o desarrollador debe respetar al trabajar en **BoxHome** (`Tiago-Pujia/BoxHome`).
 
 ---
 
@@ -16,7 +16,7 @@ Este archivo resume las invariantes técnicas, límites de arquitectura y reglas
 ## 2. Estructura Oficial del Repositorio
 
 ```text
-control-almacen/
+BoxHome/
 ├── app/                # Código fuente principal de la aplicación en Flutter
 ├── branding/           # Identidad visual, logotipos, paleta e iconos de la app
 ├── docs/               # Documentación técnica, imgs/, status, roadmap, git_workflow, agents.md

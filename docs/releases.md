@@ -75,7 +75,7 @@ Para repetir una publicación fallida sin crear otro tag: **Actions → Release 
 
 ## 4. Aviso de nuevas versiones en la app
 
-* Al abrir la app (con conexión), `GitHubReleasesUpdateChecker` consulta `GET https://api.github.com/repos/Tiago-Pujia/control-almacen/releases/latest`. Es una petición anónima: no envía datos del inventario ni de la cuenta. Las *prereleases* no cuentan como "última".
+* Al abrir la app (con conexión), `GitHubReleasesUpdateChecker` consulta `GET https://api.github.com/repos/Tiago-Pujia/BoxHome/releases/latest`. Es una petición anónima: no envía datos del inventario ni de la cuenta. Las *prereleases* no cuentan como "última".
 * Si el tag es mayor que `kBoxHomeVersion` (comparación SemVer en `AppVersion`), aparece un aviso descartable debajo de la barra superior. Al cerrarlo se recuerda esa versión (`BrowserUxPreferences.dismissedUpdateVersion`) y no vuelve a aparecer hasta que salga otra.
 * **Ajustes → Versión y actualizaciones** muestra la versión instalada, el estado, el botón **Buscar actualizaciones** y el interruptor **Avisarme cuando haya una versión nueva** (`checkForUpdates`, en `flutter_secure_storage`, nunca en la BD ni Drive).
 * **Descargar** abre el `.apk` universal en Android, el instalador `.exe` de la arquitectura del equipo en Windows (x64 o ARM64, por `Abi.current()`) y la página de la release en Linux (el paquete depende de la distro).
@@ -94,7 +94,7 @@ Para repetir una publicación fallida sin crear otro tag: **Actions → Release 
 bash site/build.sh /tmp/boxhome-site && python3 -m http.server -d /tmp/boxhome-site
 ```
 
-* Activación (una sola vez): **Settings → Pages → Source: GitHub Actions**. El sitio queda en `https://tiago-pujia.github.io/control-almacen/`.
+* Activación (una sola vez): **Settings → Pages → Source: GitHub Actions**. El sitio queda en `https://tiago-pujia.github.io/BoxHome/`.
 * Es exclusivamente informativo: **no es un cliente web** de BoxHome.
 
 ---
