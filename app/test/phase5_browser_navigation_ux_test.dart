@@ -172,7 +172,7 @@ void main() {
         await tester.pumpWidget(BoxHomeRoot(controller: controller));
         await tester.pumpAndSettle();
 
-        // Por defecto, los botones ← → ↻ están ocultos para fidelidad con prototipo/
+        // Por defecto, los botones ← → ↻ están ocultos para mantener limpia la barra
         expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
 
         // Reinicia contadores de red para verificar cero tráfico en Back/Forward

@@ -12,7 +12,7 @@ import '../widgets/boxhome_primitives.dart';
 import '../widgets/browser_ux_widgets.dart';
 import '../widgets/photo_widgets.dart';
 
-/// Vista principal de inicio (`viewAlmacenes` en `prototipo/js/app.js`):
+/// Vista principal de inicio:
 /// buscador instantáneo `FTS5`, tarjetas de resumen `.stats-strip`,
 /// pestañas `Espacios del hogar` / `Catálogo reutilizable` y grilla responsiva.
 class AlmacenesHomeView extends StatefulWidget {
@@ -1002,7 +1002,7 @@ class _CatalogoSection extends StatelessWidget {
   }
 }
 
-/// Detalle de Almacén (`viewAlmacenDetail` en `prototipo/js/app.js`).
+/// Detalle de Almacén.
 class AlmacenDetailView extends StatelessWidget {
   const AlmacenDetailView({
     super.key,
@@ -1470,7 +1470,7 @@ class _CajaEntityCard extends StatelessWidget {
   }
 }
 
-/// Ficha de Caja (`viewCajaDetail` en `prototipo/js/app.js`).
+/// Ficha de Caja.
 class CajaDetailView extends StatelessWidget {
   const CajaDetailView({
     super.key,

@@ -133,7 +133,7 @@ class _UncachedThumbPlaceholder extends StatelessWidget {
 }
 
 /// Selector de fotografías para modales de Almacén, Caja y Producto,
-/// replicando `.photo-upload-box` de `prototipo/` con compresión automática
+/// con compresión automática
 /// (`máx. 1600 px`, JPEG `80%`) y selección de `Portada` predeterminada.
 class ModalPhotoPickerField extends StatefulWidget {
   const ModalPhotoPickerField({
@@ -417,8 +417,8 @@ class _ModalPhotoPickerFieldState extends State<ModalPhotoPickerField> {
   }
 }
 
-/// Abre el modal de galería fotográfica bajo demanda (`openPhotoModal` en
-/// `prototipo/js/app.js`) con navegación entre fotos, tira de miniaturas y
+/// Abre el modal de galería fotográfica bajo demanda con navegación entre
+/// fotos, tira de miniaturas y
 /// apertura a pantalla completa.
 Future<void> showPhotoGalleryModal(
   BuildContext context,
@@ -778,7 +778,7 @@ class _PhotoGalleryDialogState extends State<_PhotoGalleryDialog> {
   }
 }
 
-/// Visor de foto a pantalla completa (`#photo-lightbox` en `prototipo/`)
+/// Visor de foto a pantalla completa
 /// con soporte de zoom interactivo y navegación entre imágenes.
 Future<void> showPhotoFullscreenLightbox(
   BuildContext context,

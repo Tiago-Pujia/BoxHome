@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'boxhome_tokens.dart';
 
-/// Construcción del `ThemeData` oficial de BoxHome replicando fielmente
-/// los estilos, tipografía, bordes y botones de `prototipo/`.
+/// Construcción del `ThemeData` oficial de BoxHome a partir de
+/// `BoxHomeTokens` (estilos, tipografía, bordes y botones).
 abstract final class BoxHomeTheme {
   static ThemeData light() => _build(BoxHomePalette.light, Brightness.light);
 

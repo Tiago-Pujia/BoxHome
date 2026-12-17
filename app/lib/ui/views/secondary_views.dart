@@ -21,7 +21,7 @@ import '../modals/inventory_modals.dart';
 import '../widgets/boxhome_primitives.dart';
 import '../widgets/browser_ux_widgets.dart';
 
-/// Vista de Escáner QR y Acceso Manual (`viewQrScanner` en `prototipo/js/app.js`).
+/// Vista de Escáner QR y Acceso Manual.
 class QrScannerView extends StatefulWidget {
   const QrScannerView({
     super.key,
@@ -397,7 +397,7 @@ class _QrScannerViewState extends State<QrScannerView> {
   }
 }
 
-/// Vista de Etiquetas PDF (`viewPdfLabels` en `prototipo/js/app.js`).
+/// Vista de Etiquetas PDF.
 class PdfLabelsView extends StatefulWidget {
   const PdfLabelsView({
     super.key,
@@ -1496,7 +1496,7 @@ class _DashedRRectBorderPainter extends CustomPainter {
   }
 }
 
-/// Vista de Archivados / Papelera (`viewTrash` en `prototipo/js/app.js`).
+/// Vista de Archivados / Papelera.
 class TrashView extends StatelessWidget {
   const TrashView({super.key, required this.controller});
 
@@ -1817,7 +1817,7 @@ class _TrashItemRowData {
   final int photoCount;
 }
 
-/// Vista de Compartir y Ajustes (`viewSettings` en `prototipo/js/app.js`),
+/// Vista de Compartir y Ajustes,
 /// conectada con OAuth 2.0 (`drive.file`), Google Picker y `flutter_secure_storage`.
 class SettingsAndShareView extends StatelessWidget {
   const SettingsAndShareView({

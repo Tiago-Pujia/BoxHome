@@ -28,7 +28,7 @@ class _NavItemSpec {
   final int? badge;
 }
 
-/// Shell principal de BoxHome fiel a `prototipo/index.html` y `styles.css`:
+/// Shell principal de BoxHome:
 /// - Sidebar fija de `264px` en escritorio (`> 860px`) con logotipo y pie `Sitio web`.
 /// - Header superior con isotipo móvil, título/subtítulo dinámicos y `sync-pill`.
 /// - Barra inferior en vista móvil (`<= 860px`).

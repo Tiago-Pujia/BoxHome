@@ -717,7 +717,7 @@ enum BoxHomeAppearance {
   /// Sigue el brillo del sistema operativo (valor por defecto).
   system,
 
-  /// Fuerza el tema claro del prototipo.
+  /// Fuerza el tema claro.
   light,
 
   /// Fuerza el tema oscuro (`colors.dark` de `branding/tokens.json`).
@@ -734,7 +734,7 @@ enum BoxHomeAppearance {
 /// Preferencias ergonómicas de interfaz tipo navegador web (`RNF-06`):
 /// - `uiScale`: factor de zoom (`0.8` a `1.5`, por defecto `1.0`).
 /// - `showBrowserToolbar`: oculta por defecto (`false`) los botones `← → ↻`
-///   en la barra superior para preservar la estética de `prototipo/`.
+///   en la barra superior para mantenerla limpia.
 /// - `appearance`: tema claro, oscuro o según el sistema (por defecto).
 /// - `onboardingSeen`: si ya se vio (o se omitió) la introducción inicial.
 class BrowserUxPreferences {

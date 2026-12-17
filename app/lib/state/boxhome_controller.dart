@@ -177,7 +177,7 @@ class BoxHomeController extends ChangeNotifier {
   int _focusGlobalSearchSignal = 0;
   int _focusPageFilterSignal = 0;
 
-  // Estado de navegación y UI fiel a `prototipo/js/app.js`
+  // Estado de navegación y UI
   BoxHomeView _view = BoxHomeView.almacenes;
   HomeModeTab _homeTab = HomeModeTab.almacenes;
   int _selectedAlmacenId = 1;

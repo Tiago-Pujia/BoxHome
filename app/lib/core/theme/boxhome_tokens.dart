@@ -51,7 +51,7 @@ abstract final class BoxHomeFixedColors {
 }
 
 /// Paleta resuelta de BoxHome para un brillo dado (claro u oscuro).
-/// Los nombres conservan la escala del prototipo; en oscuro la escala Slate se
+/// Los nombres siguen la escala de `branding/tokens.json`; en oscuro la escala Slate se
 /// invierte (superficies `colors.dark` de `branding/tokens.json`) y los acentos
 /// Kraft Ámbar y semánticos se ajustan para mantener contraste accesible.
 @immutable
@@ -138,7 +138,7 @@ class BoxHomePalette {
   final Color sky200;
   final Color sky50;
 
-  /// Paleta clara (por defecto), idéntica a `prototipo/css/styles.css`.
+  /// Paleta clara (por defecto), según `colors` de `branding/tokens.json`.
   static const light = BoxHomePalette._(
     slate900: Color(0xFF0F172A),
     slate800: Color(0xFF1E293B),
@@ -226,7 +226,7 @@ class BoxHomePalette {
 }
 
 /// Tokens oficiales del sistema de diseño de BoxHome,
-/// sincronizados 1:1 con `branding/tokens.json` y `prototipo/css/styles.css`.
+/// sincronizados 1:1 con `branding/tokens.json`.
 /// Los colores son dinámicos: dependen de la paleta activa (claro/oscuro).
 abstract final class BoxHomeTokens {
   static BoxHomePalette _palette = BoxHomePalette.light;
@@ -312,7 +312,7 @@ abstract final class BoxHomeTokens {
   static const double spaceLg = 24.0;
   static const double spaceXl = 32.0;
 
-  // Layout y breakpoints validados en prototipo/css/styles.css
+  // Layout y breakpoints (escritorio > 860 px / móvil <= 860 px)
   static const double mobileBreakpoint = 860.0;
   static const double compactStatsBreakpoint = 640.0;
   static const double sidebarWidth = 264.0;
