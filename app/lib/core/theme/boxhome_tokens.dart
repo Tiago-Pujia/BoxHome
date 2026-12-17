@@ -183,17 +183,17 @@ class BoxHomePalette {
 
   /// Paleta oscura basada en `colors.dark` de `branding/tokens.json`.
   static const dark = BoxHomePalette._(
-    slate900: Color(0xFFF8FAFC),
-    slate800: Color(0xFFF1F5F9),
-    slate700: Color(0xFFE2E8F0),
-    slate600: Color(0xFFCBD5E1),
-    slate500: Color(0xFF94A3B8),
-    slate400: Color(0xFF64748B),
-    slate300: Color(0xFF475569),
-    slate200: Color(0xFF334155),
-    slate100: Color(0xFF1E293B),
-    slate50: Color(0xFF0B1120),
-    surface: Color(0xFF111827),
+    slate900: Color(0xFFFAFAFA),
+    slate800: Color(0xFFF4F4F5),
+    slate700: Color(0xFFE4E4E7),
+    slate600: Color(0xFFD4D4D8),
+    slate500: Color(0xFFA1A1AA),
+    slate400: Color(0xFF71717A),
+    slate300: Color(0xFF52525B),
+    slate200: Color(0xFF3F3F46),
+    slate100: Color(0xFF27272A),
+    slate50: Color(0xFF121214),
+    surface: Color(0xFF1C1C1F),
     amber700: Color(0xFFFBBF24),
     amber600: Color(0xFFD97706),
     amber500: Color(0xFFF59E0B),
@@ -289,9 +289,9 @@ abstract final class BoxHomeTokens {
   static Color get sky50 => _palette.sky50;
 
   /// Fondo de botones/chips "oscuros" (`.btn--dark`): Slate 900 en claro y un
-  /// Slate intermedio en oscuro para que se distingan del lienzo.
+  /// gris neutro intermedio en oscuro para que se distingan del lienzo.
   static Color get inkSurface =>
-      isDark ? BoxHomeFixedColors.slate600 : BoxHomeFixedColors.slate900;
+      isDark ? _palette.slate300 : BoxHomeFixedColors.slate900;
 
   // Tipografías oficiales empaquetadas en assets/fonts/
   static const String fontSans = 'Fira Sans';
