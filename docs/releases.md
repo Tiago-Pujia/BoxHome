@@ -14,15 +14,16 @@ BoxHome se distribuye gratis por **GitHub Releases** y tiene un sitio informativ
 
 | Plataforma | Archivo | Cómo se arma |
 | :--- | :--- | :--- |
-| Android | `BoxHome-<ver>-android.apk` | `flutter build apk --release`, firmado con la clave de release. |
-| Windows | `BoxHome-<ver>-windows-x64-setup.exe` | `flutter build windows` + runtime VC++ + Inno Setup ([`boxhome.iss`](../app/packaging/windows/boxhome.iss)). Instala por usuario (sin administrador) y registra `boxhome://`. |
-| Linux | `boxhome-<ver>-linux-x86_64.tar.gz` | Bundle portable. |
-| Debian / Ubuntu | `boxhome_<ver>_amd64.deb` | [`build_packages.sh`](../app/packaging/linux/build_packages.sh) (`dpkg-deb`). |
-| Fedora | `boxhome-<ver>-1.x86_64.rpm` | `build_packages.sh` + [`boxhome.spec`](../app/packaging/linux/rpm/boxhome.spec) (`rpmbuild`). |
-| Arch | `boxhome-<ver>-1-x86_64.pkg.tar.zst` | [`PKGBUILD`](../app/packaging/linux/arch/PKGBUILD) con `makepkg` en un contenedor `archlinux:base-devel`. |
+| Android (universal) | `BoxHome-<ver>-android.apk` | `flutter build apk --release`, firmado con la clave de release. Sirve en ARM64, ARMv7 y x86_64: es el que ofrece la app al actualizar. |
+| Android (por ABI) | `BoxHome-<ver>-android-{arm64-v8a,armeabi-v7a,x86_64}.apk` | `flutter build apk --release --split-per-abi`: más livianos, uno por procesador. |
+| Windows x64 / ARM64 | `BoxHome-<ver>-windows-{x64,arm64}-setup.exe` | `flutter build windows` (runners `windows-2022` y `windows-11-arm`) + runtime VC++ + Inno Setup ([`boxhome.iss`](../app/packaging/windows/boxhome.iss), `/DMyAppArch`). Instala por usuario (sin administrador) y registra `boxhome://`. |
+| Linux | `boxhome-<ver>-linux-{x86_64,aarch64}.tar.gz` | Bundle portable. |
+| Debian / Ubuntu | `boxhome_<ver>_{amd64,arm64}.deb` | [`build_packages.sh`](../app/packaging/linux/build_packages.sh) (`dpkg-deb`). |
+| Fedora | `boxhome-<ver>-1.{x86_64,aarch64}.rpm` | `build_packages.sh` + [`boxhome.spec`](../app/packaging/linux/rpm/boxhome.spec) (`rpmbuild`). |
+| Arch | `boxhome-<ver>-1-{x86_64,aarch64}.pkg.tar.zst` | [`PKGBUILD`](../app/packaging/linux/arch/PKGBUILD) con `makepkg` en un contenedor `archlinux:base-devel`; aarch64 se empaqueta con un `makepkg.conf` con `CARCH=aarch64` (`package()` solo copia archivos). |
 | Todas | `SHA256SUMS.txt` | Sumas SHA-256 de todos los archivos. |
 
-Linux se compila en **Ubuntu 22.04** (glibc 2.35) para que el binario corra también en distros más viejas. Los tres paquetes Linux instalan exactamente lo mismo ([`stage_tree.sh`](../app/packaging/linux/stage_tree.sh)): `/usr/lib/boxhome`, `/usr/bin/boxhome`, `boxhome.desktop` (con `x-scheme-handler/boxhome`), íconos `hicolor` y la licencia.
+Linux se compila en **Ubuntu 22.04** (glibc 2.35), en `ubuntu-22.04` para x86_64 y en `ubuntu-22.04-arm` para ARM64, para que el binario corra también en distros más viejas. Los jobs ARM (y Windows) instalan Flutter clonando el SDK en el tag de `FLUTTER_VERSION`, que funciona igual en cualquier arquitectura. Los tres paquetes Linux instalan exactamente lo mismo ([`stage_tree.sh`](../app/packaging/linux/stage_tree.sh)): `/usr/lib/boxhome`, `/usr/bin/boxhome`, `boxhome.desktop` (con `x-scheme-handler/boxhome`), íconos `hicolor` y la licencia.
 
 En versiones con prerelease (`0.3.0-beta.1`), la release se marca como *prerelease* y los paquetes usan `0.3.0~beta.1` (`.deb`/`.rpm`) o `0.3.0beta.1` (Arch), que ordenan antes de `0.3.0`.
 
@@ -77,7 +78,7 @@ Para repetir una publicación fallida sin crear otro tag: **Actions → Release 
 * Al abrir la app (con conexión), `GitHubReleasesUpdateChecker` consulta `GET https://api.github.com/repos/Tiago-Pujia/control-almacen/releases/latest`. Es una petición anónima: no envía datos del inventario ni de la cuenta. Las *prereleases* no cuentan como "última".
 * Si el tag es mayor que `kBoxHomeVersion` (comparación SemVer en `AppVersion`), aparece un aviso descartable debajo de la barra superior. Al cerrarlo se recuerda esa versión (`BrowserUxPreferences.dismissedUpdateVersion`) y no vuelve a aparecer hasta que salga otra.
 * **Ajustes → Versión y actualizaciones** muestra la versión instalada, el estado, el botón **Buscar actualizaciones** y el interruptor **Avisarme cuando haya una versión nueva** (`checkForUpdates`, en `flutter_secure_storage`, nunca en la BD ni Drive).
-* **Descargar** abre el `.apk` en Android, el instalador `.exe` en Windows y la página de la release en Linux (el paquete depende de la distro).
+* **Descargar** abre el `.apk` universal en Android, el instalador `.exe` de la arquitectura del equipo en Windows (x64 o ARM64, por `Abi.current()`) y la página de la release en Linux (el paquete depende de la distro).
 * **Integración con `PRAGMA user_version`:** si el inventario remoto tiene un esquema más nuevo que el soportado, la guardia bloqueante consulta la última versión **aunque los avisos estén apagados** y su botón pasa a ser **Descargar BoxHome X.Y.Z ↗**.
 * Sin conexión no se consulta nada (`RNF-04`). En los tests, `BoxHomeController` se arma sin `updateChecker` y nunca sale a la red.
 
@@ -86,7 +87,7 @@ Para repetir una publicación fallida sin crear otro tag: **Actions → Release 
 ## 5. Sitio en GitHub Pages
 
 * Fuente en [`site/`](../site): `index.html` (portada y descargas), `privacidad.html` (política de privacidad, útil también para la pantalla de consentimiento de Google), `styles.css` (tokens de `branding/tokens.json`, claro y oscuro) y `downloads.js`.
-* `downloads.js` resuelve cada botón contra los archivos de `releases/latest`; si la API de GitHub no responde, los enlaces quedan apuntando a la página de releases.
+* `downloads.js` resuelve cada botón (y cada chip de arquitectura) contra los archivos de `releases/latest`; si la API de GitHub no responde, los enlaces quedan apuntando a la página de releases.
 * `site/build.sh <dir>` copia además logos, íconos, capturas (`docs/imgs/`), fuentes y la licencia, para no duplicar binarios. Vista previa local:
 
 ```bash
@@ -100,6 +101,7 @@ bash site/build.sh /tmp/boxhome-site && python3 -m http.server -d /tmp/boxhome-s
 
 ## 6. Pendientes conocidos
 
+* **Compilaciones ARM64 sin probar:** Windows ARM64 y Linux ARM64 recién se compilan en la primera release; si algún plugin no soporta la arquitectura, el job falla sin frenar los demás (`fail-fast: false`), pero `publish` necesita todos.
 * **Windows, instancia única:** el instalador registra `boxhome://`, pero abrir un enlace con BoxHome ya abierta lanza otra ventana (falta reenviar el enlace a la instancia existente en `windows/runner/main.cpp`).
 * **Firma de código en Windows:** el instalador no está firmado; SmartScreen puede advertir la primera vez ("Más información → Ejecutar de todas formas").
 * **Actualización automática:** la app avisa y abre la descarga, pero no se instala sola.
