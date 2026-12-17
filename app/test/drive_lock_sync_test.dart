@@ -719,6 +719,93 @@ void main() {
     );
 
     test(
+      'sin sesion las fotos se bajan por la URL publica sin Clave de API',
+      () async {
+        final captured = <http.Request>[];
+        final api = GoogleDriveRestApiClient(
+          accessTokenProvider: () async => 'no-usar',
+          hasUserSessionProvider: () async => false,
+          readOnlyApiKeyProvider: () async => '',
+          httpClient: MockClient((req) async {
+            captured.add(req);
+            if (req.url.queryParameters['id'] == 'privada') {
+              return http.Response(
+                '<html>Iniciá sesión</html>',
+                200,
+                headers: {'content-type': 'text/html; charset=utf-8'},
+              );
+            }
+            return http.Response.bytes(
+              [7, 8, 9],
+              200,
+              headers: {'content-type': 'application/octet-stream'},
+            );
+          }),
+        );
+
+        expect(await api.downloadFileContent('foto1'), equals([7, 8, 9]));
+        final req = captured.single;
+        expect(req.url.host, equals('drive.usercontent.google.com'));
+        expect(req.url.queryParameters['id'], equals('foto1'));
+        expect(req.url.queryParameters.containsKey('key'), isFalse);
+        expect(req.headers.containsKey('Authorization'), isFalse);
+
+        await expectLater(
+          api.downloadPublicFileContent('privada'),
+          throwsA(isA<DriveResourceNotAccessibleException>()),
+        );
+      },
+    );
+
+    test(
+      'un 403 al escribir sin ser editor avisa que el dueno no dio permiso',
+      () async {
+        final api = GoogleDriveRestApiClient(
+          accessTokenProvider: () async => 'token',
+          httpClient: MockClient((req) async {
+            return http.Response(
+              '{"error":{"code":403,"message":"The user does not have sufficient permissions for file lock1.","errors":[{"reason":"insufficientFilePermissions"}]}}',
+              403,
+            );
+          }),
+        );
+
+        await expectLater(
+          api.updateFileConditional(
+            fileId: 'lock1',
+            bytes: const [1],
+            mimeType: 'application/json',
+          ),
+          throwsA(
+            isA<DriveWritePermissionDeniedException>().having(
+              (e) => e.toString(),
+              'mensaje',
+              contains('todavía no te dio permiso para editar'),
+            ),
+          ),
+        );
+        // Un 403 por cuota no se confunde con falta de permiso.
+        final quota = GoogleDriveRestApiClient(
+          accessTokenProvider: () async => 'token',
+          httpClient: MockClient((req) async {
+            return http.Response(
+              '{"error":{"code":403,"message":"Rate limit","errors":[{"reason":"userRateLimitExceeded"}]}}',
+              403,
+            );
+          }),
+        );
+        await expectLater(
+          quota.updateFileConditional(
+            fileId: 'lock1',
+            bytes: const [1],
+            mimeType: 'application/json',
+          ),
+          throwsA(isNot(isA<DriveWritePermissionDeniedException>())),
+        );
+      },
+    );
+
+    test(
       'un 401 con sesion renueva el token una vez y reenvia el pedido',
       () async {
         final captured = <http.Request>[];

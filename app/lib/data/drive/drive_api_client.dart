@@ -36,6 +36,24 @@ class DriveResourceNotAccessibleException implements Exception {
       '$resourceId. Autorizá la carpeta compartida mediante Google Picker.';
 }
 
+/// Google rechazó una escritura (`403`) porque la cuenta puede ver la
+/// carpeta pero no es editora: el dueño no la agregó con *Agregar persona*.
+class DriveWritePermissionDeniedException implements Exception {
+  const DriveWritePermissionDeniedException({
+    required this.resourceId,
+    this.details,
+  });
+
+  final String resourceId;
+  final String? details;
+
+  @override
+  String toString() =>
+      'El dueño del inventario todavía no te dio permiso para editar. '
+      'Pedile que te agregue como editor en Compartir y Ajustes → Agregar '
+      'persona. Mientras tanto podés ver el inventario.';
+}
+
 class DriveApiException implements Exception {
   const DriveApiException({
     required this.statusCode,
@@ -310,6 +328,19 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     'API_KEY_IOS_APP_BLOCKED',
     'API_KEY_IP_ADDRESS_BLOCKED',
   };
+  /// Motivos de `403` que no son falta de permiso de edición (cuotas,
+  /// límites de uso o API deshabilitada).
+  static const _kNotPermissionReasons = {
+    'SERVICE_DISABLED',
+    'API_KEY_SERVICE_BLOCKED',
+    'accessNotConfigured',
+    'rateLimitExceeded',
+    'userRateLimitExceeded',
+    'dailyLimitExceeded',
+    'sharingRateLimitExceeded',
+    'storageQuotaExceeded',
+    'quotaExceeded',
+  };
   // Google Drive REST API v3 no expone `etag` como campo JSON en `fields`
   // (se recibe únicamente en la cabecera HTTP `ETag`).
   static const _kMetaFields =
@@ -453,6 +484,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     http.Response res, {
     String? resourceId,
     String? attemptedEtag,
+    bool write = false,
   }) {
     if (res.statusCode == 412 && resourceId != null) {
       throw DrivePreconditionFailedException(
@@ -471,6 +503,17 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
       );
     }
     final parsed = _parseGoogleErrorBody(res.statusCode, res.body);
+    // Una escritura rechazada con 403 (no 404) indica que la cuenta ve el
+    // archivo pero no es editora.
+    if (write &&
+        res.statusCode == 403 &&
+        !_kNotPermissionReasons.contains(parsed.reason) &&
+        !_kApiKeyRestrictionReasons.contains(parsed.reason)) {
+      throw DriveWritePermissionDeniedException(
+        resourceId: resourceId ?? '',
+        details: parsed.message,
+      );
+    }
     if ((res.statusCode == 403 || res.statusCode == 404) &&
         resourceId != null &&
         parsed.reason != 'SERVICE_DISABLED' &&
@@ -509,7 +552,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
       body: jsonEncode(payload),
     );
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      _throwHttpError(res);
+      _throwHttpError(res, write: true);
     }
     return DriveFileMetadata.fromJson(
       jsonDecode(res.body) as Map<String, dynamic>,
@@ -746,7 +789,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
       body: body.takeBytes(),
     );
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      _throwHttpError(res);
+      _throwHttpError(res, write: true);
     }
     return DriveFileMetadata.fromJson(
       jsonDecode(res.body) as Map<String, dynamic>,
@@ -780,6 +823,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
         res,
         resourceId: fileId,
         attemptedEtag: ifMatchEtag,
+        write: true,
       );
     }
     return DriveFileMetadata.fromJson(
@@ -796,7 +840,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     );
     if (res.statusCode == 404) return;
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      _throwHttpError(res, resourceId: fileId);
+      _throwHttpError(res, resourceId: fileId, write: true);
     }
   }
 

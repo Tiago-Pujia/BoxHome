@@ -1822,6 +1822,12 @@ class BoxHomeController extends ChangeNotifier {
       showToast(error.message, isError: true);
     } else if (error is OfflineOperationBlockedException) {
       showToast(error.message, isError: true);
+    } else if (error is DriveWritePermissionDeniedException) {
+      syncEngine.recordLog(
+        'WRITE_PERMISSION_DENIED',
+        '${error.resourceId}: ${error.details ?? 'sin detalle'}',
+      );
+      showToast(error.toString(), isError: true);
     } else if (error is DriveApiException) {
       final activationUrl = error.activationUrl;
       showToast(
