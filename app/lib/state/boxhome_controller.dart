@@ -1085,7 +1085,7 @@ class BoxHomeController extends ChangeNotifier {
     await linkExistingDriveFolder(found.first.id);
     if (found.length > 1 && _driveBinding?.folderId == found.first.id) {
       showToast(
-        'Se encontraron ${found.length} inventarios en tu Drive: se abrió el más reciente. Podés cambiarlo en Compartir y Ajustes → Cambiar carpeta.',
+        'Se encontraron ${found.length} inventarios en tu Drive: se abrió el más reciente. Podés cambiarlo en Compartir y Ajustes → Cambiar de inventario.',
       );
     }
   }
