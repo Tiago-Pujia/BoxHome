@@ -84,7 +84,7 @@ body {
 a { color: var(--amber-text); }
 a:hover { color: var(--amber-600); }
 
-img { max-width: 100%; display: block; }
+img { max-width: 100%; height: auto; display: block; }
 
 .logo-dark { display: none; }
 
