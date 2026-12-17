@@ -479,8 +479,8 @@ class DriveSyncEngine {
         recordLog('LINK_FOLDER_READONLY_DENIED', details);
         throw AnonymousReadOnlyNotEnabledException(folderId, details: details);
       }
-      // Si la carpeta no se eligió en Google Picker (p. ej. vínculos viejos
-      // hechos eligiendo archivos sueltos), se sigue con los archivos elegidos.
+      // Con drive.file la carpeta del dueño no queda autorizada al elegir
+      // sus archivos en Google Picker: se sigue con los archivos elegidos.
       recordLog('LINK_FOLDER_LIST_DENIED', details);
       if (authorizedFileIds.isEmpty) {
         throw PickerAuthorizationRequiredException(folderId);

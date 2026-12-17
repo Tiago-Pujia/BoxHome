@@ -1622,6 +1622,10 @@ class BoxHomeController extends ChangeNotifier {
       final selection = await oauthService.authorizeFolderWithGooglePicker(
         initialFolderId: folderId ?? _pendingPickerFolderId,
       );
+      syncEngine.recordLog(
+        'PICKER_SELECTED',
+        '${selection.folderId} (${selection.folderName}) pedida=${folderId ?? _pendingPickerFolderId}',
+      );
       await linkExistingDriveFolder(
         selection.folderId,
         autoLaunchPicker: false,
