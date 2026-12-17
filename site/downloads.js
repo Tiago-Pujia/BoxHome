@@ -6,13 +6,22 @@
 
   var API = "https://api.github.com/repos/Tiago-Pujia/control-almacen/releases/latest";
 
-  var matchers = {
-    android: function (n) { return /\.apk$/.test(n); },
-    windows: function (n) { return /windows.*\.exe$/.test(n); },
-    deb: function (n) { return /\.deb$/.test(n); },
-    rpm: function (n) { return /\.rpm$/.test(n); },
-    arch: function (n) { return /\.pkg\.tar\.zst$/.test(n); },
-    tar: function (n) { return /linux.*\.tar\.gz$/.test(n); }
+  // Nombres que genera .github/workflows/release.yml.
+  var patterns = {
+    "android": /-android\.apk$/,
+    "android-arm64": /-android-arm64-v8a\.apk$/,
+    "android-armv7": /-android-armeabi-v7a\.apk$/,
+    "android-x64": /-android-x86_64\.apk$/,
+    "windows-x64": /-windows-x64-setup\.exe$/,
+    "windows-arm64": /-windows-arm64-setup\.exe$/,
+    "deb-x64": /_amd64\.deb$/,
+    "deb-arm64": /_arm64\.deb$/,
+    "rpm-x64": /\.x86_64\.rpm$/,
+    "rpm-arm64": /\.aarch64\.rpm$/,
+    "arch-x64": /-x86_64\.pkg\.tar\.zst$/,
+    "arch-arm64": /-aarch64\.pkg\.tar\.zst$/,
+    "tar-x64": /-linux-x86_64\.tar\.gz$/,
+    "tar-arm64": /-linux-aarch64\.tar\.gz$/
   };
 
   var status = document.getElementById("release-status");
@@ -40,12 +49,13 @@
     .then(function (release) {
       var assets = release.assets || [];
       document.querySelectorAll("[data-asset]").forEach(function (link) {
-        var test = matchers[link.getAttribute("data-asset")];
-        var asset = assets.find(function (a) { return test && test(String(a.name).toLowerCase()); });
+        var pattern = patterns[link.getAttribute("data-asset")];
+        var asset = assets.find(function (a) { return pattern && pattern.test(String(a.name).toLowerCase()); });
         if (!asset) return;
         link.href = asset.browser_download_url;
-        var small = link.querySelector("small");
         var size = formatSize(asset.size);
+        if (size) link.title = asset.name + " · " + size;
+        var small = link.querySelector("small");
         if (small && size) small.textContent = small.textContent + " · " + size;
       });
 
