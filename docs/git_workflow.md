@@ -70,5 +70,6 @@ El archivo `.gitignore` en la raíz excluye explícitamente:
 
 1. Verificar que `develop` compila correctamente y pasa las pruebas en las plataformas soportadas (**Android**, **Windows**, **Linux**).
 2. Actualizar [status.md](status.md) y notas de versión correspondientes.
-3. Fusionar hacia `main` y crear una etiqueta semántica (`git tag vX.Y.Z`).
-4. Publicar los instaladores gratuitos en **GitHub Releases** y actualizar enlaces en **GitHub Pages**.
+3. Subir la versión en `app/pubspec.yaml` y `kBoxHomeVersion` (`app/lib/core/updates/app_version.dart`): deben coincidir con el tag.
+4. Fusionar hacia `main` y crear una etiqueta semántica (`git tag vX.Y.Z`) desde `main`.
+5. Al empujar el tag, el workflow **Release** compila y publica los instaladores en **GitHub Releases**, y el sitio de **GitHub Pages** se vuelve a desplegar solo. Ver [releases.md](releases.md).
