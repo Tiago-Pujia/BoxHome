@@ -68,7 +68,7 @@ class AnonymousReadOnlyNotEnabledException implements Exception {
 
   @override
   String toString() =>
-      'Este inventario no tiene habilitada la lectura sin cuenta. Iniciá sesión con Google o pedile al dueño que active "Permitir ver sin cuenta".';
+      'Todavía no se puede ver este inventario sin cuenta. Iniciá sesión con Google o pedile al dueño que abra BoxHome con conexión para habilitar el acceso.';
 }
 
 class LockPayload {

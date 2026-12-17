@@ -2232,10 +2232,8 @@ const List<_OAuthStepSpec> _kOAuthSteps = [
       ],
       [
         _OAuthInlinePart.bold('Modo solo lectura sin cuenta: '),
-        _OAuthInlinePart.text('activá '),
-        _OAuthInlinePart.bold('Permitir ver sin cuenta (solo lectura)'),
         _OAuthInlinePart.text(
-          ' para que cualquiera que escanee tu QR pueda consultar almacenes, cajas y fotos sin iniciar sesión (y loguearse después si desea editar).',
+          'siempre está habilitado: cualquiera que escanee tu QR puede consultar almacenes, cajas y fotos sin iniciar sesión (y loguearse después si desea editar).',
         ),
       ],
     ],

@@ -858,7 +858,8 @@ void main() {
           await ownerController.saveAlmacen(ubicacion: 'Depósito Familiar'),
           isTrue,
         );
-        expect(await ownerController.setPublicReadOnlyLink(true), isTrue);
+        // La lectura sin cuenta se habilita sola al refrescar los permisos
+        await ownerController.refreshSharedMembers(silent: true);
         expect(ownerController.isPublicReadOnlyEnabled, isTrue);
 
         // 2. Invitado sin sesión conecta por QR en modo solo lectura
@@ -898,10 +899,6 @@ void main() {
           guestController.activeAlmacenes.map((a) => a.ubicacion),
           isNot(contains('Intento Bloqueado')),
         );
-
-        // 4. Propietario puede desactivar lectura sin cuenta
-        expect(await ownerController.setPublicReadOnlyLink(false), isTrue);
-        expect(ownerController.isPublicReadOnlyEnabled, isFalse);
       },
     );
   });
