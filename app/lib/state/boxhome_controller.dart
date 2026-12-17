@@ -152,7 +152,8 @@ class BoxHomeController extends ChangeNotifier {
   List<DrivePermissionRecord> _sharedMembers = const [];
   DrivePermissionRecord? _publicReadOnlyPermission;
   bool _isLoadingSharedMembers = false;
-  bool _isUpdatingPublicReadOnly = false;
+  bool _isEnsuringPublicReadOnly = false;
+  Future<void>? _sharedMembersInFlight;
   String? _sharedMembersLoadedForFolderId;
 
   // Historial Back / Forward, formularios sucios y preferencias UX (Fase 5)
@@ -213,7 +214,6 @@ class BoxHomeController extends ChangeNotifier {
   List<DrivePermissionRecord> get sharedMembers => _sharedMembers;
   bool get isLoadingSharedMembers => _isLoadingSharedMembers;
   bool get isPublicReadOnlyEnabled => _publicReadOnlyPermission != null;
-  bool get isUpdatingPublicReadOnly => _isUpdatingPublicReadOnly;
   bool get isSignedIn => _sessionTokens != null;
   bool get isReadOnlyGuest => (_driveBinding?.readOnly ?? false) && !isSignedIn;
   bool get isDriveFolderLinked => _driveBinding != null;
@@ -347,6 +347,11 @@ class BoxHomeController extends ChangeNotifier {
 
     if (_driveBinding != null && connectivity.isOnline) {
       await refreshFromDrive(silentToast: true);
+      // La lectura sin cuenta está siempre habilitada: se verifica (y crea si
+      // falta) el permiso `anyone: reader` en cada arranque con sesión.
+      if (isSignedIn) {
+        unawaited(refreshSharedMembers(silent: true));
+      }
     }
 
     if (deepLinkSource != null || cliArguments.isNotEmpty) {
@@ -1035,6 +1040,12 @@ class BoxHomeController extends ChangeNotifier {
   }
 
   Future<void> refreshSharedMembers({bool silent = false}) async {
+    // Si ya hay una carga en curso se espera a que termine y se vuelve a
+    // consultar, para no devolver una lista desactualizada (p. ej. justo
+    // después de agregar una persona mientras corría la carga inicial).
+    while (_sharedMembersInFlight != null) {
+      await _sharedMembersInFlight;
+    }
     final folderId = _driveBinding?.folderId;
     if (folderId == null || !isSignedIn || !isOnline) {
       _sharedMembers = const [];
@@ -1042,7 +1053,8 @@ class BoxHomeController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (_isLoadingSharedMembers) return;
+    final inFlight = Completer<void>();
+    _sharedMembersInFlight = inFlight.future;
     _isLoadingSharedMembers = true;
     notifyListeners();
     try {
@@ -1059,12 +1071,17 @@ class BoxHomeController extends ChangeNotifier {
       }
       _publicReadOnlyPermission = anyone;
       _sharedMembersLoadedForFolderId = folderId;
+      if (anyone == null) {
+        await _ensurePublicReadOnlyAccess(folderId);
+      }
     } catch (e) {
       if (!silent) {
         _handleSyncException(e);
       }
     } finally {
       _isLoadingSharedMembers = false;
+      _sharedMembersInFlight = null;
+      inFlight.complete();
       notifyListeners();
     }
   }
@@ -1136,51 +1153,22 @@ class BoxHomeController extends ChangeNotifier {
     }
   }
 
-  Future<bool> setPublicReadOnlyLink(bool enabled) async {
-    final folderId = _driveBinding?.folderId;
-    if (folderId == null || !isSignedIn) {
-      showToast(
-        'Vinculá primero tu carpeta de Google Drive.',
-        isError: true,
-      );
-      return false;
-    }
-    if (!isOnline) {
-      showToast(
-        'Conectate a Internet para cambiar el acceso sin cuenta.',
-        isError: true,
-      );
-      return false;
-    }
-    if (_isUpdatingPublicReadOnly) return false;
-    _isUpdatingPublicReadOnly = true;
-    notifyListeners();
+  /// La lectura sin cuenta (`anyone: reader`) está siempre habilitada en la
+  /// carpeta del inventario. Si falta el permiso, se crea en silencio; si la
+  /// cuenta no tiene permisos para crearlo (p. ej. un editor invitado), se
+  /// ignora sin molestar al usuario.
+  Future<void> _ensurePublicReadOnlyAccess(String folderId) async {
+    if (_isEnsuringPublicReadOnly || !isSignedIn || !isOnline) return;
+    if (_driveBinding?.readOnly ?? false) return;
+    _isEnsuringPublicReadOnly = true;
     try {
-      if (enabled) {
-        _publicReadOnlyPermission = await syncEngine.enablePublicReadOnlyAccess(
-          folderId,
-        );
-        showToast(
-          'Lectura sin cuenta activada: cualquiera con tu QR puede ver el inventario.',
-        );
-      } else {
-        final current = _publicReadOnlyPermission;
-        if (current != null && current.id.isNotEmpty) {
-          await syncEngine.revokeFolderPermission(
-            folderId: folderId,
-            permissionId: current.id,
-          );
-        }
-        _publicReadOnlyPermission = null;
-        showToast('Lectura sin cuenta desactivada.');
-      }
-      return true;
-    } catch (e) {
-      _handleSyncException(e);
-      return false;
+      _publicReadOnlyPermission =
+          await syncEngine.enablePublicReadOnlyAccess(folderId);
+    } catch (_) {
+      // Sin permisos de propietario o error transitorio: se reintenta en la
+      // próxima actualización de la lista de personas con acceso.
     } finally {
-      _isUpdatingPublicReadOnly = false;
-      notifyListeners();
+      _isEnsuringPublicReadOnly = false;
     }
   }
 

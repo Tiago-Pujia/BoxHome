@@ -81,6 +81,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Compartir inventario'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Tutorial: Configurar OAuth Google Drive'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Tutorial: Configurar OAuth Google Drive'));
       await tester.pumpAndSettle();
       expect(find.text('Configurar OAuth en Google Drive'), findsOneWidget);

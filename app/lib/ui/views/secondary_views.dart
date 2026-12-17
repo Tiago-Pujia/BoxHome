@@ -1832,235 +1832,356 @@ class SettingsAndShareView extends StatelessWidget {
   Widget build(BuildContext context) {
     final screenW = MediaQuery.sizeOf(context).width;
     final singleCol = isMobile || screenW <= 960;
-    final shareUri = controller.shareInviteUri;
-    final binding = controller.driveBinding;
-    final session = controller.sessionTokens;
 
-    final shareCard = BoxHomeCard(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    final shareCard = _ShareInventoryCard(controller: controller);
+    final membersCard = controller.isReadOnlyGuest
+        ? null
+        : _SharedMembersSection(controller: controller);
+    final driveCard = _DriveSettingsCard(controller: controller);
+    final appearanceCard = _AppearanceSettingsCard(controller: controller);
+
+    final Widget content;
+    if (singleCol) {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Column(
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Compartir inventario',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const BoxHomePill(
-                    text: 'Sin crear cuentas',
-                    tone: BoxHomePillTone.emerald,
-                  ),
+          shareCard,
+          if (membersCard != null) ...[
+            const SizedBox(height: 18),
+            membersCard,
+          ],
+          const SizedBox(height: 18),
+          driveCard,
+          const SizedBox(height: 18),
+          appearanceCard,
+        ],
+      );
+    } else {
+      content = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                shareCard,
+                if (membersCard != null) ...[
+                  const SizedBox(height: 18),
+                  membersCard,
                 ],
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Escaneá este QR desde otro celular o compartí el enlace para que otra persona de la casa vea y actualice el mismo inventario.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12.5, color: BoxHomeTokens.slate500),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                width: 176,
-                height: 176,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: BoxHomeTokens.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: BoxHomeTokens.slate200, width: 1.5),
-                  boxShadow: BoxHomeTokens.cardShadow,
-                ),
-                alignment: Alignment.center,
-                child: BoxHomeQrView(data: shareUri, size: 152),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: BoxHomeTokens.slate100,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: BoxHomeTokens.slate200),
-                ),
-                child: Text(
-                  shareUri,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontFamily: BoxHomeTokens.fontMono,
-                    fontSize: 12,
-                    color: BoxHomeTokens.slate700,
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 14),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!controller.isReadOnlyGuest) ...[
-                BoxHomeButton(
-                  label: 'Agregar persona',
-                  variant: binding != null
-                      ? BoxHomeButtonVariant.primary
-                      : BoxHomeButtonVariant.outline,
-                  expandWidth: true,
-                  leadingIcon: Icons.person_add_alt_1_rounded,
-                  onPressed: () {
-                    if (binding == null) {
-                      if (controller.isSignedIn) {
-                        showDriveFolderSetupModal(context, controller);
-                      } else {
-                        controller.showToast(
-                          'Iniciá sesión y vinculá tu carpeta de Google Drive para agregar personas.',
-                          isError: true,
-                        );
-                      }
-                      return;
-                    }
-                    showShareWithPersonModal(context, controller);
-                  },
-                ),
-                const SizedBox(height: 8),
+          const SizedBox(width: 18),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                driveCard,
+                const SizedBox(height: 18),
+                appearanceCard,
               ],
-              BoxHomeButton(
-                label: 'Copiar enlace de invitación',
-                variant: (binding != null && !controller.isReadOnlyGuest)
-                    ? BoxHomeButtonVariant.outline
-                    : BoxHomeButtonVariant.primary,
-                expandWidth: true,
-                leadingIcon: Icons.copy_rounded,
-                onPressed: () {
-                  Clipboard.setData(ClipboardData(text: shareUri));
-                  controller.showToast('Enlace de invitación copiado.');
-                },
-              ),
-              const SizedBox(height: 8),
-              BoxHomeButton(
-                label: 'Guardar imagen QR (.png)',
-                expandWidth: true,
-                leadingIcon: Icons.download_rounded,
-                onPressed: () async {
-                  try {
-                    final pngBytes = BoxHomeQr.renderPngBytes(
-                      shareUri,
-                      targetSizePx: 640,
-                    );
-                    final saved = await FilePicker.saveFile(
-                      dialogTitle: 'Guardar código QR de invitación',
-                      fileName: 'boxhome-invitacion-qr.png',
-                      bytes: pngBytes,
-                      mimeType: 'image/png',
-                    );
-                    if (saved != null) {
-                      controller.showToast('Imagen QR de invitación guardada.');
-                    }
-                  } catch (e) {
-                    controller.showToast(
-                      'No se pudo guardar la imagen QR: $e',
-                      isError: true,
-                    );
-                  }
-                },
-              ),
-              if (binding != null) ...[
-                const SizedBox(height: 8),
-                BoxHomeButton(
-                  label: 'Abrir carpeta en Google Drive ↗',
-                  expandWidth: true,
-                  leadingIcon: Icons.open_in_new_rounded,
-                  onPressed: () {
-                    launchUrl(
-                      Uri.parse(
-                        'https://drive.google.com/drive/folders/${binding.folderId}',
-                      ),
-                      mode: LaunchMode.externalApplication,
-                    );
-                  },
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (controller.inlineFindOpen)
+          BrowserFindBar(
+            controller: controller,
+            matchCount: 3,
+            totalCount: 3,
+            hintText: 'Buscar en Compartir y Ajustes...',
+          ),
+        content,
+      ],
+    );
+  }
+}
+
+/// Encabezado común de las tarjetas de Compartir y Ajustes.
+class _SettingsCardHeader extends StatelessWidget {
+  const _SettingsCardHeader({
+    required this.title,
+    this.subtitle,
+    this.trailing,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
                 ),
-                const SizedBox(height: 12),
-                if (!controller.isReadOnlyGuest) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: BoxHomeTokens.slate50,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: BoxHomeTokens.slate200),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Checkbox(
-                          value: controller.isPublicReadOnlyEnabled,
-                          visualDensity: VisualDensity.compact,
-                          onChanged: controller.isUpdatingPublicReadOnly
-                              ? null
-                              : (val) => controller.setPublicReadOnlyLink(
-                                  val ?? false,
-                                ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: InkWell(
-                            onTap: controller.isUpdatingPublicReadOnly
-                                ? null
-                                : () => controller.setPublicReadOnlyLink(
-                                    !controller.isPublicReadOnlyEnabled,
-                                  ),
-                            child: const Padding(
-                              padding: EdgeInsets.only(top: 2),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Permitir ver sin cuenta (solo lectura)',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: BoxHomeTokens.slate800,
-                                    ),
-                                  ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    'Quien escanee tu QR podrá ver cajas, objetos y fotos sin iniciar sesión (no podrá editar).',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: BoxHomeTokens.slate500,
-                                      height: 1.35,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  _SharedMembersSection(controller: controller),
-                ],
-              ],
+              ),
+            ),
+            if (trailing != null) ...[
+              const SizedBox(width: 8),
+              trailing!,
             ],
+          ],
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            subtitle!,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: BoxHomeTokens.slate500,
+              height: 1.35,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Subtítulo pequeño para agrupar acciones dentro de una tarjeta.
+class _SettingsGroupLabel extends StatelessWidget {
+  const _SettingsGroupLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        text.toUpperCase(),
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.6,
+          color: BoxHomeTokens.slate500,
+        ),
+      ),
+    );
+  }
+}
+
+class _ShareInventoryCard extends StatelessWidget {
+  const _ShareInventoryCard({required this.controller});
+
+  final BoxHomeController controller;
+
+  Future<void> _saveQrPng() async {
+    final shareUri = controller.shareInviteUri;
+    try {
+      final pngBytes = BoxHomeQr.renderPngBytes(shareUri, targetSizePx: 640);
+      final saved = await FilePicker.saveFile(
+        dialogTitle: 'Guardar código QR de invitación',
+        fileName: 'boxhome-invitacion-qr.png',
+        bytes: pngBytes,
+        mimeType: 'image/png',
+      );
+      if (saved != null) {
+        controller.showToast('Imagen QR de invitación guardada.');
+      }
+    } catch (e) {
+      controller.showToast(
+        'No se pudo guardar la imagen QR: $e',
+        isError: true,
+      );
+    }
+  }
+
+  void _copyLink() {
+    Clipboard.setData(ClipboardData(text: controller.shareInviteUri));
+    controller.showToast('Enlace de invitación copiado.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shareUri = controller.shareInviteUri;
+
+    final qr = Container(
+      width: 164,
+      height: 164,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: BoxHomeTokens.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: BoxHomeTokens.slate200, width: 1.5),
+        boxShadow: BoxHomeTokens.cardShadow,
+      ),
+      alignment: Alignment.center,
+      child: BoxHomeQrView(data: shareUri, size: 140),
+    );
+
+    final linkBox = Container(
+      padding: const EdgeInsets.only(left: 12, right: 4, top: 4, bottom: 4),
+      decoration: BoxDecoration(
+        color: BoxHomeTokens.slate100,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: BoxHomeTokens.slate200),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              shareUri,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: BoxHomeTokens.fontMono,
+                fontSize: 12,
+                color: BoxHomeTokens.slate700,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Copiar enlace',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(
+              Icons.copy_rounded,
+              size: 16,
+              color: BoxHomeTokens.slate600,
+            ),
+            onPressed: _copyLink,
           ),
         ],
       ),
     );
 
-    final driveStatusPill = !controller.isOnline
+    final actions = Row(
+      children: [
+        Expanded(
+          child: BoxHomeButton(
+            label: 'Copiar enlace',
+            small: true,
+            expandWidth: true,
+            leadingIcon: Icons.link_rounded,
+            onPressed: _copyLink,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: BoxHomeButton(
+            label: 'Guardar QR',
+            small: true,
+            expandWidth: true,
+            leadingIcon: Icons.download_rounded,
+            tooltip: 'Guardar imagen QR (.png)',
+            onPressed: _saveQrPng,
+          ),
+        ),
+      ],
+    );
+
+    final infoNote = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: BoxHomeTokens.emerald50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: BoxHomeTokens.emerald200),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.visibility_outlined,
+            size: 16,
+            color: BoxHomeTokens.emerald700,
+          ),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Quien escanee el QR puede ver cajas, objetos y fotos sin iniciar sesión. Para que también pueda editar, agregalo en "Personas con acceso".',
+              style: TextStyle(
+                fontSize: 12,
+                color: BoxHomeTokens.emerald700,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return BoxHomeCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _SettingsCardHeader(
+            title: 'Compartir inventario',
+            subtitle:
+                'Escaneá el QR desde otro celular o compartí el enlace para abrir este mismo inventario.',
+            trailing: BoxHomePill(
+              text: 'Sin crear cuentas',
+              tone: BoxHomePillTone.emerald,
+            ),
+          ),
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 440) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(child: qr),
+                    const SizedBox(height: 14),
+                    linkBox,
+                    const SizedBox(height: 10),
+                    actions,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  qr,
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const _SettingsGroupLabel('Enlace de invitación'),
+                        linkBox,
+                        const SizedBox(height: 10),
+                        actions,
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 14),
+          infoNote,
+        ],
+      ),
+    );
+  }
+}
+
+class _DriveSettingsCard extends StatelessWidget {
+  const _DriveSettingsCard({required this.controller});
+
+  final BoxHomeController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final binding = controller.driveBinding;
+    final session = controller.sessionTokens;
+
+    final statusPill = !controller.isOnline
         ? const BoxHomePill(text: 'Sin red', tone: BoxHomePillTone.danger)
         : controller.isReadOnlyGuest
             ? const BoxHomePill(
@@ -2077,162 +2198,175 @@ class SettingsAndShareView extends StatelessWidget {
                     tone: BoxHomePillTone.slate,
                   );
 
-    final driveCard = BoxHomeCard(
+    // Acciones principales según el estado de sesión / carpeta.
+    final mainActions = <Widget>[];
+    void addAction(Widget w) {
+      if (mainActions.isNotEmpty) mainActions.add(const SizedBox(height: 8));
+      mainActions.add(w);
+    }
+
+    if (!controller.isSignedIn) {
+      addAction(
+        BoxHomeButton(
+          label: controller.isReadOnlyGuest
+              ? 'Iniciar sesión con Google para editar'
+              : 'Iniciar sesión con Google Drive',
+          variant: BoxHomeButtonVariant.primary,
+          expandWidth: true,
+          leadingIcon: Icons.login_rounded,
+          onPressed: controller.signInWithGoogleDrive,
+        ),
+      );
+      if (binding != null) {
+        addAction(
+          BoxHomeButton(
+            label: 'Actualizar desde Google Drive',
+            expandWidth: true,
+            leadingIcon: Icons.sync_rounded,
+            onPressed: controller.refreshFromDrive,
+          ),
+        );
+      }
+    } else {
+      if (controller.pendingPickerFolderId != null) {
+        addAction(
+          BoxHomeButton(
+            label: 'Autorizar carpeta compartida (Google Picker)',
+            variant: BoxHomeButtonVariant.primary,
+            expandWidth: true,
+            leadingIcon: Icons.folder_shared_outlined,
+            onPressed: () => controller.authorizeSharedFolderViaPicker(),
+          ),
+        );
+      }
+      if (binding != null) {
+        addAction(
+          BoxHomeButton(
+            label: 'Sincronizar ahora',
+            expandWidth: true,
+            leadingIcon: Icons.sync_rounded,
+            onPressed: controller.refreshFromDrive,
+          ),
+        );
+      }
+      addAction(
+        BoxHomeButton(
+          label: binding != null
+              ? 'Cambiar carpeta'
+              : 'Crear o vincular carpeta en Google Drive',
+          variant: (binding != null || controller.pendingPickerFolderId != null)
+              ? BoxHomeButtonVariant.outline
+              : BoxHomeButtonVariant.primary,
+          expandWidth: true,
+          leadingIcon: Icons.drive_folder_upload_outlined,
+          onPressed: () => showDriveFolderSetupModal(context, controller),
+        ),
+      );
+    }
+    if (binding != null) {
+      addAction(
+        BoxHomeButton(
+          label: 'Abrir carpeta en Google Drive',
+          expandWidth: true,
+          leadingIcon: Icons.open_in_new_rounded,
+          onPressed: () {
+            launchUrl(
+              Uri.parse(
+                'https://drive.google.com/drive/folders/${binding.folderId}',
+              ),
+              mode: LaunchMode.externalApplication,
+            );
+          },
+        ),
+      );
+    }
+
+    return BoxHomeCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Carpeta en Google Drive',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  driveStatusPill,
-                ],
-              ),
-              const SizedBox(height: 14),
-              _SettingsKvRow(
-                label: 'Carpeta',
-                value: binding?.folderName ?? 'Sin vincular todavía',
-              ),
-              const SizedBox(height: 10),
-              _SettingsKvRow(
-                label: 'Cuenta Google',
-                value: session?.accountEmail ??
-                    (controller.isSignedIn
-                        ? 'Sesión activa (drive.file)'
-                        : controller.isReadOnlyGuest
-                            ? 'Invitado (solo lectura)'
-                            : 'No autenticada'),
-              ),
-              const SizedBox(height: 10),
-              _SettingsKvRow(
-                label: 'Última actualización',
-                value: formatShortDateIso(binding?.lastSyncAtIso),
-              ),
-            ],
+          _SettingsCardHeader(
+            title: 'Google Drive',
+            subtitle: 'Dónde se guarda y sincroniza tu inventario.',
+            trailing: statusPill,
+          ),
+          const SizedBox(height: 14),
+          _SettingsKvRow(
+            label: 'Carpeta',
+            value: binding?.folderName ?? 'Sin vincular todavía',
+          ),
+          const SizedBox(height: 8),
+          _SettingsKvRow(
+            label: 'Cuenta Google',
+            value: session?.accountEmail ??
+                (controller.isSignedIn
+                    ? 'Sesión activa (drive.file)'
+                    : controller.isReadOnlyGuest
+                        ? 'Invitado (solo lectura)'
+                        : 'No autenticada'),
+          ),
+          const SizedBox(height: 8),
+          _SettingsKvRow(
+            label: 'Última actualización',
+            value: formatShortDateIso(binding?.lastSyncAtIso),
           ),
           const SizedBox(height: 16),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!controller.isSignedIn) ...[
-                BoxHomeButton(
-                  label: controller.isReadOnlyGuest
-                      ? 'Iniciar sesión con Google para editar'
-                      : 'Iniciar sesión con Google Drive (drive.file)',
-                  variant: BoxHomeButtonVariant.primary,
-                  expandWidth: true,
-                  onPressed: controller.signInWithGoogleDrive,
-                ),
-                const SizedBox(height: 8),
-                if (binding != null) ...[
-                  BoxHomeButton(
-                    label: 'Actualizar inventario desde Google Drive',
-                    expandWidth: true,
-                    onPressed: controller.refreshFromDrive,
-                  ),
-                  const SizedBox(height: 8),
-                ],
-              ] else ...[
-                if (controller.pendingPickerFolderId != null) ...[
-                  BoxHomeButton(
-                    label: 'Autorizar carpeta compartida (Google Picker)',
-                    variant: BoxHomeButtonVariant.primary,
-                    expandWidth: true,
-                    leadingIcon: Icons.folder_shared_outlined,
-                    onPressed: () => controller.authorizeSharedFolderViaPicker(),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                BoxHomeButton(
-                  label: binding != null
-                      ? 'Cambiar carpeta de Google Drive'
-                      : 'Crear o vincular carpeta en Google Drive',
-                  variant: (binding != null ||
-                          controller.pendingPickerFolderId != null)
-                      ? BoxHomeButtonVariant.outline
-                      : BoxHomeButtonVariant.primary,
-                  expandWidth: true,
-                  onPressed: () => showDriveFolderSetupModal(context, controller),
-                ),
-                const SizedBox(height: 8),
-                if (binding != null) ...[
-                  BoxHomeButton(
-                    label: 'Sincronizar ahora con Google Drive',
-                    expandWidth: true,
-                    onPressed: controller.refreshFromDrive,
-                  ),
-                  const SizedBox(height: 8),
-                ],
-              ],
-              BoxHomeButton(
-                label: 'Configurar credenciales OAuth / Picker',
-                expandWidth: true,
-                leadingIcon: Icons.vpn_key_outlined,
-                onPressed: () => showOAuthCredentialsModal(context, controller),
-              ),
-              const SizedBox(height: 8),
-              BoxHomeButton(
-                label: 'Tutorial: Configurar OAuth Google Drive',
-                expandWidth: true,
-                leadingIcon: Icons.menu_book_outlined,
-                onPressed: () => showOAuthTutorialModal(context),
-              ),
-              if (controller.isSignedIn || controller.isReadOnlyGuest) ...[
-                const SizedBox(height: 8),
-                BoxHomeButton(
-                  label: controller.isSignedIn
-                      ? 'Cerrar sesión y desvincular dispositivo'
-                      : 'Salir del inventario compartido',
-                  variant: BoxHomeButtonVariant.dangerOutline,
-                  expandWidth: true,
-                  onPressed: controller.disconnectGoogleDrive,
-                ),
-              ],
-            ],
+          const _SettingsGroupLabel('Carpeta'),
+          ...mainActions,
+          const SizedBox(height: 16),
+          const _SettingsGroupLabel('Credenciales de Google'),
+          BoxHomeButton(
+            label: 'Configurar credenciales OAuth / Picker',
+            expandWidth: true,
+            leadingIcon: Icons.vpn_key_outlined,
+            onPressed: () => showOAuthCredentialsModal(context, controller),
           ),
+          const SizedBox(height: 8),
+          BoxHomeButton(
+            label: 'Tutorial: Configurar OAuth Google Drive',
+            expandWidth: true,
+            leadingIcon: Icons.menu_book_outlined,
+            onPressed: () => showOAuthTutorialModal(context),
+          ),
+          if (controller.isSignedIn || controller.isReadOnlyGuest) ...[
+            const SizedBox(height: 16),
+            const Divider(height: 1, color: BoxHomeTokens.slate200),
+            const SizedBox(height: 16),
+            BoxHomeButton(
+              label: controller.isSignedIn
+                  ? 'Cerrar sesión y desvincular dispositivo'
+                  : 'Salir del inventario compartido',
+              variant: BoxHomeButtonVariant.dangerOutline,
+              expandWidth: true,
+              leadingIcon: Icons.logout_rounded,
+              onPressed: controller.disconnectGoogleDrive,
+            ),
+          ],
         ],
       ),
     );
+  }
+}
 
-    final browserUxCard = BoxHomeCard(
+class _AppearanceSettingsCard extends StatelessWidget {
+  const _AppearanceSettingsCard({required this.controller});
+
+  final BoxHomeController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return BoxHomeCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Navegación y Apariencia',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                ),
-              ),
-              const SizedBox(width: 8),
-              BoxHomePill(
-                text: 'Zoom ${controller.uiScalePercent}%',
-                tone: BoxHomePillTone.id,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Los atajos estilo navegador (Mouse 4/5, Alt+←/→, Ctrl+K, Ctrl+F, F5 y Ctrl + +/-/0) están siempre activos en ventana única.',
-            style: TextStyle(fontSize: 12.5, color: BoxHomeTokens.slate500),
+          const _SettingsCardHeader(
+            title: 'Navegación y Apariencia',
+            subtitle:
+                'Los atajos estilo navegador (Mouse 4/5, Alt+←/→, Ctrl+K, Ctrl+F, F5 y Ctrl + +/-/0) están siempre activos.',
           ),
           const SizedBox(height: 14),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
               color: BoxHomeTokens.slate50,
               borderRadius: BorderRadius.circular(10),
@@ -2240,20 +2374,13 @@ class SettingsAndShareView extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Checkbox(
-                  value: controller.showBrowserToolbar,
-                  visualDensity: VisualDensity.compact,
-                  onChanged: (val) =>
-                      controller.setShowBrowserToolbar(val ?? false),
-                ),
-                const SizedBox(width: 6),
                 Expanded(
                   child: InkWell(
                     onTap: () => controller.setShowBrowserToolbar(
                       !controller.showBrowserToolbar,
                     ),
                     child: const Text(
-                      'Mostrar controles discretos (← → ↻) en barra superior',
+                      'Mostrar controles (← → ↻) en la barra superior',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -2262,12 +2389,18 @@ class SettingsAndShareView extends StatelessWidget {
                     ),
                   ),
                 ),
+                const SizedBox(width: 8),
+                Switch(
+                  value: controller.showBrowserToolbar,
+                  activeTrackColor: BoxHomeTokens.amber600,
+                  onChanged: controller.setShowBrowserToolbar,
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: BoxHomeTokens.slate50,
               borderRadius: BorderRadius.circular(10),
@@ -2284,7 +2417,7 @@ class SettingsAndShareView extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: BoxHomeTokens.slate700,
+                    color: BoxHomeTokens.slate800,
                   ),
                 ),
                 Wrap(
@@ -2295,24 +2428,32 @@ class SettingsAndShareView extends StatelessWidget {
                     BoxHomeButton(
                       label: '−',
                       small: true,
+                      tooltip: 'Reducir (Ctrl + -)',
                       onPressed: controller.uiScalePercent <= 80
                           ? null
                           : controller.zoomOut,
                     ),
-                    BoxHomePill(
-                      text: '${controller.uiScalePercent}%',
-                      tone: BoxHomePillTone.slate,
+                    SizedBox(
+                      width: 52,
+                      child: Center(
+                        child: BoxHomePill(
+                          text: '${controller.uiScalePercent}%',
+                          tone: BoxHomePillTone.id,
+                        ),
+                      ),
                     ),
                     BoxHomeButton(
                       label: '+',
                       small: true,
+                      tooltip: 'Ampliar (Ctrl + +)',
                       onPressed: controller.uiScalePercent >= 150
                           ? null
                           : controller.zoomIn,
                     ),
                     BoxHomeButton(
-                      label: '100%',
+                      label: 'Restablecer',
                       small: true,
+                      tooltip: 'Volver a 100% (Ctrl + 0)',
                       onPressed: controller.uiScalePercent == 100
                           ? null
                           : controller.resetZoom,
@@ -2324,42 +2465,6 @@ class SettingsAndShareView extends StatelessWidget {
           ),
         ],
       ),
-    );
-
-    final mainGrid = singleCol
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              shareCard,
-              const SizedBox(height: 18),
-              driveCard,
-            ],
-          )
-        : IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: shareCard),
-                const SizedBox(width: 18),
-                Expanded(child: driveCard),
-              ],
-            ),
-          );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (controller.inlineFindOpen)
-          BrowserFindBar(
-            controller: controller,
-            matchCount: 3,
-            totalCount: 3,
-            hintText: 'Buscar en Compartir y Ajustes...',
-          ),
-        mainGrid,
-        const SizedBox(height: 18),
-        browserUxCard,
-      ],
     );
   }
 }
@@ -2424,58 +2529,67 @@ class _SharedMembersSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final members = controller.sharedMembers;
     final loading = controller.isLoadingSharedMembers;
+    final binding = controller.driveBinding;
 
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: BoxHomeTokens.slate50,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: BoxHomeTokens.slate200),
-      ),
+    void onAddPerson() {
+      if (binding == null) {
+        if (controller.isSignedIn) {
+          showDriveFolderSetupModal(context, controller);
+        } else {
+          controller.showToast(
+            'Iniciá sesión y vinculá tu carpeta de Google Drive para agregar personas.',
+            isError: true,
+          );
+        }
+        return;
+      }
+      showShareWithPersonModal(context, controller);
+    }
+
+    return BoxHomeCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  members.isEmpty
-                      ? 'Personas con acceso'
-                      : 'Personas con acceso (${members.length})',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: BoxHomeTokens.slate800,
+          _SettingsCardHeader(
+            title: members.isEmpty
+                ? 'Personas con acceso'
+                : 'Personas con acceso (${members.length})',
+            subtitle:
+                'Pueden ver y editar el inventario iniciando sesión con su cuenta de Google.',
+            trailing: binding == null || !controller.isSignedIn
+                ? null
+                : IconButton(
+                    tooltip: 'Actualizar lista',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints(minWidth: 28, minHeight: 28),
+                    icon: loading
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: BoxHomeTokens.amber600,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.sync_rounded,
+                            size: 16,
+                            color: BoxHomeTokens.slate500,
+                          ),
+                    onPressed: loading
+                        ? null
+                        : () => controller.refreshSharedMembers(silent: false),
                   ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Actualizar lista',
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                icon: loading
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: BoxHomeTokens.amber600,
-                        ),
-                      )
-                    : const Icon(
-                        Icons.sync_rounded,
-                        size: 16,
-                        color: BoxHomeTokens.slate500,
-                      ),
-                onPressed: loading
-                    ? null
-                    : () => controller.refreshSharedMembers(silent: false),
-              ),
-            ],
           ),
-          const SizedBox(height: 6),
-          if (loading && members.isEmpty)
+          const SizedBox(height: 12),
+          if (binding == null)
+            const Text(
+              'Vinculá una carpeta de Google Drive para invitar a otras personas.',
+              style: TextStyle(fontSize: 12, color: BoxHomeTokens.slate500),
+            )
+          else if (loading && members.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 4),
               child: Text(
@@ -2485,7 +2599,7 @@ class _SharedMembersSection extends StatelessWidget {
             )
           else if (members.isEmpty)
             const Text(
-              'Tocá "Agregar persona" para invitar a alguien de tu casa con su correo de Google.',
+              'Todavía no invitaste a nadie.',
               style: TextStyle(fontSize: 12, color: BoxHomeTokens.slate500),
             )
           else
@@ -2579,6 +2693,16 @@ class _SharedMembersSection extends StatelessWidget {
                 ],
               ],
             ),
+          const SizedBox(height: 12),
+          BoxHomeButton(
+            label: 'Agregar persona',
+            variant: binding != null
+                ? BoxHomeButtonVariant.primary
+                : BoxHomeButtonVariant.outline,
+            expandWidth: true,
+            leadingIcon: Icons.person_add_alt_1_rounded,
+            onPressed: onAddPerson,
+          ),
         ],
       ),
     );
