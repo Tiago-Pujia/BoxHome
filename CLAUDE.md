@@ -1,4 +1,6 @@
-# CLAUDE.md — Instrucciones para Claude en BoxHome
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 > Contexto que Claude carga al trabajar en este repo. La guía completa de invariantes está en
 > [docs/agents.md](docs/agents.md): **leela antes de cambios grandes**. Este archivo es el
@@ -18,7 +20,7 @@ Stack: Flutter (Dart), SQLite (`sqlite3` con FTS5 y JSON1), Google Drive REST AP
 app/         App Flutter (Android, Linux, Windows) — código principal
 branding/    Logos, paleta y tokens.json (fuente de verdad de colores/tipografía)
 docs/        Arquitectura, BD, OAuth, status, roadmap, git_workflow, agents.md
-prototipo/   Prototipo HTML/CSS/JS de referencia visual (index.html, css/styles.css, js/app.js)
+prototipo/   Prototipo HTML/CSS/JS DESECHADO: no tocarlo ni usarlo como referencia
 ```
 
 Código clave en `app/lib/`:
@@ -28,7 +30,7 @@ Código clave en `app/lib/`:
 - `data/local/` — SQLite, esquema, FTS5, seed de demo.
 - `data/models/`, `data/photos/` — modelos y manejo de fotos.
 - `core/` — `connectivity/`, `deeplinks/`, `navigation/`, `pdf/`, `qr/`, `theme/`.
-- `core/theme/boxhome_tokens.dart` — tokens de diseño. **No hardcodear colores.**
+- `core/theme/boxhome_tokens.dart` — tokens de diseño. **No hardcodear colores.** Ver "Tema y modo oscuro".
 - `ui/boxhome_shell.dart` — shell responsivo (escritorio `> 860 px` / móvil `<= 860 px`).
 - `ui/views/` — vistas (`almacenes_views.dart`, `secondary_views.dart`: escáner, PDF, papelera, **Compartir y Ajustes**).
 - `ui/modals/inventory_modals.dart` — modales (incluye tutorial OAuth in-app).
@@ -45,19 +47,38 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 cd app
 flutter analyze          # debe quedar en "No issues found!"
 flutter test             # toda la suite debe pasar
+flutter test test/dark_mode_test.dart                 # un archivo
+flutter test test/widget_test.dart --plain-name "..."  # un test por nombre
 flutter run -d linux
 python3 tool/seed_test_data.py --reset   # datos de prueba locales
 ```
 
+- Fixtures de tests reutilizables: `FakeGoogleDriveRemote` e `InMemorySecureKeyValueStore` en
+  `test/drive_lock_sync_test.dart`; `ControllableConnectivityService` en `core/connectivity/`.
+  Los widget tests arman un `BoxHomeController` sobre `DriveSyncEngine` + `seedDemoInventory`
+  dentro de `tester.runAsync` (ver `test/dark_mode_test.dart`).
 - Antes de dar una tarea por terminada: `flutter analyze` limpio y `flutter test` en verde.
 - **No correr `dart format` sobre archivos enteros**: el código no está 100% formateado y genera
   diffs ruidosos. Formateá solo lo que tocás (o nada).
+
+### Compilar e instalar (Linux / Arch)
+
+```bash
+flutter build linux --release --dart-define-from-file="$HOME/.config/boxhome/oauth_defines.json"
+cd build/arch && makepkg -f --noconfirm    # antes, subir pkgrel en PKGBUILD (+1)
+sudo pacman -U boxhome-<ver>-<rel>-x86_64.pkg.tar.zst   # lo corre el usuario
+```
+
+`app/build/arch/PKGBUILD` empaqueta el bundle ya compilado (está ignorado por git). Las
+credenciales OAuth van solo por `--dart-define-from-file`; no leer ni copiar ese JSON. APK:
+`flutter build apk --release --dart-define-from-file=...`. Nunca pedir la contraseña de `sudo`:
+sugerir `! sudo pacman -U ...` o que lo corra en su terminal.
 
 ## Git
 
 - Base de trabajo: **`develop`** ("rama DEV"). **Nunca** comitear en `main` (producción).
 - Cada tarea en su rama desde `develop`: `feat/<nombre>`, `fix/<nombre>`, `docs/<nombre>`.
-  Separar código (`app/`, `branding/`, `prototipo/`) de documentación (`README.md`, `docs/`).
+  Separar código (`app/`, `branding/`) de documentación (`README.md`, `docs/`).
 - Integrar con `git merge --no-ff <rama>` en `develop`.
 - Commits en español, *Conventional Commits* con scope, sin tildes en el mensaje:
   `feat(share): ...`, `fix(ui): ...`, `docs(oauth): ...`, `test(...)`, `refactor(...)`, `chore(...)`.
@@ -86,11 +107,26 @@ python3 tool/seed_test_data.py --reset   # datos de prueba locales
 
 ## UI
 
-- Seguir **fielmente** `prototipo/` y `branding/tokens.json` (márgenes, paddings, radios, sombras,
+- `prototipo/` está desechado: la referencia visual es la app actual + `branding/tokens.json`.
+- Mantener la estética existente y `branding/tokens.json` (márgenes, paddings, radios, sombras,
   tipografía, disposición de botones en escritorio y móvil). No rediseñar ni improvisar estilos.
 - Usar `BoxHomeTokens` y las primitivas existentes.
 - Textos de la UI en **español rioplatense** (voseo: "Escaneá", "Tocá", "Iniciá sesión").
 - Si cambiás textos visibles, revisá los tests de widgets (`app/test/`) que buscan por texto.
+
+### Tema y modo oscuro
+
+- Apariencia *Sistema / Claro / Oscuro* en Ajustes → `BoxHomeController.appearance`, persistida en
+  `BrowserUxPreferences` (`flutter_secure_storage`, nunca en la BD ni Drive).
+- Los colores de `BoxHomeTokens` son **getters** sobre la paleta activa (`BoxHomePalette.light/dark`),
+  así que **no pueden ir en expresiones `const`**. `BoxHomeRoot` (`main.dart`) aplica la paleta y
+  fuerza el rebuild de todo el árbol al cambiar el brillo.
+- `BoxHomeTokens.inkSurface` para fondos "oscuros" (botón `dark`, chips activos) que deben
+  distinguirse en ambos temas.
+- `BoxHomeFixedColors` (const, paleta clara) solo donde el color no cambia: vista previa PDF y QR
+  (siempre oscuro sobre blanco), visor del escáner, consola de sync y toasts.
+- La paleta es global: en tests que cambian el tema, resetear con
+  `BoxHomeTokens.applyBrightness(Brightness.light)` en `setUp`/`tearDown`.
 
 ## Documentación
 
