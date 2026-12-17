@@ -637,11 +637,11 @@ class GoogleOAuthService {
   <div class="card">
     <span class="pill">BoxHome · Paso único</span>
     <h2>Confirmá el inventario compartido</h2>
-    <p>Google necesita que elijas la carpeta del inventario una sola vez para que BoxHome pueda abrirla con tu cuenta.</p>
+    <p>Google necesita que marques los archivos del inventario una sola vez para que BoxHome pueda abrirlos con tu cuenta.</p>
     <ol>
-      <li>Tocá <b>Elegir carpeta</b>.</li>
-      <li>Tocá la carpeta <b>BoxHome</b> y después <b>Seleccionar</b>.</li>
-      <li>Volvés solo a BoxHome.</li>
+      <li>Tocá <b>Elegir archivos</b>.</li>
+      <li>Marcá <b>todos</b> los elementos de la lista: <b>inventario.db</b>, <b>inventario.db.lock</b>, <b>inventario.db.bak</b> y <b>fotos</b>.</li>
+      <li>Tocá <b>Seleccionar</b>. Volvés solo a BoxHome.</li>
     </ol>
     <div class="note">Si Google te pide iniciar sesión, usá la misma cuenta con la que entraste a BoxHome.</div>
     <button id="open" type="button" disabled>Cargando…</button>
@@ -653,6 +653,7 @@ class GoogleOAuthService {
     const APP_ID = $escapedAppId;
     const PARENT_ID = $escapedParent;
     const FOLDER_MIME = 'application/vnd.google-apps.folder';
+    const REQUIRED_NAMES = ['inventario.db', 'inventario.db.lock'];
     const openBtn = document.getElementById('open');
     const statusEl = document.getElementById('status');
 
@@ -670,31 +671,35 @@ class GoogleOAuthService {
         .setOAuthToken(TOKEN)
         .setDeveloperKey(DEV_KEY)
         .setLocale('es-419')
-        .setTitle('Elegí la carpeta de BoxHome');
+        .setTitle('Marcá todos los archivos de BoxHome');
 
-      const inventoryView = new google.picker.DocsView(google.picker.ViewId.DOCS);
-      if (PARENT_ID && typeof inventoryView.setFileIds === 'function') {
-        inventoryView
+      // Con drive.file, elegir una carpeta NO da acceso a lo que tiene
+      // adentro: hay que marcar sus archivos. Si el QR trae la carpeta, la
+      // primera pestaña muestra directamente su contenido.
+      if (PARENT_ID) {
+        const inventoryView = new google.picker.DocsView(google.picker.ViewId.DOCS)
+          .setParent(PARENT_ID)
           .setIncludeFolders(true)
           .setSelectFolderEnabled(true)
-          .setMimeTypes(FOLDER_MIME)
-          .setFileIds(PARENT_ID)
           .setMode(google.picker.DocsViewMode.LIST)
           .setLabel('Inventario');
         builder = builder.addView(inventoryView);
       }
       builder = builder.addView(sharedFoldersView)
+        .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
         .setCallback(async (data) => {
           if (data.action === google.picker.Action.PICKED) {
             const docs = data.docs || [];
-            const folderDoc = docs.find(d => d.mimeType === FOLDER_MIME);
-            const pickedSubfolderFotos = folderDoc && (folderDoc.name || '').toLowerCase() === 'fotos' && PARENT_ID;
-            const folderId = pickedSubfolderFotos
-              ? PARENT_ID
-              : ((folderDoc && folderDoc.id) || PARENT_ID || (docs[0] && docs[0].parentId) || '');
-            const folderName = pickedSubfolderFotos
-              ? 'Inventario Compartido'
-              : ((folderDoc && folderDoc.name) || 'Inventario Compartido');
+            const names = new Set(docs.map(d => d.name));
+            const missing = REQUIRED_NAMES.filter(n => !names.has(n));
+            if (missing.length) {
+              statusEl.textContent = 'Faltó marcar: ' + missing.join(', ') +
+                '. Tocá Elegir archivos y marcá todos los elementos de la lista.';
+              return;
+            }
+            const dbDoc = docs.find(d => d.name === 'inventario.db');
+            const folderId = PARENT_ID || (dbDoc && dbDoc.parentId) || '';
+            const folderName = 'Inventario Compartido';
             const fileIds = docs.map(d => d.id);
             await fetch('/picker-result', {
               method: 'POST',
@@ -715,7 +720,7 @@ class GoogleOAuthService {
               body: JSON.stringify({ cancelled: true })
             });
             openBtn.style.display = 'none';
-            statusEl.textContent = 'No elegiste ninguna carpeta. Volvé a BoxHome para intentarlo de nuevo.';
+            statusEl.textContent = 'No marcaste ningún archivo. Volvé a BoxHome para intentarlo de nuevo.';
           }
         });
       if (APP_ID) builder = builder.setAppId(APP_ID);
@@ -725,7 +730,7 @@ class GoogleOAuthService {
     openBtn.addEventListener('click', launchPicker);
     gapi.load('picker', { callback: () => {
       openBtn.disabled = false;
-      openBtn.textContent = 'Elegir carpeta';
+      openBtn.textContent = 'Elegir archivos';
     }});
   </script>
 </body>

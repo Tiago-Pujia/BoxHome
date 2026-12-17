@@ -512,13 +512,42 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     );
   }
 
+  /// `GET` de lectura sobre un archivo. Con sesión, si Google lo niega
+  /// (403/404) reintenta con la Clave de API: con `drive.file` el invitado no
+  /// ve con su cuenta lo que subió el dueño (p. ej. sus fotos), pero la
+  /// carpeta tiene lectura pública (`anyone: reader`).
+  Future<http.Response> _getFileForRead(
+    String fileId,
+    Map<String, String> baseQuery,
+  ) async {
+    final req = await _prepareReadRequest(baseQuery);
+    final uri = Uri.https(
+      'www.googleapis.com',
+      '/drive/v3/files/$fileId',
+      req.query,
+    );
+    final res = await _http.get(uri, headers: req.headers);
+    final usedOAuth = req.headers.containsKey('Authorization');
+    if (!usedOAuth || (res.statusCode != 403 && res.statusCode != 404)) {
+      return res;
+    }
+    final apiKey = (await readOnlyApiKeyProvider?.call())?.trim() ?? '';
+    if (apiKey.isEmpty) return res;
+    final publicRes = await _http.get(
+      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', {
+        ...baseQuery,
+        'key': apiKey,
+      }),
+      headers: const {'Referer': 'http://127.0.0.1/'},
+    );
+    return publicRes.statusCode >= 200 && publicRes.statusCode < 300
+        ? publicRes
+        : res;
+  }
+
   @override
   Future<DriveFileMetadata> getMetadata(String fileId) async {
-    final req = await _prepareReadRequest({'fields': _kMetaFields});
-    final res = await _http.get(
-      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', req.query),
-      headers: req.headers,
-    );
+    final res = await _getFileForRead(fileId, {'fields': _kMetaFields});
     if (res.statusCode < 200 || res.statusCode >= 300) {
       _throwHttpError(res, resourceId: fileId);
     }
@@ -600,11 +629,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
   }
 
   Future<http.Response> _getMedia(String fileId) async {
-    final req = await _prepareReadRequest({'alt': 'media'});
-    final mediaRes = await _http.get(
-      Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', req.query),
-      headers: req.headers,
-    );
+    final mediaRes = await _getFileForRead(fileId, {'alt': 'media'});
     if (mediaRes.statusCode < 200 || mediaRes.statusCode >= 300) {
       _throwHttpError(mediaRes, resourceId: fileId);
     }

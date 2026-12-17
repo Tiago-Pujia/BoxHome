@@ -658,6 +658,35 @@ void main() {
     );
 
     test(
+      'con sesion, un archivo del dueno que drive.file no deja ver se lee con la Clave de API',
+      () async {
+        final captured = <http.Request>[];
+        final api = GoogleDriveRestApiClient(
+          accessTokenProvider: () async => 'token',
+          hasUserSessionProvider: () async => true,
+          readOnlyApiKeyProvider: () async => 'AIza-test',
+          httpClient: MockClient((req) async {
+            captured.add(req);
+            if (req.headers.containsKey('Authorization')) {
+              return http.Response(
+                '{"error":{"code":404,"message":"File not found: foto1."}}',
+                404,
+              );
+            }
+            return http.Response.bytes([1, 2, 3], 200);
+          }),
+        );
+
+        final bytes = await api.downloadFileContent('foto1');
+        expect(bytes, equals([1, 2, 3]));
+        expect(captured, hasLength(2));
+        expect(captured.last.url.queryParameters['key'], equals('AIza-test'));
+        expect(captured.last.url.queryParameters['alt'], equals('media'));
+        expect(captured.last.headers.containsKey('Authorization'), isFalse);
+      },
+    );
+
+    test(
       'un 401 con sesion renueva el token una vez y reenvia el pedido',
       () async {
         final captured = <http.Request>[];
