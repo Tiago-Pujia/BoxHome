@@ -29,7 +29,7 @@ BoxHome organiza tus cosas en una jerarquía simple de tres niveles:
 * **Tus datos en tu propio Google Drive:** Toda la información del inventario (`inventario.db`, `inventario.db.lock` y `/fotos/`) vive dentro de una **carpeta compartida en Google Drive** bajo el permiso acotado y no sensible `drive.file`.
 * **Invitar en segundos (Editores o Solo lectura):**
   * **Editores por correo:** desde **Compartir y Ajustes → Agregar persona**, ingresás el Gmail del familiar para darle acceso de edición y gestionar/revocar permisos desde la app. Al escanear el QR e iniciar sesión con su Google, **Google Picker** se abre automáticamente en *Compartidos conmigo* para autorizar la carpeta una sola vez.
-  * **Acceso anónimo en modo solo lectura:** activando **Permitir ver sin cuenta (solo lectura)**, cualquier persona que escanee tu QR puede consultar almacenes, cajas, búsqueda y fotos al instante sin iniciar sesión (y loguearse después si desea editar).
+  * **Acceso anónimo en modo solo lectura (siempre habilitado):** cualquier persona que escanee tu QR puede consultar almacenes, cajas, búsqueda y fotos al instante sin iniciar sesión (y loguearse después si desea editar).
 * **Rápido y sincronizado:** Cada cambio se refleja primero en local al instante y se sube a Google Drive en segundo plano mostrando el **porcentaje de progreso** en la barra superior, respetando el protocolo optimista `.lock` para que nunca se pisen cambios entre dispositivos.
 
 ---

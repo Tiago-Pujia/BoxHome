@@ -122,7 +122,7 @@ Abrí **`Google Auth Platform → Clientes`** (`/auth/clients`) y tocá **`+ Cre
    * **Restricciones de aplicación:** **Ninguna** o **Sitios web** agregando `http://127.0.0.1/*` (el puente local de Picker se sirve en `127.0.0.1`).
    * **Restricciones de API:** elegí **Restringir clave** y marcá únicamente:
      * **`Google Picker API`** *(para autorizar carpetas compartidas entre distintas cuentas Google bajo `drive.file`)*.
-     * **`Google Drive API`** *(para permitir que usuarios anónimos en modo **Solo lectura sin cuenta** descarguen `inventario.db` y fotos cuando el dueño habilita el enlace público lector)*.
+     * **`Google Drive API`** *(para permitir que usuarios anónimos en modo **Solo lectura sin cuenta** descarguen `inventario.db` y fotos mediante el enlace público lector que la app crea automáticamente)*.
 3. Guardá los cambios y cargá esa clave en **Clave de API de Google Picker** (o en el archivo `--dart-define-from-file` de compilación).
 
 #### 5.3 Preconfiguración en compilaciones oficiales (`--dart-define-from-file`)
@@ -155,7 +155,7 @@ flutter build apk --release --dart-define-from-file="$HOME/.config/boxhome/oauth
    * En **Compartir y Ajustes**, tocá **Agregar persona** e ingresá el correo de Google del familiar. BoxHome otorga permiso de **Editor** (`role: writer`) sobre la carpeta mediante `POST /drive/v3/files/{folderId}/permissions`, muestra la lista de **Personas con acceso** y permite revocar permisos con `×`.
    * El invitado escanea el QR (`boxhome://conectar?folder=<ID>`), toca **Conectar dispositivo** e inicia sesión con su Google. Si es la primera vez desde esa cuenta, BoxHome abre **Google Picker automáticamente** en la pestaña **Compartidos conmigo** para confirmar la carpeta bajo `drive.file` y vuelve solo a la app (`boxhome://oauth-return`).
 3. **Acceso anónimo en modo Solo lectura sin cuenta:**
-   * En **Compartir y Ajustes**, el dueño puede activar la casilla **Permitir ver sin cuenta (solo lectura)** (crea el permiso `type: anyone, role: reader` en la carpeta; desactivarla lo revoca al instante).
+   * Está **siempre habilitado**: al vincular la carpeta (y en cada arranque con sesión) la app crea automáticamente el permiso `type: anyone, role: reader` si falta. No hay casilla para desactivarlo.
    * Quien escanee el QR desde una app recién instalada puede elegir **Ver sin cuenta (solo lectura)** para explorar almacenes, cajas, búsqueda FTS5 y fotos sin iniciar sesión. Todas las escrituras permanecen bloqueadas y se muestra una barra superior con el botón **Iniciar sesión para editar** para promover el acceso cuando quiera.
 4. **Sincronización optimista en segundo plano y protocolo `.lock`:**
    * Las escrituras actualizan SQLite local al instante y se encolan de forma serializada hacia Google Drive mostrando el avance porcentual (`Subiendo cambios · XX%`) en la barra superior.
