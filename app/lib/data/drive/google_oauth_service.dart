@@ -540,19 +540,13 @@ class GoogleOAuthService {
     }
   }
 
-  Future<void> signOutAndRevoke() async {
-    final stored = await credentialsStore.readSessionTokens();
-    if (stored != null) {
-      try {
-        await _http.post(
-          Uri.https('oauth2.googleapis.com', '/revoke', {
-            'token': stored.refreshToken ?? stored.accessToken,
-          }),
-        );
-      } catch (_) {
-        // Ignorar fallos de red al revocar; se purga siempre el token local.
-      }
-    }
+  /// Cierra la sesión solo en este dispositivo: borra los tokens locales.
+  ///
+  /// No llama a `oauth2/revoke`: revocar el token anula el permiso de la
+  /// cuenta para BoxHome en **todos** sus dispositivos, y las sesiones de los
+  /// demás quedaban rechazadas sin aviso. Quitar el acceso por completo se
+  /// hace desde la cuenta de Google (Seguridad → Apps de terceros).
+  Future<void> signOut() async {
     await credentialsStore.clearSession();
   }
 

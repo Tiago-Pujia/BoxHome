@@ -1672,7 +1672,7 @@ class BoxHomeController extends ChangeNotifier {
   Future<void> disconnectGoogleDrive() async {
     _pendingSyncOps.clear();
     await waitForPendingSync();
-    await oauthService.signOutAndRevoke();
+    await oauthService.signOut();
     await photoService.clearLocalCache();
     _sessionTokens = null;
     _driveBinding = null;
@@ -2019,6 +2019,16 @@ class BoxHomeController extends ChangeNotifier {
         '${error.resourceId}: ${error.details ?? 'sin detalle'}',
       );
       showToast(error.toString(), isError: true);
+    } else if (error is DriveApiException &&
+        error.statusCode == 401 &&
+        _sessionTokens != null) {
+      syncEngine.recordLog('SESSION_REJECTED', error.rawBody ?? error.message);
+      showToast(
+        error.message,
+        isError: true,
+        actionLabel: 'Iniciar sesión',
+        onAction: signInWithGoogleDrive,
+      );
     } else if (error is DriveApiException) {
       final activationUrl = error.activationUrl;
       showToast(

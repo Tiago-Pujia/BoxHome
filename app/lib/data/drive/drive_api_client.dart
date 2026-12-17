@@ -498,7 +498,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
       throw DriveApiException(
         statusCode: 401,
         message:
-            'Google rechazó la sesión de Drive (venció o fue revocada). Cerrá sesión y volvé a iniciarla con Google.',
+            'Google rechazó la sesión de Drive (venció o se cerró en otro dispositivo). Volvé a iniciar sesión: tus datos siguen en Drive.',
         rawBody: res.body,
       );
     }
