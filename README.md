@@ -3,7 +3,7 @@
 > **Tu inventario del hogar organizado por espacios, cajas y objetos — sin cuentas propias, sin servidores externos y compartido en tu Google Drive.**
 
 [![Licencia: GPL v3](https://img.shields.io/badge/Licencia-GPLv3-blue.svg)](LICENSE)
-[![Estado: Fase 5 Completada](https://img.shields.io/badge/Estado-Fase%205%20(App%20Flutter%20%2B%20Google%20Drive)-success)](docs/status.md)
+[![Estado: Fase 6 Completada](https://img.shields.io/badge/Estado-Fase%206%20(Releases%20%2B%20Pages)-success)](docs/status.md)
 
 ![Vista principal de BoxHome — Almacenes del Hogar](docs/imgs/app_almacenes.png)
 
@@ -71,7 +71,7 @@ BoxHome organiza tus cosas en una jerarquía simple de tres niveles:
 
 ## Plataformas e Instalación
 
-> **Estado actual del proyecto:** BoxHome completó las **Fases 1 a 5** ([identidad visual](branding/README.md), [prototipo interactivo](prototipo/README.md) y [aplicación Flutter en `app/`](app/README.md)) con sincronización real sobre Google Drive REST API v3, autenticación OAuth 2.0 + PKCE en Linux y Android, Google Picker automático, acceso anónimo de solo lectura y empaquetado nativo para Arch Linux y Android.
+> **Estado actual del proyecto:** BoxHome completó las **Fases 1 a 6** ([identidad visual](branding/README.md), [prototipo interactivo](prototipo/README.md) y [aplicación Flutter en `app/`](app/README.md)) con sincronización real sobre Google Drive REST API v3, autenticación OAuth 2.0 + PKCE en Linux y Android, Google Picker automático, acceso anónimo de solo lectura, publicación automatizada en GitHub Releases para Android, Windows y Linux, aviso de nuevas versiones dentro de la app y un sitio informativo en GitHub Pages.
 
 ### Plataformas y Distribución Gratuita
 
@@ -79,18 +79,21 @@ BoxHome se distribuye de forma **100% gratuita y directa** a través de **GitHub
 
 | Plataforma | Formato de Distribución | Estado |
 | :--- | :--- | :--- |
-| **Linux (Arch / general)** | Paquetes nativos: **Arch** (`.pkg.tar.zst`), `.deb` (Debian/Ubuntu) y `.rpm` (Fedora) | Funcional (`app/` + build Arch) |
-| **Android** | Instalador directo `.apk` (con cámara QR, deep links `boxhome://` y OAuth) | Funcional (`app/` + build `.apk`) |
-| **Windows** | Instalador nativo `.exe` | Soportado en `app/` (empaquetado en Fase 6) |
+| **Linux (Arch / general)** | Paquetes nativos: **Arch** (`.pkg.tar.zst`), `.deb` (Debian/Ubuntu), `.rpm` (Fedora) y `.tar.gz` portable, en x86_64 y ARM64 | Funcional (GitHub Releases) |
+| **Android** | Instalador directo `.apk` universal o por procesador (con cámara QR, deep links `boxhome://` y OAuth) | Funcional (GitHub Releases) |
+| **Windows** | Instalador nativo `.exe` x64 y ARM64 (por usuario, registra `boxhome://`) | Empaquetado listo (GitHub Releases) |
 | **iOS (iPhone) y macOS** | Documentado para evaluación futura *(sin suscripciones pagas de Apple Store)* | Futuro |
 
-Para compilar desde el código fuente o poblar una base de prueba local, consultá [app/README.md](app/README.md) y [docs/google_drive_oauth.md](docs/google_drive_oauth.md).
+Descargá la última versión desde [GitHub Releases](https://github.com/Tiago-Pujia/BoxHome/releases/latest) o el [sitio de BoxHome](https://tiago-pujia.github.io/BoxHome/). Cada versión incluye `SHA256SUMS.txt` para verificar la descarga, y la app te avisa cuando sale una nueva (*Ajustes → Versión y actualizaciones*).
+
+Para compilar desde el código fuente o poblar una base de prueba local, consultá [app/README.md](app/README.md) y [docs/google_drive_oauth.md](docs/google_drive_oauth.md). Para publicar una versión, [docs/releases.md](docs/releases.md).
 
 ---
 
 ## Privacidad y Licencia
 
 * **Tus datos son tuyos:** Ni el proyecto ni terceros almacenan tu inventario. Toda la información reside en tu propia carpeta de Google Drive, solicitando acceso acotado mediante el permiso no sensible `drive.file`.
+* **Política de privacidad:** [site/privacidad.html](site/privacidad.html) (publicada en el sitio de GitHub Pages).
 * **Software Libre:** Publicado bajo licencia **GNU General Public License v3.0 (GPL-3.0)**. Podés consultar los términos completos en [LICENSE](LICENSE).
 
 ---
@@ -106,5 +109,6 @@ Para conocer el detalle técnico completo, diagramas, modelo de datos y planific
 * [Esquema y Diccionario de Base de Datos](docs/base_de_datos.md)
 * [Estado Actual del Proyecto](docs/status.md)
 * [Roadmap](docs/roadmap.md)
+* [Publicar una Versión (Releases y Pages)](docs/releases.md)
 * [Flujo de Trabajo Git](docs/git_workflow.md)
 * [Guía para Agentes y Colaboradores](docs/agents.md)

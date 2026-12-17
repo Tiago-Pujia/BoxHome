@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -10,6 +11,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/connectivity/connectivity_monitor.dart';
 import '../core/deeplinks/deep_link_service.dart';
 import '../core/navigation/navigation_history_controller.dart';
+import '../core/updates/app_version.dart';
+import '../core/updates/update_checker.dart';
 import '../data/drive/drive_api_client.dart';
 import '../data/drive/drive_credentials_store.dart';
 import '../data/drive/drive_sync_engine.dart';
@@ -110,6 +113,7 @@ class BoxHomeController extends ChangeNotifier {
     this.deepLinkSource,
     this.cliArguments = const [],
     this.optimisticCloudSync = false,
+    this.updateChecker,
   }) : photoService =
            photoService ??
            PhotoStorageService(
@@ -130,6 +134,10 @@ class BoxHomeController extends ChangeNotifier {
   final DeepLinkSource? deepLinkSource;
   final List<String> cliArguments;
   final bool optimisticCloudSync;
+
+  /// Consulta de nuevas versiones en GitHub Releases. `null` (tests) desactiva
+  /// por completo el aviso: no se sale a la red.
+  final UpdateChecker? updateChecker;
 
   DeepLinkCoordinator? _deepLinkCoordinator;
   BoxHomeDatabase? _readDb;
@@ -317,6 +325,17 @@ class BoxHomeController extends ChangeNotifier {
       deepLinkSource: PlatformAppLinksSource(),
       cliArguments: cliArguments,
       optimisticCloudSync: true,
+      updateChecker: GitHubReleasesUpdateChecker(
+        platform: Platform.isAndroid
+            ? UpdatePlatform.android
+            : Platform.isWindows
+            ? (Abi.current() == Abi.windowsArm64
+                  ? UpdatePlatform.windowsArm64
+                  : UpdatePlatform.windows)
+            : Platform.isLinux
+            ? UpdatePlatform.linux
+            : UpdatePlatform.other,
+      ),
     );
     await controller.initialize();
     return controller;
@@ -360,6 +379,8 @@ class BoxHomeController extends ChangeNotifier {
     _showBrowserToolbar = uxPrefs.showBrowserToolbar;
     _appearance = uxPrefs.appearance;
     _onboardingSeen = uxPrefs.onboardingSeen;
+    _updateChecksEnabled = uxPrefs.checkForUpdates;
+    _dismissedUpdateVersion = uxPrefs.dismissedUpdateVersion;
 
     await _reopenLocalReadDb();
 
@@ -383,6 +404,9 @@ class BoxHomeController extends ChangeNotifier {
 
     _initialized = true;
     notifyListeners();
+    if (_updateChecksEnabled || isVersionBlocked) {
+      _checkForUpdatesOnce();
+    }
     if (credentialsStore.isUsingEphemeralFallback) {
       showToast(
         'Llavero del sistema no disponible: las credenciales solo se conservarán durante esta sesión. Activá KWallet o instalá gnome-keyring para persistirlas.',
@@ -411,6 +435,7 @@ class BoxHomeController extends ChangeNotifier {
       }
     } on UnsupportedSchemaVersionException catch (e) {
       _unsupportedRemoteVersion = e.foundVersion;
+      _checkForUpdatesOnce();
     }
   }
 
@@ -729,8 +754,133 @@ class BoxHomeController extends ChangeNotifier {
           showBrowserToolbar: _showBrowserToolbar,
           appearance: _appearance,
           onboardingSeen: _onboardingSeen,
+          checkForUpdates: _updateChecksEnabled,
+          dismissedUpdateVersion: _dismissedUpdateVersion,
         ),
       );
+
+  // ================= NUEVAS VERSIONES (GITHUB RELEASES) =================
+
+  bool _updateChecksEnabled = true;
+  String? _dismissedUpdateVersion;
+  ReleaseInfo? _latestRelease;
+  bool _isCheckingUpdates = false;
+  String? _updateCheckError;
+  DateTime? _lastUpdateCheckAt;
+
+  /// Versión instalada (la de `pubspec.yaml`).
+  String get installedVersion => kBoxHomeVersion;
+
+  /// Si se consulta GitHub al abrir la app (interruptor de Ajustes).
+  bool get updateChecksEnabled => _updateChecksEnabled;
+
+  /// Si esta compilación puede consultar nuevas versiones.
+  bool get canCheckForUpdates => updateChecker != null;
+
+  bool get isCheckingUpdates => _isCheckingUpdates;
+  String? get updateCheckError => _updateCheckError;
+  DateTime? get lastUpdateCheckAt => _lastUpdateCheckAt;
+
+  /// Última release publicada, si es más nueva que la instalada.
+  ReleaseInfo? get availableUpdate {
+    final latest = _latestRelease;
+    if (latest == null || !(latest.version > AppVersion.current)) return null;
+    return latest;
+  }
+
+  /// Aviso no bloqueante en la barra superior. No aparece si el usuario lo
+  /// cerró para esa versión, si desactivó los avisos o si ya está a la vista
+  /// la guardia de `PRAGMA user_version` (que tiene su propio botón).
+  bool get showUpdateBanner {
+    final update = availableUpdate;
+    if (update == null || !_updateChecksEnabled || isVersionBlocked) {
+      return false;
+    }
+    return _dismissedUpdateVersion != update.version.toString();
+  }
+
+  /// Consulta la última release en GitHub. Solo pide metadatos públicos del
+  /// repositorio: no envía datos del inventario ni de la cuenta. Respeta
+  /// `RNF-04` (sin red no consulta). Con [manual] informa el resultado.
+  Future<void> checkForUpdates({bool manual = false}) async {
+    final checker = updateChecker;
+    if (checker == null || _isCheckingUpdates) return;
+    if (!connectivity.isOnline) {
+      if (manual) {
+        showToast(
+          'Sin conexión: no se pudo buscar actualizaciones.',
+          isError: true,
+        );
+      }
+      return;
+    }
+    _isCheckingUpdates = true;
+    _updateCheckError = null;
+    _safeNotify();
+    try {
+      final release = await checker.fetchLatestRelease();
+      if (_disposed) return;
+      _latestRelease = release;
+      _lastUpdateCheckAt = DateTime.now();
+      if (manual) {
+        showToast(
+          availableUpdate != null
+              ? 'Hay una versión nueva: BoxHome ${release.version}.'
+              : 'Ya tenés la última versión de BoxHome ($kBoxHomeVersion).',
+        );
+      }
+    } on UpdateCheckException catch (e) {
+      if (_disposed) return;
+      _updateCheckError = e.message;
+      _lastUpdateCheckAt = DateTime.now();
+      if (manual) showToast(e.message, isError: true);
+    } finally {
+      if (!_disposed) {
+        _isCheckingUpdates = false;
+        _safeNotify();
+      }
+    }
+  }
+
+  /// Consulta automática (al abrir la app o ante un `user_version` remoto más
+  /// nuevo, cuando la guardia necesita saber qué versión descargar aunque los
+  /// avisos estén desactivados). No repite si ya hay respuesta en la sesión.
+  void _checkForUpdatesOnce() {
+    if (_latestRelease != null || _isCheckingUpdates) return;
+    unawaited(checkForUpdates());
+  }
+
+  Future<void> setUpdateChecksEnabled(bool enabled) async {
+    if (_updateChecksEnabled == enabled) return;
+    _updateChecksEnabled = enabled;
+    notifyListeners();
+    await _saveBrowserUxPreferences();
+    if (enabled && _latestRelease == null) {
+      unawaited(checkForUpdates());
+    }
+  }
+
+  /// Cierra el aviso de la barra superior hasta que salga otra versión.
+  Future<void> dismissUpdateBanner() async {
+    final update = availableUpdate;
+    if (update == null) return;
+    _dismissedUpdateVersion = update.version.toString();
+    notifyListeners();
+    await _saveBrowserUxPreferences();
+  }
+
+  /// Abre la descarga directa para esta plataforma (o la página de la
+  /// release) en el navegador del sistema.
+  Future<void> openUpdateDownload() async {
+    final target = availableUpdate?.bestUrl ?? kBoxHomeReleasesPage;
+    final ok = await launchUrl(target, mode: LaunchMode.externalApplication);
+    if (!ok) {
+      showToast(
+        'No se pudo abrir el navegador. Entrá a $kBoxHomeReleasesPage',
+        isError: true,
+      );
+    }
+  }
 
   // ================= INTRODUCCIÓN INICIAL =================
 
@@ -1847,6 +1997,7 @@ class BoxHomeController extends ChangeNotifier {
   void _handleSyncException(Object error) {
     if (error is UnsupportedSchemaVersionException) {
       _unsupportedRemoteVersion = error.foundVersion;
+      _checkForUpdatesOnce();
       showToast(
         'Inventario actualizado desde una versión más nueva de BoxHome.',
         isError: true,

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Política de privacidad — BoxHome</title>
+  <meta name="description" content="Qué datos usa BoxHome, dónde se guardan y qué permisos de Google pide.">
+  <meta name="theme-color" content="#0F172A">
+  <link rel="icon" type="image/png" href="assets/img/favicon-64.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./" aria-label="BoxHome, inicio">
+        <img class="logo-light" src="assets/img/boxhome-logo-horizontal-light.svg" alt="BoxHome">
+        <img class="logo-dark" src="assets/img/boxhome-logo-horizontal-dark.svg" alt="BoxHome">
+      </a>
+      <nav class="site-nav" aria-label="Secciones">
+        <a href="./#como-funciona">Cómo funciona</a>
+        <a href="https://github.com/Tiago-Pujia/BoxHome">GitHub</a>
+        <a class="btn btn-primary btn-small" href="./#descargar">Descargar</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="prose">
+    <h1>Política de privacidad</h1>
+    <p class="updated">Última actualización: 17 de diciembre de 2026</p>
+
+    <p>
+      BoxHome es una app gratuita y de código abierto (GPL v3) para llevar el inventario de tu casa.
+      No tiene servidores propios ni cuentas internas: <strong>el proyecto no recibe, guarda ni vende
+      datos de nadie</strong>.
+    </p>
+
+    <h2>Dónde se guarda tu inventario</h2>
+    <p>
+      Todo lo que cargás (lugares, cajas, cosas y fotos) se guarda en una carpeta de <strong>tu propia
+      cuenta de Google Drive</strong>: un archivo <code>inventario.db</code>, un archivo de bloqueo
+      <code>inventario.db.lock</code> y la carpeta <code>/fotos/</code>. Cada dispositivo guarda además una
+      copia local para trabajar rápido; al cerrar sesión, esa copia se borra.
+    </p>
+
+    <h2>Qué permisos de Google pide</h2>
+    <ul>
+      <li>
+        <strong><code>drive.file</code></strong>: BoxHome solo puede ver y modificar los archivos que creó ella
+        misma o que elegiste vos con el selector de Google (Google Picker). No puede ver el resto de tu Drive.
+      </li>
+      <li><strong><code>openid</code> y <code>email</code></strong>: tu correo de Google se usa solo para mostrar con qué cuenta iniciaste sesión. Los nombres y correos de las personas con acceso a la carpeta se leen de Google Drive para mostrarlos en <em>Compartir y Ajustes</em>.</li>
+    </ul>
+    <p>Los tokens de acceso se guardan cifrados en el almacenamiento seguro del dispositivo, nunca en el inventario ni en Drive.</p>
+
+    <h2>Compartir y lectura sin cuenta</h2>
+    <p>
+      Para que tu familia pueda mirar el inventario escaneando un QR sin iniciar sesión, BoxHome le da a la carpeta
+      del inventario el permiso de Google Drive <em>“cualquier persona con el enlace puede ver”</em>. Eso significa que
+      <strong>quien tenga el enlace o el QR puede ver el inventario y sus fotos</strong>, pero no cambiarlo.
+      Para editar, la persona tiene que iniciar sesión y vos tenés que haberla invitado por correo.
+      Desde <em>Compartir y Ajustes</em> podés ver quién tiene acceso y quitárselo.
+    </p>
+
+    <h2>Conexiones que hace la app</h2>
+    <ul>
+      <li><strong>Google</strong> (inicio de sesión, Google Drive y Google Picker), para guardar y leer tu inventario.</li>
+      <li>
+        <strong>GitHub</strong>, para saber si hay una versión nueva. Solo se consulta la última versión publicada
+        en el repositorio, sin enviar datos del inventario ni de tu cuenta. Podés desactivarlo en
+        <em>Ajustes → Versión y actualizaciones</em>.
+      </li>
+    </ul>
+    <p>BoxHome no incluye publicidad, analíticas ni rastreadores.</p>
+
+    <h2>Inteligencia artificial (función futura)</h2>
+    <p>
+      Si en una versión futura usás la búsqueda en lenguaje natural, vas a cargar tu propia clave de Gemini API. La clave
+      queda solo en el almacenamiento seguro de tu dispositivo, y a Google se envían únicamente los textos necesarios para
+      responder (nunca fotos). Es opcional y está desactivada hasta que la configures.
+    </p>
+
+    <h2>Este sitio</h2>
+    <p>
+      Este sitio está alojado en GitHub Pages y es solo informativo. No usa cookies ni analíticas; para mostrar la última
+      versión consulta la API pública de GitHub desde tu navegador. GitHub puede registrar datos técnicos de la visita
+      según su propia política de privacidad.
+    </p>
+
+    <h2>Borrar tus datos</h2>
+    <p>
+      Como el inventario está en tu Drive, lo controlás vos: borrá la carpeta del inventario en Google Drive y cerrá sesión
+      en BoxHome. También podés quitarle el acceso a BoxHome desde la configuración de seguridad de tu cuenta de Google.
+    </p>
+
+    <h2>Contacto</h2>
+    <p>
+      Dudas o problemas: abrí un <em>issue</em> en
+      <a href="https://github.com/Tiago-Pujia/BoxHome/issues">github.com/Tiago-Pujia/BoxHome</a>.
+    </p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <span>BoxHome · Software libre bajo <a href="LICENSE.txt">GPL v3</a></span>
+      <span><a href="./">Inicio</a> · <a href="https://github.com/Tiago-Pujia/BoxHome/releases">Todas las versiones</a></span>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BoxHome — Tu inventario del hogar en tu Google Drive</title>
+  <meta name="description" content="BoxHome organiza lo que guardás en tu casa por lugares, cajas y cosas. Gratis, de código abierto y con tus datos en tu propio Google Drive.">
+  <meta name="theme-color" content="#0F172A">
+  <meta property="og:title" content="BoxHome — Tu inventario del hogar">
+  <meta property="og:description" content="Sabé qué hay en cada caja y dónde está. Gratis, sin cuentas nuevas y con tus datos en tu Google Drive.">
+  <meta property="og:image" content="assets/img/app_almacenes.png">
+  <link rel="icon" type="image/png" href="assets/img/favicon-64.png">
+  <link rel="apple-touch-icon" href="assets/img/app-icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Íconos de línea basados en Lucide (https://lucide.dev, licencia ISC). -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect width="20" height="18" x="2" y="3" rx="2"/><path d="m7 9 3 3-3 3"/><path d="M13 15h4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  </svg>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./" aria-label="BoxHome, inicio">
+        <img class="logo-light" src="assets/img/boxhome-logo-horizontal-light.svg" alt="BoxHome">
+        <img class="logo-dark" src="assets/img/boxhome-logo-horizontal-dark.svg" alt="BoxHome">
+      </a>
+      <nav class="site-nav" aria-label="Secciones">
+        <a href="#como-funciona">Cómo funciona</a>
+        <a href="#privacidad">Privacidad</a>
+        <a href="https://github.com/Tiago-Pujia/BoxHome">GitHub</a>
+        <a class="btn btn-primary btn-small" href="#descargar">Descargar</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <div>
+          <span class="eyebrow">Gratis y de código abierto</span>
+          <h1>Sabé qué hay en cada caja y dónde la guardaste.</h1>
+          <p class="lead">
+            BoxHome organiza lo que tenés en casa por <strong>lugares</strong>, <strong>cajas</strong> y
+            <strong>cosas</strong>. Todo se guarda en tu propio Google Drive: sin cuentas nuevas y sin servidores de terceros.
+          </p>
+          <div class="actions">
+            <a class="btn btn-primary" href="#descargar">Descargar BoxHome</a>
+            <a class="btn btn-outline" href="#como-funciona">Ver cómo funciona</a>
+          </div>
+          <p class="meta">Android · Windows · Linux (Arch, Debian/Ubuntu, Fedora)</p>
+        </div>
+        <div class="shot">
+          <img src="assets/img/app_almacenes.png" alt="Pantalla principal de BoxHome con los almacenes del hogar" width="1410" height="878">
+        </div>
+      </div>
+    </section>
+
+    <section id="caracteristicas">
+      <div class="wrap">
+        <h2>Pensado para la casa, no para un depósito</h2>
+        <p class="section-lead">Herramientas, cables, adornos de Navidad o ropa de temporada: encontralos sin abrir diez cajas ni depender de la memoria de una sola persona.</p>
+        <div class="grid-3">
+          <article class="card feature">
+            <div class="icon" aria-hidden="true"><svg><use href="#i-search"/></svg></div>
+            <h3>Búsqueda al instante</h3>
+            <p>Escribí “taladro” y ves en qué caja y en qué lugar está, sin importar tildes ni mayúsculas.</p>
+          </article>
+          <article class="card feature">
+            <div class="icon" aria-hidden="true"><svg><use href="#i-qr"/></svg></div>
+            <h3>Etiquetas con QR</h3>
+            <p>Imprimí etiquetas en A4, Carta o rollo térmico de 57 mm. Escaneás el QR y se abre la caja.</p>
+          </article>
+          <article class="card feature">
+            <div class="icon" aria-hidden="true"><svg><use href="#i-users"/></svg></div>
+            <h3>Compartido con tu familia</h3>
+            <p>Invitá por Gmail para que editen, o mostrá el QR para que miren sin necesidad de cuenta.</p>
+          </article>
+          <article class="card feature">
+            <div class="icon" aria-hidden="true"><svg><use href="#i-camera"/></svg></div>
+            <h3>Fotos livianas</h3>
+            <p>Las fotos se comprimen antes de subirse y solo se descargan cuando las abrís.</p>
+          </article>
+          <article class="card feature">
+            <div class="icon" aria-hidden="true"><svg><use href="#i-sync"/></svg></div>
+            <h3>Sin pisarse cambios</h3>
+            <p>Si dos personas guardan a la vez, BoxHome ordena los cambios para que nadie pierda lo suyo.</p>
+          </article>
+          <article class="card feature">
+            <div class="icon" aria-hidden="true"><svg><use href="#i-trash"/></svg></div>
+            <h3>Papelera</h3>
+            <p>Lo que borrás va primero a la papelera: podés recuperarlo o eliminarlo para siempre.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="como-funciona">
+      <div class="wrap grid-2">
+        <div>
+          <h2>Cómo funciona</h2>
+          <p class="section-lead">Tres niveles simples: <strong>lugares → cajas → cosas</strong>.</p>
+          <ol class="steps">
+            <li><strong>Instalá BoxHome</strong> en tu celular o computadora y tocá <em>Conectar con Google Drive</em>.</li>
+            <li><strong>BoxHome crea una carpeta</strong> en tu Drive con tu inventario. Solo puede ver los archivos que crea ella misma.</li>
+            <li><strong>Cargá tus lugares y cajas</strong>, sacales fotos e imprimí las etiquetas QR.</li>
+            <li><strong>Invitá a la familia</strong> desde <em>Compartir y Ajustes</em>: cada cambio se ve en todos los dispositivos.</li>
+          </ol>
+        </div>
+        <div class="shot">
+          <img src="assets/img/app_caja_detalle.png" alt="Detalle de una caja con su código QR y los objetos que contiene" width="1410" height="878" loading="lazy">
+        </div>
+      </div>
+    </section>
+
+    <section id="descargar">
+      <div class="wrap">
+        <h2>Descargar</h2>
+        <p class="section-lead">Todas las versiones se publican gratis en GitHub Releases.</p>
+        <p class="release-status" id="release-status">Buscando la última versión…</p>
+        <div class="downloads">
+          <article class="card download">
+            <header><span class="platform-icon" aria-hidden="true"><svg><use href="#i-phone"/></svg></span><h3>Android</h3></header>
+            <p>Instalador directo <code>.apk</code>. El celular te pide permiso para instalar apps desde el navegador.</p>
+            <div class="files">
+              <a class="file file-main" data-asset="android" href="https://github.com/Tiago-Pujia/BoxHome/releases/latest"><svg aria-hidden="true"><use href="#i-download"/></svg>Descargar APK <small>Universal</small></a>
+              <div class="file-row"><span>Por procesador <small>más liviano</small></span><span class="chips"><a class="chip" data-asset="android-arm64" href="https://github.com/Tiago-Pujia/BoxHome/releases/latest">ARM64</a><a class="chip" data-asset="android-armv7" href="https://github.com/Tiago-Pujia/BoxHome/releases/latest">ARMv7</a><a class="chip" data-asset="android-x64" href="https://github.com/Tiago-Pujia/BoxHome/releases/latest">x86_64</a></span></div>
+            </div>
+            <p class="hint">¿No sabés cuál? El universal funciona en cualquier celular.</p>
+          </article>
+          <article class="card download">
+            <header><span class="platform-icon" aria-hidden="true"><svg><use href="#i-monitor"/></svg></span><h3>Windows</h3></header>
+            <p>Instalador <code>.exe</code> para Windows 10 y 11. Se instala sin permisos de administrador.</p>
+            <div class="files">
+              <a class="file file-main" data-asset="windows-x64" href="https://github.com/Tiago-Pujia/BoxHome/releases/latest"><svg aria-hidden="true"><use href="#i-download"/></svg>Descargar instalador <small>x64</small></a>
+              <div class="file-row"><span>Otras arquitecturas <small>Windows en ARM</small></span><span class="chips"><a class="chip" data-asset="windows-arm64" href="https://github.com/Tiago-Pujia/BoxHome/releases/latest">ARM64</a></span></div>
+            </div>
+            <p class="hint">¿Surface o notebook con Snapdragon? Elegí ARM64.</p>
+          </article>
+          <article class="card download">
+            <header><span class="platform-icon" aria-hidden="true"><svg><use href="#i-terminal"/></svg></span><h3>Linux</h3></header>
+            <p>Paquetes nativos para tu distribución, o un <code>.tar.gz</code> portable.</p>
+            <div class="files">
+              <div class="file-row"><span>Debian / Ubuntu <small>.deb</small></span><span class="chips"><a class="chip" data-asset="deb-x64" href="https://github.com/Tiago-Pujia/BoxHome/releases/latest">x86_64</a><a class="chip" data-asset="deb-arm64" href="https://github.com/Tiago-Pujia/BoxHome/releases/latest">ARM64</a></span></div>
+              <div class="file-row"><span>Fedora <small>.rpm</small></span><span class="chips"><a class="chip" data-asset="rpm-x64" href="https://github.com/Tiago-Pujia/BoxHome/releases/latest">x86_64</a><a class="chip" data-asset="rpm-arm64" href="https://github.com/Tiago-Pujia/BoxHome/releases/latest">ARM64</a></span></div>
+              <div class="file-row"><span>Arch Linux <small>.pkg.tar.zst</small></span><span class="chips"><a class="chip" data-asset="arch-x64" href="https://github.com/Tiago-Pujia/BoxHome/releases/latest">x86_64</a><a class="chip" data-asset="arch-arm64" href="https://github.com/Tiago-Pujia/BoxHome/releases/latest">ARM64</a></span></div>
+              <div class="file-row"><span>Portable <small>.tar.gz</small></span><span class="chips"><a class="chip" data-asset="tar-x64" href="https://github.com/Tiago-Pujia/BoxHome/releases/latest">x86_64</a><a class="chip" data-asset="tar-arm64" href="https://github.com/Tiago-Pujia/BoxHome/releases/latest">ARM64</a></span></div>
+            </div>
+            <p class="hint">¿Raspberry Pi u otra placa ARM? Elegí ARM64.</p>
+          </article>
+        </div>
+        <div class="note">
+          <strong>¿Cómo verifico la descarga?</strong> Cada versión incluye <code>SHA256SUMS.txt</code>. En Linux:
+          <code>sha256sum -c SHA256SUMS.txt --ignore-missing</code>.
+          Las versiones nuevas también se avisan dentro de la app (<em>Ajustes → Versión y actualizaciones</em>).
+        </div>
+      </div>
+    </section>
+
+    <section id="privacidad">
+      <div class="wrap grid-2">
+        <div>
+          <h2>Tus datos son tuyos</h2>
+          <p class="section-lead">El inventario vive en una carpeta de <strong>tu</strong> Google Drive. BoxHome no tiene servidores ni guarda nada en otro lado.</p>
+          <p>BoxHome usa el permiso acotado <code>drive.file</code>: solo puede ver los archivos que creó ella o que elegiste vos. El resto de tu Drive queda fuera de su alcance.</p>
+          <p><a href="privacidad.html">Leer la política de privacidad completa →</a></p>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">Software libre</h3>
+          <p style="color:var(--text-secondary)">BoxHome se publica bajo la licencia <strong>GNU GPL v3</strong>. Podés leer, auditar y compilar el código vos mismo.</p>
+          <a class="btn btn-outline" href="https://github.com/Tiago-Pujia/BoxHome">Ver el código en GitHub</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <span>BoxHome · Software libre bajo <a href="LICENSE.txt">GPL v3</a></span>
+      <span>
+        <a href="privacidad.html">Privacidad</a> ·
+        <a href="https://github.com/Tiago-Pujia/BoxHome/releases">Todas las versiones</a> ·
+        <a href="https://github.com/Tiago-Pujia/BoxHome/issues">Reportar un problema</a>
+      </span>
+    </div>
+  </footer>
+
+  <script src="downloads.js" defer></script>
+</body>
+</html>

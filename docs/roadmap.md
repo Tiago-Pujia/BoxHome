@@ -82,7 +82,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ---
 
-## Fase 6 — Empaquetado Multiplataforma, Releases y Sitio Informativo *(Siguiente)*
+## Fase 6 — Empaquetado Multiplataforma, Releases y Sitio Informativo *(Completada)*
 
 * Automatización de compilación y publicación gratuita en **GitHub Releases** para:
   * **Android** (`.apk`)
@@ -90,6 +90,8 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
   * **Linux** (paquetes nativos: **Arch** `.pkg.tar.zst` / `PKGBUILD`, **Debian/Ubuntu** `.deb` y **Fedora** `.rpm`)
 * Notificación in-app de nuevas versiones disponibles en GitHub Releases (integrada también con la alerta por `PRAGMA user_version` superior).
 * Sitio web estático en **GitHub Pages** (exclusivamente informativo y de descarga; no actúa como cliente web).
+
+> **Implementado en `develop`:** workflows `release.yml` (por tag `vX.Y.Z`, con `SHA256SUMS.txt`), `ci.yml` y `pages.yml`; recetas en `app/packaging/` (Inno Setup, `.deb`, `.rpm`, `PKGBUILD`); aviso in-app con `GitHubReleasesUpdateChecker` (barra superior descartable, *Ajustes → Versión y actualizaciones* y botón de descarga directa en la guardia de `PRAGMA user_version`); sitio en `site/` con política de privacidad. Detalle en [releases.md](releases.md).
 
 ---
 

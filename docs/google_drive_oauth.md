@@ -109,7 +109,7 @@ Abrí **`Google Auth Platform → Clientes`** (`/auth/clients`) y tocá **`+ Cre
 4. *(Solo en compilaciones sin credenciales embebidas, ver 5.3)* En **BoxHome → Compartir y Ajustes → Configurar credenciales OAuth / Picker**, tocá **Cargar archivo JSON** y seleccioná ese archivo para autocompletar **Client ID Escritorio**, **Client Secret Escritorio** y el **Número de Proyecto GCP (App ID)** sin copiarlos a mano.
 5. En `app/` (Windows, Linux y Android), BoxHome ejecuta el flujo **OAuth 2.0 + PKCE (`S256`)** abriendo el navegador del sistema y recibiendo el código en un servidor *loopback* local (`http://127.0.0.1:<puerto>/oauth2callback`). En Android, tras completar la autorización la página redirige automáticamente a `boxhome://oauth-return` para devolver BoxHome al primer plano antes de canjear el token (evitando bloqueos DNS en segundo plano de Android/Samsung).
 
-*(Opcional: si deseás crear también un cliente nativo de tipo `Android`, cargá el `applicationId` `io.github.tiago_pujia.boxhome` y la huella SHA-1 obtenida con `keytool -keystore ruta/a/tu-keystore.jks -list -v`.)*
+*(Opcional: si deseás crear también un cliente nativo de tipo `Android`, cargá el `applicationId` `io.github.tiago_pujia.boxhome` y la huella SHA-1 obtenida con `keytool -keystore ruta/a/tu-keystore.jks -list -v`. Para el APK publicado en GitHub Releases, usá el SHA-1 de la clave de release descripta en [releases.md](releases.md).)*
 
 ![Crear ID de cliente de OAuth para Android](imgs/gcp_4_oauth_cliente_android.png)
 

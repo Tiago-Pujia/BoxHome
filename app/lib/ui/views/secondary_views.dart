@@ -1846,6 +1846,7 @@ class SettingsAndShareView extends StatelessWidget {
       controller: controller,
       isMobile: isMobile,
     );
+    final updatesCard = _UpdatesSettingsCard(controller: controller);
 
     final Widget content;
     if (singleCol) {
@@ -1863,6 +1864,8 @@ class SettingsAndShareView extends StatelessWidget {
           driveCard,
           const SizedBox(height: 18),
           appearanceCard,
+          const SizedBox(height: 18),
+          updatesCard,
         ],
       );
     } else if (shareCard == null) {
@@ -1870,7 +1873,16 @@ class SettingsAndShareView extends StatelessWidget {
       content = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: driveCard),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                driveCard,
+                const SizedBox(height: 18),
+                updatesCard,
+              ],
+            ),
+          ),
           const SizedBox(width: 18),
           Expanded(child: appearanceCard),
         ],
@@ -1888,6 +1900,9 @@ class SettingsAndShareView extends StatelessWidget {
                   const SizedBox(height: 18),
                   membersCard,
                 ],
+                // Debajo de Personas con acceso, para equilibrar las columnas.
+                const SizedBox(height: 18),
+                updatesCard,
               ],
             ),
           ),
@@ -2603,6 +2618,109 @@ class _AppearanceSettingsCard extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Versión instalada y aviso de nuevas versiones en GitHub Releases.
+class _UpdatesSettingsCard extends StatelessWidget {
+  const _UpdatesSettingsCard({required this.controller});
+
+  final BoxHomeController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final update = controller.availableUpdate;
+    final checking = controller.isCheckingUpdates;
+    final String status;
+    if (checking) {
+      status = 'Buscando…';
+    } else if (update != null) {
+      status = 'Disponible: ${update.version}';
+    } else if (controller.updateCheckError != null) {
+      status = 'No se pudo comprobar';
+    } else if (controller.lastUpdateCheckAt != null) {
+      status = 'Estás al día';
+    } else {
+      status = 'Sin comprobar';
+    }
+
+    return BoxHomeCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _SettingsCardHeader(
+            title: 'Versión y actualizaciones',
+            subtitle:
+                'Las versiones nuevas se publican gratis en GitHub Releases. '
+                'Para buscarlas solo se consulta GitHub, sin enviar datos de tu inventario.',
+          ),
+          const SizedBox(height: 14),
+          _SettingsKvRow(
+            label: 'Versión instalada',
+            value: controller.installedVersion,
+          ),
+          const SizedBox(height: 8),
+          _SettingsKvRow(label: 'Última versión', value: status),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: BoxHomeTokens.slate50,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: BoxHomeTokens.slate200),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: () => controller.setUpdateChecksEnabled(
+                      !controller.updateChecksEnabled,
+                    ),
+                    child: Text(
+                      'Avisarme cuando haya una versión nueva',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: BoxHomeTokens.slate800,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Switch(
+                  value: controller.updateChecksEnabled,
+                  activeTrackColor: BoxHomeTokens.amber600,
+                  onChanged: controller.setUpdateChecksEnabled,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (update != null)
+                BoxHomeButton(
+                  label: 'Descargar ${update.version} ↗',
+                  small: true,
+                  variant: BoxHomeButtonVariant.primary,
+                  leadingIcon: Icons.download_rounded,
+                  onPressed: controller.openUpdateDownload,
+                ),
+              BoxHomeButton(
+                label: checking ? 'Buscando…' : 'Buscar actualizaciones',
+                small: true,
+                leadingIcon: Icons.update_rounded,
+                onPressed: checking || !controller.canCheckForUpdates
+                    ? null
+                    : () => controller.checkForUpdates(manual: true),
+              ),
+            ],
           ),
         ],
       ),

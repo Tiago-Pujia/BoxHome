@@ -743,6 +743,8 @@ class BrowserUxPreferences {
     this.showBrowserToolbar = false,
     this.appearance = BoxHomeAppearance.system,
     this.onboardingSeen = false,
+    this.checkForUpdates = true,
+    this.dismissedUpdateVersion,
   });
 
   final double uiScale;
@@ -750,17 +752,28 @@ class BrowserUxPreferences {
   final BoxHomeAppearance appearance;
   final bool onboardingSeen;
 
+  /// Consultar GitHub Releases al abrir la app para avisar de versiones nuevas.
+  final bool checkForUpdates;
+
+  /// Versión cuyo aviso se cerró: no se vuelve a mostrar hasta que salga otra.
+  final String? dismissedUpdateVersion;
+
   BrowserUxPreferences copyWith({
     double? uiScale,
     bool? showBrowserToolbar,
     BoxHomeAppearance? appearance,
     bool? onboardingSeen,
+    bool? checkForUpdates,
+    String? dismissedUpdateVersion,
   }) {
     return BrowserUxPreferences(
       uiScale: uiScale ?? this.uiScale,
       showBrowserToolbar: showBrowserToolbar ?? this.showBrowserToolbar,
       appearance: appearance ?? this.appearance,
       onboardingSeen: onboardingSeen ?? this.onboardingSeen,
+      checkForUpdates: checkForUpdates ?? this.checkForUpdates,
+      dismissedUpdateVersion:
+          dismissedUpdateVersion ?? this.dismissedUpdateVersion,
     );
   }
 
@@ -769,6 +782,8 @@ class BrowserUxPreferences {
     'showBrowserToolbar': showBrowserToolbar,
     'appearance': appearance.name,
     'onboardingSeen': onboardingSeen,
+    'checkForUpdates': checkForUpdates,
+    'dismissedUpdateVersion': ?dismissedUpdateVersion,
   };
 
   factory BrowserUxPreferences.fromJson(Map<String, dynamic> json) {
@@ -779,6 +794,8 @@ class BrowserUxPreferences {
       showBrowserToolbar: (json['showBrowserToolbar'] as bool?) ?? false,
       appearance: BoxHomeAppearance.fromName(json['appearance'] as String?),
       onboardingSeen: (json['onboardingSeen'] as bool?) ?? false,
+      checkForUpdates: (json['checkForUpdates'] as bool?) ?? true,
+      dismissedUpdateVersion: json['dismissedUpdateVersion'] as String?,
     );
   }
 }

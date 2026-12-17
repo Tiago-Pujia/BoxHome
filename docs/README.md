@@ -1,6 +1,6 @@
 # Documentación Técnica de BoxHome
 
-Bienvenido a la documentación del proyecto **BoxHome** (`control-almacen`), una aplicación multiplataforma de código abierto (GPL-3.0) para organizar el inventario del hogar en **Almacenes → Cajas → Productos**, sin servidores propios ni cuentas internas, sincronizando un archivo SQLite y fotografías dentro de una carpeta compartida en Google Drive.
+Bienvenido a la documentación del proyecto **BoxHome** (`Tiago-Pujia/BoxHome`), una aplicación multiplataforma de código abierto (GPL-3.0) para organizar el inventario del hogar en **Almacenes → Cajas → Productos**, sin servidores propios ni cuentas internas, sincronizando un archivo SQLite y fotografías dentro de una carpeta compartida en Google Drive.
 
 ## Índice de Documentos
 
@@ -12,6 +12,7 @@ Bienvenido a la documentación del proyecto **BoxHome** (`control-almacen`), una
 | [requerimientos.md](requerimientos.md) | Propósito, objetivos, requerimientos funcionales (`RF-01`–`RF-10`) y no funcionales (`RNF-01`–`RNF-06`), flujo QR/PDF, compartición de carpeta y ejemplo completo de uso. |
 | [status.md](status.md) | Estado actual del repositorio, avance por módulo y plataformas objetivo. |
 | [roadmap.md](roadmap.md) | Planificación por etapas del proyecto desde la base documental hasta la integración de IA y alcance futuro en Apple. |
+| [releases.md](releases.md) | Publicación en GitHub Releases (workflows, secretos, firma Android, paquetes por plataforma), aviso de nuevas versiones in-app y sitio en GitHub Pages. |
 | [git_workflow.md](git_workflow.md) | Estrategia de ramas (`main` producción, `develop` integración), flujo de cambios, `.gitignore` y publicación de releases. |
 | [agents.md](agents.md) | Reglas de contexto, invariantes de diseño y convenciones para agentes de IA y colaboradores técnicos. |
 
@@ -36,11 +37,13 @@ Bienvenido a la documentación del proyecto **BoxHome** (`control-almacen`), una
 * **Estructura proyectada del repositorio:**
 
 ```text
-control-almacen/
+BoxHome/
 ├── app/                # Código fuente principal de la aplicación en Flutter
 ├── branding/           # Identidad visual, logotipos, paleta e iconos de la app
 ├── docs/               # Documentación técnica, imgs/, status, roadmap, git_workflow, agents.md
 ├── prototipo/          # Prototipo desechado de la Fase 1: no usar como referencia
+├── site/               # Sitio informativo y de descarga (GitHub Pages)
+├── .github/workflows/  # CI, Release y Pages
 ├── LICENSE             # Licencia pública general (GPL-3.0)
 └── README.md           # Presentación general, captura e instrucciones de descarga
 ```

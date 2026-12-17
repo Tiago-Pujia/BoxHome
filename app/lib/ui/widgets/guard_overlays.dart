@@ -118,14 +118,21 @@ class VersionBlockerOverlay extends StatelessWidget {
     required this.foundVersion,
     required this.supportedVersion,
     required this.onRecheck,
+    this.availableAppVersion,
+    this.onDownload,
   });
 
   final int foundVersion;
   final int supportedVersion;
   final VoidCallback onRecheck;
 
+  /// Última versión de BoxHome publicada en GitHub Releases, si ya se
+  /// consultó. Con ella el botón principal descarga directamente.
+  final String? availableAppVersion;
+  final VoidCallback? onDownload;
+
   static final Uri _releasesUri = Uri.parse(
-    'https://github.com/Tiago-Pujia/control-almacen/releases',
+    'https://github.com/Tiago-Pujia/BoxHome/releases',
   );
 
   @override
@@ -196,14 +203,18 @@ class VersionBlockerOverlay extends StatelessWidget {
                           alignment: WrapAlignment.center,
                           children: [
                             BoxHomeButton(
-                              label: 'Ir a GitHub Releases ↗',
+                              label: availableAppVersion != null
+                                  ? 'Descargar BoxHome $availableAppVersion ↗'
+                                  : 'Ir a GitHub Releases ↗',
                               variant: BoxHomeButtonVariant.primary,
-                              onPressed: () {
-                                launchUrl(
-                                  _releasesUri,
-                                  mode: LaunchMode.externalApplication,
-                                );
-                              },
+                              onPressed:
+                                  onDownload ??
+                                  () {
+                                    launchUrl(
+                                      _releasesUri,
+                                      mode: LaunchMode.externalApplication,
+                                    );
+                                  },
                             ),
                             BoxHomeButton(
                               label: 'Volver a comprobar',
