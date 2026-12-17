@@ -57,7 +57,7 @@ class _BoxHomeModalShell extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
                             color: BoxHomeTokens.slate900,
@@ -67,7 +67,7 @@ class _BoxHomeModalShell extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             subtitle!,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12.5,
                               color: BoxHomeTokens.slate500,
                             ),
@@ -86,7 +86,7 @@ class _BoxHomeModalShell extends StatelessWidget {
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: BoxHomeTokens.slate200),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.close_rounded,
                         size: 18,
                         color: BoxHomeTokens.slate700,
@@ -110,7 +110,7 @@ Widget _fieldLabel(String text) {
     padding: const EdgeInsets.only(bottom: 5),
     child: Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w600,
         color: BoxHomeTokens.slate700,
@@ -533,7 +533,7 @@ Future<void> showCatalogDetailModal(
             const SizedBox(height: 10),
             Text(
               cat.descripcion!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 color: BoxHomeTokens.slate500,
               ),
@@ -541,7 +541,7 @@ Future<void> showCatalogDetailModal(
           ],
           const SizedBox(height: 14),
           if (usage.boxes.isEmpty)
-            const Text(
+            Text(
               'Actualmente no hay cajas activas vinculadas a este artículo.',
               style: TextStyle(fontSize: 12.5, color: BoxHomeTokens.slate500),
             )
@@ -588,7 +588,7 @@ Future<void> showCatalogDetailModal(
                                 m.item.mostrarCantidad
                                     ? '· ${m.item.cantidad} unid.'
                                     : '· Registrado',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
                                   color: BoxHomeTokens.slate600,
                                 ),
@@ -598,7 +598,7 @@ Future<void> showCatalogDetailModal(
                           const SizedBox(height: 3),
                           Text(
                             m.almacen.ubicacion,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12.5,
                               color: BoxHomeTokens.slate500,
                             ),
@@ -707,7 +707,7 @@ Future<void> showItemModal(
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'Nombre del producto *',
                     style: TextStyle(
                       fontSize: 13,
@@ -723,7 +723,7 @@ Future<void> showItemModal(
                         browseCatalog
                             ? 'Ocultar catálogo'
                             : 'Elegir del catálogo (${allCatalog.length})',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: BoxHomeTokens.amber700,
@@ -758,7 +758,7 @@ Future<void> showItemModal(
                       Expanded(
                         child: Text(
                           'Vinculado al catálogo: ${linkedCat.nombre}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
                             color: BoxHomeTokens.slate800,
@@ -868,7 +868,7 @@ Future<void> showItemModal(
                             () => saveToCatalog = v ?? false,
                           ),
                         ),
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -1051,7 +1051,7 @@ Future<void> showMoveItemModal(
                   border: Border.all(color: BoxHomeTokens.slate200),
                 ),
                 child: filtered.isEmpty
-                    ? const Padding(
+                    ? Padding(
                         padding: EdgeInsets.all(14),
                         child: Text(
                           'No hay cajas destino que coincidan con ese filtro.',
@@ -1117,7 +1117,7 @@ Future<void> showMoveItemModal(
                                             alm.ubicacion,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 12,
                                               color: BoxHomeTokens.slate500,
                                             ),
@@ -1126,7 +1126,7 @@ Future<void> showMoveItemModal(
                                     ),
                                   ),
                                   if (isSelected)
-                                    const Text(
+                                    Text(
                                       '✓',
                                       style: TextStyle(
                                         color: BoxHomeTokens.amber700,
@@ -1205,7 +1205,7 @@ Future<void> showConfirmPurgeModal(
         children: [
           Text(
             '¿Confirmás eliminar definitivamente "$title"?',
-            style: const TextStyle(fontSize: 14, color: BoxHomeTokens.slate800),
+            style: TextStyle(fontSize: 14, color: BoxHomeTokens.slate800),
           ),
           const SizedBox(height: 12),
           Container(
@@ -1219,7 +1219,7 @@ Future<void> showConfirmPurgeModal(
               photoCount > 0
                   ? 'Esta acción no se puede deshacer: eliminará el elemento y sus $photoCount foto(s) asociadas en Google Drive.'
                   : 'Esta acción no se puede deshacer: eliminará permanentemente el registro.',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 color: BoxHomeTokens.red700,
               ),
@@ -1274,7 +1274,7 @@ Future<void> showConfirmPurgeAllModal(
         children: [
           Text(
             '¿Confirmás vaciar $scopeTxt ($itemCount ${itemCount == 1 ? 'elemento' : 'elementos'})?',
-            style: const TextStyle(fontSize: 14, color: BoxHomeTokens.slate800),
+            style: TextStyle(fontSize: 14, color: BoxHomeTokens.slate800),
           ),
           const SizedBox(height: 12),
           Container(
@@ -1288,7 +1288,7 @@ Future<void> showConfirmPurgeAllModal(
               photoCount > 0
                   ? 'Esta acción no se puede deshacer: eliminará permanentemente los registros y sus $photoCount foto(s) asociadas en Google Drive.'
                   : 'Esta acción no se puede deshacer: eliminará permanentemente los registros seleccionados.',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 color: BoxHomeTokens.red700,
               ),
@@ -1419,7 +1419,7 @@ Future<void> showOAuthCredentialsModal(
                   children: [
                     Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
                             'Importar desde Google Cloud Console (.json)',
                             style: TextStyle(
@@ -1442,7 +1442,7 @@ Future<void> showOAuthCredentialsModal(
                       ],
                     ),
                     const SizedBox(height: 6),
-                    const Text(
+                    Text(
                       'Cargá el archivo client_secret_*.json descargado al crear tu cliente OAuth (App de escritorio o Aplicación web) para completar los campos automáticamente.',
                       style: TextStyle(
                         fontSize: 12,
@@ -1657,7 +1657,7 @@ Future<void> showDriveFolderSetupModal(
                     ),
                     const SizedBox(height: 6),
                     if (loadingFolders)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 8),
                         child: Text(
                           'Buscando inventarios de BoxHome en tu cuenta de Google Drive...',
@@ -1670,13 +1670,13 @@ Future<void> showDriveFolderSetupModal(
                     else if (discoveryError != null)
                       Text(
                         discoveryError!,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           color: BoxHomeTokens.red700,
                         ),
                       )
                     else if (discoveredFolders.isEmpty)
-                      const Text(
+                      Text(
                         'Todavía no se detectaron carpetas con inventario.db creadas con esta cuenta. Podés crear una abajo o vincular una compartida.',
                         style: TextStyle(
                           fontSize: 12,
@@ -1707,7 +1707,7 @@ Future<void> showDriveFolderSetupModal(
                               ),
                               child: Row(
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.folder_outlined,
                                     size: 19,
                                     color: BoxHomeTokens.amber600,
@@ -1724,7 +1724,7 @@ Future<void> showDriveFolderSetupModal(
                                               : 'Carpeta BoxHome',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 13.5,
                                             fontWeight: FontWeight.w700,
                                             color: BoxHomeTokens.slate900,
@@ -1734,7 +1734,7 @@ Future<void> showDriveFolderSetupModal(
                                           folder.id,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontFamily: BoxHomeTokens.fontMono,
                                             fontSize: 11,
                                             color: BoxHomeTokens.slate500,
@@ -1788,7 +1788,7 @@ Future<void> showDriveFolderSetupModal(
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Inicializa una sola vez inventario.db, inventario.db.lock y /fotos/ bajo drive.file.',
                       style: TextStyle(
                         fontSize: 12,
@@ -1832,7 +1832,7 @@ Future<void> showDriveFolderSetupModal(
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Pegá el enlace de Google Drive (https://drive.google.com/drive/folders/...), boxhome://conectar?folder=... o el ID de carpeta.',
                       style: TextStyle(
                         fontSize: 12,
@@ -2449,7 +2449,7 @@ Future<void> showOAuthTutorialModal(BuildContext context) async {
                     const SizedBox(height: 10),
                     Text(
                       step.title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                         color: BoxHomeTokens.slate900,
@@ -2471,7 +2471,7 @@ Future<void> showOAuthTutorialModal(BuildContext context) async {
                         spacing: 6,
                         runSpacing: 4,
                         children: [
-                          const Text(
+                          Text(
                             'Ruta:',
                             style: TextStyle(
                               fontSize: 12.5,
@@ -2480,7 +2480,7 @@ Future<void> showOAuthTutorialModal(BuildContext context) async {
                           ),
                           Text(
                             step.route,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
                               color: BoxHomeTokens.slate800,
@@ -2505,7 +2505,7 @@ Future<void> showOAuthTutorialModal(BuildContext context) async {
                               ),
                               child: Text(
                                 '${step.urlPath} ↗',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: BoxHomeTokens.fontMono,
                                   fontSize: 12,
                                   color: BoxHomeTokens.amber700,
@@ -2534,7 +2534,7 @@ Future<void> showOAuthTutorialModal(BuildContext context) async {
                             Expanded(
                               child: _buildOAuthRichText(
                                 step.bullets[b],
-                                baseStyle: const TextStyle(
+                                baseStyle: TextStyle(
                                   fontSize: 13.5,
                                   color: BoxHomeTokens.slate800,
                                   height: 1.5,
@@ -2558,7 +2558,7 @@ Future<void> showOAuthTutorialModal(BuildContext context) async {
                       ),
                       child: _buildOAuthRichText(
                         step.tipParts,
-                        baseStyle: const TextStyle(
+                        baseStyle: TextStyle(
                           fontSize: 12.5,
                           color: BoxHomeTokens.amber700,
                           height: 1.45,
@@ -2639,7 +2639,7 @@ Future<void> showSharedFolderInviteModal(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'Se detectó una invitación para conectarte a la carpeta compartida del hogar.',
             style: TextStyle(
               fontSize: 13,
@@ -2657,7 +2657,7 @@ Future<void> showSharedFolderInviteModal(
             ),
             child: Text(
               'boxhome://conectar?folder=$folderId',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: BoxHomeTokens.fontMono,
                 fontSize: 12,
                 color: BoxHomeTokens.slate700,
@@ -2669,7 +2669,7 @@ Future<void> showSharedFolderInviteModal(
             controller.isSignedIn
                 ? 'Al aceptar, este dispositivo podrá ver y actualizar el inventario con tu cuenta de Google Drive.'
                 : 'Podés entrar al instante sin cuenta en modo solo lectura, o iniciar sesión con Google para editar el inventario.',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               color: BoxHomeTokens.slate700,
               height: 1.45,
@@ -2787,7 +2787,7 @@ Future<void> showShareWithPersonModal(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 'Ingresá el correo de Google de la persona que querés sumar a tu casa. BoxHome le dará permiso de Editor automáticamente en tu carpeta de Google Drive.',
                 style: TextStyle(
                   fontSize: 13,
@@ -2812,7 +2812,7 @@ Future<void> showShareWithPersonModal(
                 const SizedBox(height: 8),
                 Text(
                   inlineError!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     color: BoxHomeTokens.red600,
                     fontWeight: FontWeight.w500,
@@ -2827,7 +2827,7 @@ Future<void> showShareWithPersonModal(
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: BoxHomeTokens.slate200),
                 ),
-                child: const Text(
+                child: Text(
                   'Después solo tiene que escanear tu código QR desde su celular e iniciar sesión con su cuenta de Google.',
                   style: TextStyle(
                     fontSize: 12,

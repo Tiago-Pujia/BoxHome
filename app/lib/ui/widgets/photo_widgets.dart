@@ -108,7 +108,7 @@ class _UncachedThumbPlaceholder extends StatelessWidget {
     return Container(
       color: BoxHomeTokens.slate100,
       padding: const EdgeInsets.all(4),
-      child: const Column(
+      child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
@@ -259,7 +259,7 @@ class _ModalPhotoPickerFieldState extends State<ModalPhotoPickerField> {
           padding: const EdgeInsets.only(bottom: 5),
           child: Text(
             headerText,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
               color: BoxHomeTokens.slate700,
@@ -318,7 +318,7 @@ class _ModalPhotoPickerFieldState extends State<ModalPhotoPickerField> {
                                             cached,
                                             fit: BoxFit.cover,
                                           )
-                                        : const Icon(
+                                        : Icon(
                                             Icons.image_outlined,
                                             size: 20,
                                             color: BoxHomeTokens.slate500,
@@ -354,7 +354,7 @@ class _ModalPhotoPickerFieldState extends State<ModalPhotoPickerField> {
                                   const SizedBox(height: 2),
                                   Text(
                                     entry.subtitleLabel,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11.5,
                                       color: BoxHomeTokens.slate500,
                                     ),
@@ -401,7 +401,7 @@ class _ModalPhotoPickerFieldState extends State<ModalPhotoPickerField> {
               ),
               if (widget.allowMultiple) ...[
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Podés adjuntar varias fotos. En la vista predeterminada de la caja se muestra solo la primera.',
                   style: TextStyle(
                     fontSize: 12,
@@ -576,7 +576,7 @@ class _PhotoGalleryDialogState extends State<_PhotoGalleryDialog> {
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(color: BoxHomeTokens.slate200),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.close_rounded,
                           size: 18,
                           color: BoxHomeTokens.slate700,
@@ -601,7 +601,7 @@ class _PhotoGalleryDialogState extends State<_PhotoGalleryDialog> {
                   clipBehavior: Clip.antiAlias,
                   alignment: Alignment.center,
                   child: _loading
-                      ? const Padding(
+                      ? Padding(
                           padding: EdgeInsets.all(40),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -626,7 +626,7 @@ class _PhotoGalleryDialogState extends State<_PhotoGalleryDialog> {
                                 child: Text(
                                   _errorMsg!,
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: BoxHomeTokens.red600,
                                   ),
                                 ),
@@ -655,7 +655,7 @@ class _PhotoGalleryDialogState extends State<_PhotoGalleryDialog> {
                             widget.entityTitle!.trim().isNotEmpty)
                           Text(
                             widget.entityTitle!,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: BoxHomeTokens.slate800,
@@ -665,7 +665,7 @@ class _PhotoGalleryDialogState extends State<_PhotoGalleryDialog> {
                           currentAsset != null
                               ? '${currentAsset.sizeKb} KB · ${currentAsset.loadedFromCache ? 'En caché local' : 'Descargada bajo demanda'}'
                               : _currentId,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             color: BoxHomeTokens.slate500,
                           ),
@@ -729,7 +729,7 @@ class _PhotoGalleryDialogState extends State<_PhotoGalleryDialog> {
                                 : Center(
                                     child: Text(
                                       '#${idx + 1}',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w700,
                                         color: BoxHomeTokens.slate500,
@@ -898,7 +898,7 @@ class _FullscreenPhotoLightboxState extends State<_FullscreenPhotoLightbox> {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: BoxHomeTokens.slate50,
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
@@ -939,7 +939,7 @@ class _FullscreenPhotoLightboxState extends State<_FullscreenPhotoLightbox> {
                     child: Padding(
                       padding: const EdgeInsets.all(20),
                       child: _loading
-                          ? const CircularProgressIndicator(
+                          ? CircularProgressIndicator(
                               color: BoxHomeTokens.amber500,
                             )
                           : (_asset != null

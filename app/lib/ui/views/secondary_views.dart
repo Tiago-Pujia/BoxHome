@@ -13,6 +13,7 @@ import '../../core/pdf/pdf_labels_generator.dart';
 import '../../core/qr/boxhome_qr.dart';
 import '../../core/qr/qr_image_decoder.dart';
 import '../../core/theme/boxhome_tokens.dart';
+import '../../data/drive/drive_credentials_store.dart' show BoxHomeAppearance;
 import '../../data/local/boxhome_database.dart';
 import '../../data/models/inventory_models.dart';
 import '../../state/boxhome_controller.dart';
@@ -175,7 +176,7 @@ class _QrScannerViewState extends State<QrScannerView> {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [BoxHomeTokens.slate900, BoxHomeTokens.slate800],
+          colors: [BoxHomeFixedColors.slate900, BoxHomeFixedColors.slate800],
         ),
         borderRadius: BorderRadius.circular(BoxHomeTokens.radiusLg),
       ),
@@ -195,7 +196,7 @@ class _QrScannerViewState extends State<QrScannerView> {
                       controller: _scannerController,
                       onDetect: _onBarcodeDetect,
                       errorBuilder: (ctx, err) => Container(
-                        color: BoxHomeTokens.slate900,
+                        color: BoxHomeFixedColors.slate900,
                         padding: const EdgeInsets.all(16),
                         alignment: Alignment.center,
                         child: Text(
@@ -242,7 +243,7 @@ class _QrScannerViewState extends State<QrScannerView> {
                 data: 'boxhome://caja/14',
                 size: 120,
                 foregroundColor: Colors.white,
-                backgroundColor: BoxHomeTokens.slate900,
+                backgroundColor: BoxHomeFixedColors.slate900,
               ),
             ),
           const SizedBox(height: 14),
@@ -260,7 +261,7 @@ class _QrScannerViewState extends State<QrScannerView> {
                 ? 'Escaneá la etiqueta de una caja o un QR de invitación familiar con la cámara o desde una imagen.'
                 : 'Cargá una foto/captura de una etiqueta QR o de una invitación familiar, o abrí la caja por #ID.',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: BoxHomeTokens.slate300, fontSize: 12.5),
+            style: const TextStyle(color: BoxHomeFixedColors.slate300, fontSize: 12.5),
           ),
           const SizedBox(height: 14),
           Wrap(
@@ -319,12 +320,12 @@ class _QrScannerViewState extends State<QrScannerView> {
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Si la etiqueta está gastada o estás desde la computadora sin cámara, escribí el número de caja (ej. #14), su nombre o un enlace boxhome://.',
             style: TextStyle(fontSize: 12.5, color: BoxHomeTokens.slate500),
           ),
           const SizedBox(height: 14),
-          const Text(
+          Text(
             'Número #ID, nombre o enlace',
             style: TextStyle(
               fontSize: 13,
@@ -348,11 +349,11 @@ class _QrScannerViewState extends State<QrScannerView> {
             expandWidth: true,
             onPressed: _submit,
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 16),
             child: Divider(height: 1, color: BoxHomeTokens.slate200),
           ),
-          const Text(
+          Text(
             'Enlaces directos compatibles:',
             style: TextStyle(
               fontSize: 12.5,
@@ -361,7 +362,7 @@ class _QrScannerViewState extends State<QrScannerView> {
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'boxhome://caja/<numero>\nboxhome://conectar?folder=<carpeta>',
             style: TextStyle(
               fontFamily: BoxHomeTokens.fontMono,
@@ -577,7 +578,7 @@ class _PdfLabelsViewState extends State<PdfLabelsView> {
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 14),
-          const Text(
+          Text(
             'Tamaño de hoja / rollo',
             style: TextStyle(
               fontSize: 13,
@@ -624,13 +625,13 @@ class _PdfLabelsViewState extends State<PdfLabelsView> {
                 color: BoxHomeTokens.slate100,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Text(
+              child: Text(
                 'Rollo térmico portátil de 57 mm (compatible con rollos estándar 57/58 mm): imprime etiquetas continuas según la cantidad elegida por caja.',
                 style: TextStyle(fontSize: 12.5, color: BoxHomeTokens.slate600),
               ),
             )
           else ...[
-            const Text(
+            Text(
               'Distribución en hoja',
               style: TextStyle(
                 fontSize: 13,
@@ -744,7 +745,7 @@ class _PdfLabelsViewState extends State<PdfLabelsView> {
               border: Border.all(color: BoxHomeTokens.slate200),
             ),
             child: visibleBoxes.isEmpty
-                ? const Padding(
+                ? Padding(
                     padding: EdgeInsets.all(14),
                     child: Text(
                       'No hay cajas que coincidan con ese filtro.',
@@ -783,7 +784,7 @@ class _PdfLabelsViewState extends State<PdfLabelsView> {
           const SizedBox(height: 8),
           Text(
             summaryText,
-            style: const TextStyle(fontSize: 12.5, color: BoxHomeTokens.slate500),
+            style: TextStyle(fontSize: 12.5, color: BoxHomeTokens.slate500),
           ),
           const SizedBox(height: 14),
           BoxHomeButton(
@@ -928,7 +929,7 @@ class _PdfBoxSelectableRowState extends State<_PdfBoxSelectableRow> {
                                 widget.almacenUbicacion!,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   color: BoxHomeTokens.slate500,
                                 ),
@@ -1079,7 +1080,7 @@ class _PdfPaperStage extends StatelessWidget {
         child: Container(
           padding: sheetPadding,
           decoration: BoxDecoration(
-            color: BoxHomeTokens.surface,
+            color: BoxHomeFixedColors.surface,
             borderRadius: BorderRadius.circular(sheetRadius),
             boxShadow: const [
               BoxShadow(
@@ -1096,7 +1097,7 @@ class _PdfPaperStage extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 6),
                 decoration: const BoxDecoration(
                   border: Border(
-                    bottom: BorderSide(color: BoxHomeTokens.slate200),
+                    bottom: BorderSide(color: BoxHomeFixedColors.slate200),
                   ),
                 ),
                 child: isThermal
@@ -1108,7 +1109,7 @@ class _PdfPaperStage extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
-                              color: BoxHomeTokens.slate500,
+                              color: BoxHomeFixedColors.slate500,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -1117,7 +1118,7 @@ class _PdfPaperStage extends StatelessWidget {
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontSize: 10,
-                              color: BoxHomeTokens.slate500,
+                              color: BoxHomeFixedColors.slate500,
                             ),
                           ),
                         ],
@@ -1132,14 +1133,14 @@ class _PdfPaperStage extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: BoxHomeTokens.slate500,
+                              color: BoxHomeFixedColors.slate500,
                             ),
                           ),
                           Text(
                             '$paperName · $tplName${totalLabels > 0 ? ' · $totalLabels etiqueta(s)' : ''}',
                             style: const TextStyle(
                               fontSize: 11,
-                              color: BoxHomeTokens.slate500,
+                              color: BoxHomeFixedColors.slate500,
                             ),
                           ),
                         ],
@@ -1152,7 +1153,7 @@ class _PdfPaperStage extends StatelessWidget {
                   child: Text(
                     'Seleccioná al menos una caja activa para generar la vista previa.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: BoxHomeTokens.slate500),
+                    style: TextStyle(color: BoxHomeFixedColors.slate500),
                   ),
                 )
               else
@@ -1177,9 +1178,9 @@ class _PdfPaperStage extends StatelessWidget {
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
           decoration: BoxDecoration(
-            color: BoxHomeTokens.slate900,
+            color: BoxHomeFixedColors.slate900,
             borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: BoxHomeTokens.slate900),
+            border: Border.all(color: BoxHomeFixedColors.slate900),
           ),
           child: Text(
             '#$idCaja',
@@ -1199,9 +1200,9 @@ class _PdfPaperStage extends StatelessWidget {
                   : const EdgeInsets.symmetric(horizontal: 14, vertical: 4))
             : const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
         decoration: BoxDecoration(
-          color: BoxHomeTokens.amber100,
+          color: BoxHomeFixedColors.amber100,
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: BoxHomeTokens.amber500),
+          border: Border.all(color: BoxHomeFixedColors.amber500),
         ),
         child: Text(
           '#$idCaja',
@@ -1209,7 +1210,7 @@ class _PdfPaperStage extends StatelessWidget {
             fontFamily: BoxHomeTokens.fontMono,
             fontWeight: FontWeight.w700,
             fontSize: isLarge ? (isMobile ? 20 : 24) : 13,
-            color: BoxHomeTokens.amber700,
+            color: BoxHomeFixedColors.amber700,
           ),
         ),
       );
@@ -1230,7 +1231,7 @@ class _PdfPaperStage extends StatelessWidget {
           Icon(
             Icons.push_pin_rounded,
             size: iconSize,
-            color: BoxHomeTokens.red500,
+            color: BoxHomeFixedColors.red500,
           ),
           const SizedBox(width: 4),
           Flexible(
@@ -1239,7 +1240,7 @@ class _PdfPaperStage extends StatelessWidget {
               textAlign: centered ? TextAlign.center : TextAlign.start,
               style: TextStyle(
                 fontSize: fontSize,
-                color: BoxHomeTokens.slate600,
+                color: BoxHomeFixedColors.slate600,
               ),
             ),
           ),
@@ -1282,7 +1283,7 @@ class _PdfPaperStage extends StatelessWidget {
                 fontWeight: FontWeight.w700,
                 fontSize: 14,
                 height: 1.2,
-                color: BoxHomeTokens.slate900,
+                color: BoxHomeFixedColors.slate900,
               ),
             ),
             if (controller.pdfIncludeLocation && alm != null) ...[
@@ -1296,7 +1297,7 @@ class _PdfPaperStage extends StatelessWidget {
               style: const TextStyle(
                 fontFamily: BoxHomeTokens.fontMono,
                 fontSize: 10,
-                color: BoxHomeTokens.slate500,
+                color: BoxHomeFixedColors.slate500,
               ),
             ),
           ],
@@ -1317,7 +1318,7 @@ class _PdfPaperStage extends StatelessWidget {
                 fontWeight: FontWeight.w700,
                 fontSize: 20,
                 height: 1.2,
-                color: BoxHomeTokens.slate900,
+                color: BoxHomeFixedColors.slate900,
               ),
             ),
             if (controller.pdfIncludeLocation && alm != null) ...[
@@ -1331,7 +1332,7 @@ class _PdfPaperStage extends StatelessWidget {
               style: const TextStyle(
                 fontFamily: BoxHomeTokens.fontMono,
                 fontSize: 10.5,
-                color: BoxHomeTokens.slate500,
+                color: BoxHomeFixedColors.slate500,
               ),
             ),
           ],
@@ -1354,7 +1355,7 @@ class _PdfPaperStage extends StatelessWidget {
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       height: 1.2,
-                      color: BoxHomeTokens.slate900,
+                      color: BoxHomeFixedColors.slate900,
                       fontSize: isLarge
                           ? 28
                           : (isCompact && !isMobile ? 12 : 14.5),
@@ -1370,7 +1371,7 @@ class _PdfPaperStage extends StatelessWidget {
                     style: const TextStyle(
                       fontFamily: BoxHomeTokens.fontMono,
                       fontSize: 10.5,
-                      color: BoxHomeTokens.slate500,
+                      color: BoxHomeFixedColors.slate500,
                     ),
                   ),
                 ],
@@ -1382,7 +1383,7 @@ class _PdfPaperStage extends StatelessWidget {
 
       return CustomPaint(
         foregroundPainter: _DashedRRectBorderPainter(
-          color: BoxHomeTokens.slate400,
+          color: BoxHomeFixedColors.slate400,
           strokeWidth: strokeWidth,
           radius: radius,
           dashLength: 6.0,
@@ -1391,7 +1392,7 @@ class _PdfPaperStage extends StatelessWidget {
         child: Container(
           padding: labelPadding,
           decoration: BoxDecoration(
-            color: BoxHomeTokens.surface,
+            color: BoxHomeFixedColors.surface,
             borderRadius: BorderRadius.circular(radius),
           ),
           child: content,
@@ -1625,14 +1626,14 @@ class TrashView extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: controller.trashFilter == chip.$1
-                            ? BoxHomeTokens.slate900
+                            ? BoxHomeTokens.inkSurface
                             : BoxHomeTokens.surface,
                         borderRadius: BorderRadius.circular(
                           BoxHomeTokens.radiusPill,
                         ),
                         border: Border.all(
                           color: controller.trashFilter == chip.$1
-                              ? BoxHomeTokens.slate900
+                              ? BoxHomeTokens.inkSurface
                               : BoxHomeTokens.slate200,
                         ),
                       ),
@@ -1668,7 +1669,7 @@ class TrashView extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         if (filtered.isEmpty)
-          const BoxHomeCard(
+          BoxHomeCard(
             child: Text(
               'La papelera está vacía en esta categoría.',
               style: TextStyle(color: BoxHomeTokens.slate500),
@@ -1734,7 +1735,7 @@ class TrashView extends StatelessWidget {
                           const SizedBox(height: 4),
                           Text(
                             '${r.contextText} · Eliminado: ${formatShortDateIso(r.fechaBaja)}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12.5,
                               color: BoxHomeTokens.slate500,
                             ),
@@ -1941,7 +1942,7 @@ class _SettingsCardHeader extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             subtitle!,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12.5,
               color: BoxHomeTokens.slate500,
               height: 1.35,
@@ -1965,7 +1966,7 @@ class _SettingsGroupLabel extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         text.toUpperCase(),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.6,
@@ -2039,7 +2040,7 @@ class _ShareInventoryCard extends StatelessWidget {
               shareUri,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: BoxHomeTokens.fontMono,
                 fontSize: 12,
                 color: BoxHomeTokens.slate700,
@@ -2049,7 +2050,7 @@ class _ShareInventoryCard extends StatelessWidget {
           IconButton(
             tooltip: 'Copiar enlace',
             visualDensity: VisualDensity.compact,
-            icon: const Icon(
+            icon: Icon(
               Icons.copy_rounded,
               size: 16,
               color: BoxHomeTokens.slate600,
@@ -2092,7 +2093,7 @@ class _ShareInventoryCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: BoxHomeTokens.emerald200),
       ),
-      child: const Row(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
@@ -2330,7 +2331,7 @@ class _DriveSettingsCard extends StatelessWidget {
           ),
           if (controller.isSignedIn || controller.isReadOnlyGuest) ...[
             const SizedBox(height: 16),
-            const Divider(height: 1, color: BoxHomeTokens.slate200),
+            Divider(height: 1, color: BoxHomeTokens.slate200),
             const SizedBox(height: 16),
             BoxHomeButton(
               label: controller.isSignedIn
@@ -2379,7 +2380,7 @@ class _AppearanceSettingsCard extends StatelessWidget {
                     onTap: () => controller.setShowBrowserToolbar(
                       !controller.showBrowserToolbar,
                     ),
-                    child: const Text(
+                    child: Text(
                       'Mostrar controles (← → ↻) en la barra superior',
                       style: TextStyle(
                         fontSize: 13,
@@ -2412,7 +2413,67 @@ class _AppearanceSettingsCard extends StatelessWidget {
               spacing: 10,
               runSpacing: 8,
               children: [
-                const Text(
+                Text(
+                  'Tema de la interfaz',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: BoxHomeTokens.slate800,
+                  ),
+                ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final option in const [
+                      (
+                        BoxHomeAppearance.system,
+                        'Sistema',
+                        Icons.brightness_auto_outlined,
+                      ),
+                      (
+                        BoxHomeAppearance.light,
+                        'Claro',
+                        Icons.light_mode_outlined,
+                      ),
+                      (
+                        BoxHomeAppearance.dark,
+                        'Oscuro',
+                        Icons.dark_mode_outlined,
+                      ),
+                    ])
+                      BoxHomeButton(
+                        label: option.$2,
+                        small: true,
+                        leadingIcon: option.$3,
+                        tooltip: option.$1 == BoxHomeAppearance.system
+                            ? 'Seguir el tema del sistema operativo'
+                            : 'Usar siempre el tema ${option.$2.toLowerCase()}',
+                        variant: controller.appearance == option.$1
+                            ? BoxHomeButtonVariant.dark
+                            : BoxHomeButtonVariant.outline,
+                        onPressed: () => controller.setAppearance(option.$1),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: BoxHomeTokens.slate50,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: BoxHomeTokens.slate200),
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                Text(
                   'Escala de interfaz (80% – 150%)',
                   style: TextStyle(
                     fontSize: 13,
@@ -2489,7 +2550,7 @@ class _SettingsKvRow extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w500,
               color: BoxHomeTokens.slate600,
@@ -2500,7 +2561,7 @@ class _SettingsKvRow extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.right,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
                 color: BoxHomeTokens.slate900,
@@ -2565,7 +2626,7 @@ class _SharedMembersSection extends StatelessWidget {
                     constraints:
                         const BoxConstraints(minWidth: 28, minHeight: 28),
                     icon: loading
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 14,
                             height: 14,
                             child: CircularProgressIndicator(
@@ -2573,7 +2634,7 @@ class _SharedMembersSection extends StatelessWidget {
                               color: BoxHomeTokens.amber600,
                             ),
                           )
-                        : const Icon(
+                        : Icon(
                             Icons.sync_rounded,
                             size: 16,
                             color: BoxHomeTokens.slate500,
@@ -2585,12 +2646,12 @@ class _SharedMembersSection extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           if (binding == null)
-            const Text(
+            Text(
               'Vinculá una carpeta de Google Drive para invitar a otras personas.',
               style: TextStyle(fontSize: 12, color: BoxHomeTokens.slate500),
             )
           else if (loading && members.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 4),
               child: Text(
                 'Cargando personas con acceso...',
@@ -2598,7 +2659,7 @@ class _SharedMembersSection extends StatelessWidget {
               ),
             )
           else if (members.isEmpty)
-            const Text(
+            Text(
               'Todavía no invitaste a nadie.',
               style: TextStyle(fontSize: 12, color: BoxHomeTokens.slate500),
             )
@@ -2638,7 +2699,7 @@ class _SharedMembersSection extends StatelessWidget {
                                 members[i].emailAddress ?? members[i].displayLabel,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
                                   color: BoxHomeTokens.slate800,
@@ -2653,7 +2714,7 @@ class _SharedMembersSection extends StatelessWidget {
                                   members[i].displayName!,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
                                     color: BoxHomeTokens.slate500,
                                   ),
@@ -2678,7 +2739,7 @@ class _SharedMembersSection extends StatelessWidget {
                               minWidth: 26,
                               minHeight: 26,
                             ),
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.close_rounded,
                               size: 16,
                               color: BoxHomeTokens.slate500,

@@ -5,32 +5,40 @@ import 'boxhome_tokens.dart';
 /// Construcción del `ThemeData` oficial de BoxHome replicando fielmente
 /// los estilos, tipografía, bordes y botones de `prototipo/`.
 abstract final class BoxHomeTheme {
-  static ThemeData light() {
-    const colorScheme = ColorScheme.light(
-      primary: BoxHomeTokens.amber600,
+  static ThemeData light() => _build(BoxHomePalette.light, Brightness.light);
+
+  /// Tema oscuro basado en `colors.dark` de `branding/tokens.json`.
+  static ThemeData dark() => _build(BoxHomePalette.dark, Brightness.dark);
+
+  static ThemeData _build(BoxHomePalette p, Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    final base = isDark ? const ColorScheme.dark() : const ColorScheme.light();
+    final colorScheme = base.copyWith(
+      primary: p.amber600,
       onPrimary: Colors.white,
-      secondary: BoxHomeTokens.slate900,
-      onSecondary: Colors.white,
-      surface: BoxHomeTokens.surface,
-      onSurface: BoxHomeTokens.slate900,
-      error: BoxHomeTokens.red600,
+      secondary: p.slate900,
+      onSecondary: isDark ? BoxHomeFixedColors.slate900 : Colors.white,
+      surface: p.surface,
+      onSurface: p.slate900,
+      error: p.red600,
       onError: Colors.white,
-      outline: BoxHomeTokens.slate300,
-      outlineVariant: BoxHomeTokens.slate200,
+      outline: p.slate300,
+      outlineVariant: p.slate200,
     );
 
-    const baseText = TextStyle(
+    final baseText = TextStyle(
       fontFamily: BoxHomeTokens.fontSans,
-      color: BoxHomeTokens.slate900,
+      color: p.slate900,
     );
 
     return ThemeData(
       useMaterial3: true,
+      brightness: brightness,
       fontFamily: BoxHomeTokens.fontSans,
-      scaffoldBackgroundColor: BoxHomeTokens.slate50,
-      canvasColor: BoxHomeTokens.slate50,
+      scaffoldBackgroundColor: p.slate50,
+      canvasColor: p.slate50,
       colorScheme: colorScheme,
-      dividerColor: BoxHomeTokens.slate200,
+      dividerColor: p.slate200,
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
       textTheme: TextTheme(
@@ -63,7 +71,7 @@ abstract final class BoxHomeTheme {
           fontSize: 13.5,
           fontWeight: FontWeight.w400,
           height: 1.45,
-          color: BoxHomeTokens.slate600,
+          color: p.slate600,
         ),
         labelLarge: baseText.copyWith(
           fontSize: 13.5,
@@ -73,12 +81,12 @@ abstract final class BoxHomeTheme {
           fontSize: 12.5,
           fontWeight: FontWeight.w500,
           height: 1.4,
-          color: BoxHomeTokens.slate500,
+          color: p.slate500,
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: BoxHomeTokens.surface,
+        fillColor: p.surface,
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 11,
@@ -86,39 +94,39 @@ abstract final class BoxHomeTheme {
         ),
         hintStyle: baseText.copyWith(
           fontSize: 14,
-          color: BoxHomeTokens.slate400,
+          color: p.slate400,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(BoxHomeTokens.radiusBtn),
-          borderSide: const BorderSide(
-            color: BoxHomeTokens.slate300,
+          borderSide: BorderSide(
+            color: p.slate300,
             width: 1.5,
           ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(BoxHomeTokens.radiusBtn),
-          borderSide: const BorderSide(
-            color: BoxHomeTokens.slate300,
+          borderSide: BorderSide(
+            color: p.slate300,
             width: 1.5,
           ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(BoxHomeTokens.radiusBtn),
-          borderSide: const BorderSide(
-            color: BoxHomeTokens.amber600,
+          borderSide: BorderSide(
+            color: p.amber600,
             width: 1.5,
           ),
         ),
         disabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(BoxHomeTokens.radiusBtn),
-          borderSide: const BorderSide(
-            color: BoxHomeTokens.slate200,
+          borderSide: BorderSide(
+            color: p.slate200,
             width: 1.5,
           ),
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: BoxHomeTokens.surface,
+        backgroundColor: p.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(BoxHomeTokens.radiusXl),

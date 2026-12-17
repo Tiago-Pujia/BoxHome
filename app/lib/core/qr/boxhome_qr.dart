@@ -487,8 +487,8 @@ class BoxHomeQrView extends StatelessWidget {
     required this.data,
     this.size = 118,
     this.marginModules = 2,
-    this.foregroundColor = BoxHomeTokens.slate900,
-    this.backgroundColor = BoxHomeTokens.surface,
+    this.foregroundColor = BoxHomeFixedColors.slate900,
+    this.backgroundColor = BoxHomeFixedColors.surface,
   });
 
   final String data;

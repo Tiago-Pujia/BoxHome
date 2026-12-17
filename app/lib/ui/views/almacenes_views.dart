@@ -93,7 +93,7 @@ class _AlmacenesHomeViewState extends State<AlmacenesHomeView> {
           ),
           child: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.search_rounded,
                 size: 19,
                 color: BoxHomeTokens.slate500,
@@ -152,7 +152,7 @@ class _FtsSearchResultsBody extends StatelessWidget {
       return BoxHomeCard(
         child: Text(
           'No encontramos resultados activos para "$q".',
-          style: const TextStyle(color: BoxHomeTokens.slate500),
+          style: TextStyle(color: BoxHomeTokens.slate500),
         ),
       );
     }
@@ -195,7 +195,7 @@ class _FtsSearchResultsBody extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     '${row.almacen.ubicacion} → Caja #${row.caja.idCaja} · ${row.caja.nombre}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       color: BoxHomeTokens.slate600,
                     ),
@@ -203,7 +203,7 @@ class _FtsSearchResultsBody extends StatelessWidget {
                   if ((row.item.descripcion ?? '').trim().isNotEmpty)
                     Text(
                       row.item.descripcion!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         color: BoxHomeTokens.slate500,
                       ),
@@ -255,7 +255,7 @@ class _FtsSearchResultsBody extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         '${alm?.ubicacion ?? ''} · $count ${count == 1 ? 'artículo' : 'artículos'}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           color: BoxHomeTokens.slate500,
                         ),
@@ -294,7 +294,7 @@ class _FtsSearchResultsBody extends StatelessWidget {
                   if ((alm.descripcion ?? '').isNotEmpty)
                     Text(
                       alm.descripcion!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         color: BoxHomeTokens.slate500,
                       ),
@@ -500,7 +500,7 @@ class _DefaultAlmacenesBody extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'No hay almacenes activos todavía.',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
@@ -513,7 +513,7 @@ class _DefaultAlmacenesBody extends StatelessWidget {
                     controller.isDriveFolderLinked
                         ? 'Creá el primer espacio con "+ Nuevo Almacén" o restaurá alguno desde Papelera.'
                         : 'Podés conectar tu carpeta compartida de Google Drive en Ajustes o crear tu primer almacén desde cero.',
-                    style: const TextStyle(color: BoxHomeTokens.slate600),
+                    style: TextStyle(color: BoxHomeTokens.slate600),
                   ),
                   const SizedBox(height: 12),
                   Wrap(
@@ -723,7 +723,7 @@ class _AlmacenEntityCard extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(
                       almacen.ubicacion,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w700,
                         color: BoxHomeTokens.slate900,
@@ -734,7 +734,7 @@ class _AlmacenEntityCard extends StatelessWidget {
                       (almacen.descripcion ?? '').trim().isNotEmpty
                           ? almacen.descripcion!
                           : 'Sin descripción registrada.',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         color: BoxHomeTokens.slate600,
                         height: 1.45,
@@ -758,7 +758,7 @@ class _AlmacenEntityCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              const Divider(height: 1, color: BoxHomeTokens.slate200),
+              Divider(height: 1, color: BoxHomeTokens.slate200),
               const SizedBox(height: 10),
               // Fila 1: Ver cajas → + Ver foto
               Row(
@@ -863,7 +863,7 @@ class _CatalogoSection extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         if (catalogo.isEmpty)
-          const BoxHomeCard(
+          BoxHomeCard(
             child: Text(
               'Todavía no tenés artículos en tu catálogo. Podés crear uno con "+ Nuevo en catálogo" o marcar "Guardar en el catálogo" al cargar un objeto en una caja.',
               style: TextStyle(color: BoxHomeTokens.slate500),
@@ -909,7 +909,7 @@ class _CatalogoSection extends StatelessWidget {
                                   (cat.descripcion ?? '').trim().isNotEmpty
                                       ? cat.descripcion!
                                       : 'Sin descripción base.',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13.5,
                                     color: BoxHomeTokens.slate600,
                                   ),
@@ -954,7 +954,7 @@ class _CatalogoSection extends StatelessWidget {
                                       ),
                                       child: Text(
                                         '#${m.caja.idCaja} ${m.caja.nombre}${m.item.mostrarCantidad ? ' · ${m.item.cantidad} u.' : ''}',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
                                           color: BoxHomeTokens.slate700,
@@ -966,7 +966,7 @@ class _CatalogoSection extends StatelessWidget {
                             ),
                           ],
                           const SizedBox(height: 12),
-                          const Divider(height: 1, color: BoxHomeTokens.slate200),
+                          Divider(height: 1, color: BoxHomeTokens.slate200),
                           const SizedBox(height: 10),
                           Wrap(
                             spacing: 8,
@@ -1055,7 +1055,7 @@ class AlmacenDetailView extends StatelessWidget {
             InkWell(
               onTap: () => controller.navigate(BoxHomeView.almacenes),
               borderRadius: BorderRadius.circular(6),
-              child: const Padding(
+              child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 child: Text(
                   'Almacenes',
@@ -1067,10 +1067,10 @@ class AlmacenDetailView extends StatelessWidget {
                 ),
               ),
             ),
-            const Text('/', style: TextStyle(color: BoxHomeTokens.slate400)),
+            Text('/', style: TextStyle(color: BoxHomeTokens.slate400)),
             Text(
               alm.ubicacion,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
                 color: BoxHomeTokens.slate700,
@@ -1112,7 +1112,7 @@ class AlmacenDetailView extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(
                       alm.ubicacion,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 21,
                         fontWeight: FontWeight.w700,
                         color: BoxHomeTokens.slate900,
@@ -1123,7 +1123,7 @@ class AlmacenDetailView extends StatelessWidget {
                       (alm.descripcion ?? '').trim().isNotEmpty
                           ? alm.descripcion!
                           : 'Sin descripción.',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         color: BoxHomeTokens.slate600,
                       ),
@@ -1154,7 +1154,7 @@ class AlmacenDetailView extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              const Divider(height: 1, color: BoxHomeTokens.slate200),
+              Divider(height: 1, color: BoxHomeTokens.slate200),
               const SizedBox(height: 10),
               Row(
                 children: [
@@ -1226,7 +1226,7 @@ class AlmacenDetailView extends StatelessWidget {
               allBoxes.isEmpty
                   ? 'Este almacén aún no tiene cajas activas. Creá la primera con el botón "+ Nueva Caja".'
                   : 'Ninguna caja coincide con el filtro "${controller.inlineFindQuery}".',
-              style: const TextStyle(color: BoxHomeTokens.slate500),
+              style: TextStyle(color: BoxHomeTokens.slate500),
             ),
           )
         else
@@ -1358,7 +1358,7 @@ class _CajaEntityCard extends StatelessWidget {
                             (box.descripcion ?? '').trim().isNotEmpty
                                 ? box.descripcion!
                                 : 'Sin notas.',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13.5,
                               color: BoxHomeTokens.slate600,
                             ),
@@ -1394,7 +1394,7 @@ class _CajaEntityCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              const Divider(height: 1, color: BoxHomeTokens.slate200),
+              Divider(height: 1, color: BoxHomeTokens.slate200),
               const SizedBox(height: 10),
               // Fila 1: Abrir caja → + Ver foto
               Row(
@@ -1519,7 +1519,7 @@ class CajaDetailView extends StatelessWidget {
             InkWell(
               onTap: () => controller.navigate(BoxHomeView.almacenes),
               borderRadius: BorderRadius.circular(6),
-              child: const Padding(
+              child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 child: Text(
                   'Almacenes',
@@ -1531,7 +1531,7 @@ class CajaDetailView extends StatelessWidget {
                 ),
               ),
             ),
-            const Text('/', style: TextStyle(color: BoxHomeTokens.slate400)),
+            Text('/', style: TextStyle(color: BoxHomeTokens.slate400)),
             if (alm != null) ...[
               InkWell(
                 onTap: () => controller.navigate(
@@ -1546,7 +1546,7 @@ class CajaDetailView extends StatelessWidget {
                   ),
                   child: Text(
                     alm.ubicacion,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                       color: BoxHomeTokens.amber700,
@@ -1554,11 +1554,11 @@ class CajaDetailView extends StatelessWidget {
                   ),
                 ),
               ),
-              const Text('/', style: TextStyle(color: BoxHomeTokens.slate400)),
+              Text('/', style: TextStyle(color: BoxHomeTokens.slate400)),
             ],
             Text(
               'Caja #${box.idCaja}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
                 color: BoxHomeTokens.slate700,
@@ -1587,7 +1587,7 @@ class CajaDetailView extends StatelessWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Esta caja está en la Papelera',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
@@ -1596,7 +1596,7 @@ class CajaDetailView extends StatelessWidget {
                     ),
                     Text(
                       'Enviada el ${formatShortDateIso(box.fechaBaja)}. Restaurála en un toque para que vuelva al inventario.',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         color: BoxHomeTokens.red700,
                       ),
@@ -1653,7 +1653,7 @@ class CajaDetailView extends StatelessWidget {
                       ),
               ),
               const SizedBox(height: 14),
-              const Divider(height: 1, color: BoxHomeTokens.slate200),
+              Divider(height: 1, color: BoxHomeTokens.slate200),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
@@ -1726,7 +1726,7 @@ class CajaDetailView extends StatelessWidget {
               allItems.isEmpty
                   ? 'Esta caja todavía no tiene objetos cargados. Tocá "+ Agregar objeto" para empezar.'
                   : 'Ningún objeto coincide con el filtro "${controller.inlineFindQuery}".',
-              style: const TextStyle(color: BoxHomeTokens.slate500),
+              style: TextStyle(color: BoxHomeTokens.slate500),
             ),
           )
         else
@@ -1777,7 +1777,7 @@ class _BoxHeroInfo extends StatelessWidget {
           (box.descripcion ?? '').trim().isNotEmpty
               ? box.descripcion!
               : 'Sin descripción física.',
-          style: const TextStyle(fontSize: 13.5, color: BoxHomeTokens.slate600),
+          style: TextStyle(fontSize: 13.5, color: BoxHomeTokens.slate600),
         ),
         const SizedBox(height: 12),
         Wrap(
@@ -1816,7 +1816,7 @@ class _BoxHeroQrBadge extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             'Caja #$idCaja',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: BoxHomeTokens.fontMono,
               fontSize: 12,
               color: BoxHomeTokens.slate500,
@@ -1968,7 +1968,7 @@ class _CajaItemRow extends StatelessWidget {
                 children: [
                   Text(
                     item.nombre,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 15.5,
                       color: BoxHomeTokens.slate900,
@@ -1993,7 +1993,7 @@ class _CajaItemRow extends StatelessWidget {
                 (item.descripcion ?? '').trim().isNotEmpty
                     ? item.descripcion!
                     : 'Sin notas adicionales.',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
                   color: BoxHomeTokens.slate600,
                 ),
@@ -2001,7 +2001,7 @@ class _CajaItemRow extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 'Actualizado: ${formatShortDateIso(item.fechaModificacion)}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   color: BoxHomeTokens.slate500,
                 ),
@@ -2080,7 +2080,7 @@ class _QtyStepperBtn extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontWeight: FontWeight.w700,
             fontSize: 15,
             color: BoxHomeTokens.slate800,

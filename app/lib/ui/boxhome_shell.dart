@@ -303,7 +303,7 @@ class _BoxHomeShellState extends State<BoxHomeShell> {
                                     horizontal: isMobile ? 12 : 22,
                                     vertical: 8,
                                   ),
-                                  decoration: const BoxDecoration(
+                                  decoration: BoxDecoration(
                                     color: BoxHomeTokens.amber50,
                                     border: Border(
                                       bottom: BorderSide(
@@ -317,7 +317,7 @@ class _BoxHomeShellState extends State<BoxHomeShell> {
                                     spacing: 10,
                                     runSpacing: 6,
                                     children: [
-                                      const Row(
+                                      Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           Icon(
@@ -574,7 +574,7 @@ class _DesktopSidebarState extends State<_DesktopSidebar> {
   Widget build(BuildContext context) {
     return Container(
       width: BoxHomeTokens.sidebarWidth,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: BoxHomeTokens.surface,
         border: Border(right: BorderSide(color: BoxHomeTokens.slate200)),
       ),
@@ -587,7 +587,9 @@ class _DesktopSidebarState extends State<_DesktopSidebar> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: SvgPicture.asset(
-                'assets/branding/logo-horizontal.svg',
+                BoxHomeTokens.isDark
+                    ? 'assets/branding/logo-horizontal-dark.svg'
+                    : 'assets/branding/logo-horizontal.svg',
                 width: 188,
               ),
             ),
@@ -621,7 +623,7 @@ class _DesktopSidebarState extends State<_DesktopSidebar> {
           ),
           Container(
             padding: const EdgeInsets.only(top: 12),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               border: Border(top: BorderSide(color: BoxHomeTokens.slate200)),
             ),
             child: Tooltip(
@@ -636,7 +638,7 @@ class _DesktopSidebarState extends State<_DesktopSidebar> {
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: BoxHomeTokens.slate300),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
                     Icon(
                       Icons.language_rounded,
@@ -753,7 +755,7 @@ class _AppHeaderBar extends StatelessWidget {
                       );
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: BoxHomeTokens.surface,
         border: Border(bottom: BorderSide(color: BoxHomeTokens.slate200)),
       ),
@@ -818,7 +820,7 @@ class _AppHeaderBar extends StatelessWidget {
                         subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           color: BoxHomeTokens.slate500,
                         ),
@@ -893,7 +895,7 @@ class _AppHeaderBar extends StatelessWidget {
               backgroundColor: BoxHomeTokens.amber100,
             )
           else if (showReloadProgress)
-            const LinearProgressIndicator(
+            LinearProgressIndicator(
               minHeight: 2,
               color: BoxHomeTokens.amber600,
               backgroundColor: BoxHomeTokens.amber100,
@@ -961,7 +963,7 @@ class _MobileBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: BoxHomeTokens.surface,
         border: Border(top: BorderSide(color: BoxHomeTokens.slate200)),
       ),

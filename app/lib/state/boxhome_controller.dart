@@ -163,6 +163,7 @@ class BoxHomeController extends ChangeNotifier {
   double? _pendingScrollRestoreOffset;
   double _uiScale = 1.0;
   bool _showBrowserToolbar = false;
+  BoxHomeAppearance _appearance = BoxHomeAppearance.system;
   bool _inlineFindOpen = false;
   String _inlineFindQuery = '';
   int _focusGlobalSearchSignal = 0;
@@ -231,6 +232,7 @@ class BoxHomeController extends ChangeNotifier {
   double get uiScale => _uiScale;
   int get uiScalePercent => (_uiScale * 100).round();
   bool get showBrowserToolbar => _showBrowserToolbar;
+  BoxHomeAppearance get appearance => _appearance;
   bool get inlineFindOpen => _inlineFindOpen;
   String get inlineFindQuery => _inlineFindQuery;
   int get focusGlobalSearchSignal => _focusGlobalSearchSignal;
@@ -342,6 +344,7 @@ class BoxHomeController extends ChangeNotifier {
     final uxPrefs = await credentialsStore.readBrowserUxPreferences();
     _uiScale = uxPrefs.uiScale;
     _showBrowserToolbar = uxPrefs.showBrowserToolbar;
+    _appearance = uxPrefs.appearance;
 
     await _reopenLocalReadDb();
 
@@ -674,12 +677,7 @@ class BoxHomeController extends ChangeNotifier {
     if ((normalized - _uiScale).abs() < 0.001) return;
     _uiScale = normalized;
     notifyListeners();
-    await credentialsStore.saveBrowserUxPreferences(
-      BrowserUxPreferences(
-        uiScale: _uiScale,
-        showBrowserToolbar: _showBrowserToolbar,
-      ),
-    );
+    await _saveBrowserUxPreferences();
     if (showFeedback) {
       showToast('Zoom de interfaz: ${(_uiScale * 100).round()}%');
     }
@@ -697,13 +695,26 @@ class BoxHomeController extends ChangeNotifier {
     if (_showBrowserToolbar == enabled) return;
     _showBrowserToolbar = enabled;
     notifyListeners();
-    await credentialsStore.saveBrowserUxPreferences(
-      BrowserUxPreferences(
-        uiScale: _uiScale,
-        showBrowserToolbar: _showBrowserToolbar,
-      ),
-    );
+    await _saveBrowserUxPreferences();
   }
+
+  /// Cambia la apariencia (Sistema / Claro / Oscuro) y la persiste localmente.
+  /// No toca Drive ni el lock: es una preferencia de este dispositivo.
+  Future<void> setAppearance(BoxHomeAppearance appearance) async {
+    if (_appearance == appearance) return;
+    _appearance = appearance;
+    notifyListeners();
+    await _saveBrowserUxPreferences();
+  }
+
+  Future<void> _saveBrowserUxPreferences() =>
+      credentialsStore.saveBrowserUxPreferences(
+        BrowserUxPreferences(
+          uiScale: _uiScale,
+          showBrowserToolbar: _showBrowserToolbar,
+          appearance: _appearance,
+        ),
+      );
 
   /// Recarga contextual de vista activa (`F5`, `Ctrl + R`, `Ctrl + Shift + R`)
   /// respetando estrictamente `RNF-04` y verificando `PRAGMA user_version`.
