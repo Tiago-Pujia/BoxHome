@@ -46,7 +46,7 @@ Todas las rutas a continuación corresponden a la consola oficial (`https://cons
 ![Biblioteca de APIs en Google Cloud Console — Google Drive API](imgs/gcp_1_biblioteca_drive.png)
 
 4. Volvé a **`Biblioteca de APIs`**, buscá **`Google Picker API`** (`/apis/library/picker.googleapis.com`) y presioná **Habilitar**.
-   * *Por qué se habilita:* cuando un segundo integrante del hogar usa otra cuenta de Google sobre la carpeta compartida, necesita autorizar la carpeta/recursos mediante **Google Picker** para que el alcance `drive.file` le otorgue visibilidad a la app.
+   * *Por qué se habilita:* cuando un segundo integrante del hogar usa otra cuenta de Google sobre la carpeta compartida, necesita elegir la carpeta del inventario una vez en **Google Picker** para que el alcance `drive.file` le otorgue a la app acceso a su contenido.
 
 ---
 
@@ -113,7 +113,7 @@ Abrí **`Google Auth Platform → Clientes`** (`/auth/clients`) y tocá **`+ Cre
 
 ![Crear ID de cliente de OAuth para Android](imgs/gcp_4_oauth_cliente_android.png)
 
-#### 5.2 Clave de API para Google Picker y Modo Solo Lectura sin cuenta
+#### 5.2 Clave de API para Google Picker
 *(No hace falta crear un cliente OAuth Web adicional: Google Picker reutiliza directamente el `access_token` activo de la sesión).*
 
 1. Abrí **`APIs y servicios → Credenciales`** (`/apis/credentials`) → **`+ Crear credenciales → Clave de API`**.
@@ -124,6 +124,8 @@ Abrí **`Google Auth Platform → Clientes`** (`/auth/clients`) y tocá **`+ Cre
      * **`Google Picker API`** *(para autorizar carpetas compartidas entre distintas cuentas Google bajo `drive.file`)*.
      * **`Google Drive API`** *(solo para QR viejos sin el parámetro `db`; la lectura sin cuenta con el QR actual **no usa la Clave de API**)*.
 3. Guardá los cambios y cargá esa clave en **Clave de API de Google Picker** (o en el archivo `--dart-define-from-file` de compilación).
+
+> **Diagnóstico:** para saber si la clave puede usar Drive API, pedí un archivo inexistente con ella: `curl -s "https://www.googleapis.com/drive/v3/files/1?key=<CLAVE>"`. Si responde **`404 notFound`**, la clave funciona. Si responde **`403 ACCESS_DENIED`** (*"Permission denied on the service"*), Google rechaza la clave para Drive con cualquier archivo: revisá que sea del mismo proyecto, que Drive API esté habilitada y que no esté vinculada a una cuenta de servicio, o creá una clave nueva. Esto solo afecta a los QR viejos sin `db`; Google Picker puede seguir funcionando con esa misma clave.
 
 #### 5.3 Preconfiguración en compilaciones oficiales (`--dart-define-from-file`)
 Para distribuir binarios (`.apk`, paquete de Arch, etc.) listos para usar por cualquier persona sin tener que importar un `.json` ni claves manualmente, creá un archivo local **fuera del repositorio** (por ejemplo `~/.config/boxhome/oauth_defines.json` con `chmod 600`):
@@ -216,4 +218,4 @@ Detalles técnicos:
 * **Nunca commitear** archivos `client_secret_*.json`, `oauth_defines.json`, `.jks` / `.keystore`, contraseñas ni tokens en el repositorio Git.
 * Pasar identificadores de compilación para los binarios de release mediante `--dart-define-from-file` o secretos de CI fuera del repositorio.
 * Almacenar tokens OAuth de sesión en el dispositivo **exclusivamente** en **`flutter_secure_storage`** (o en la **bóveda local cifrada** `0600` con SHA-256 CTR + HMAC-SHA256 cuando un escritorio Linux no dispone de KWallet ni `gnome-keyring`), nunca dentro de `inventario.db` ni en texto plano.
-* Al cerrar sesión o desvincular el inventario desde **Compartir y Ajustes**, revocar/limpiar los tokens locales, limpiar caché de fotos y vaciar la pila de historial de navegación (ver Fase 5 en [roadmap.md](roadmap.md)).
+* Al tocar **Cerrar sesión** en **Compartir y Ajustes**, la app revoca y borra los tokens locales, limpia la caché de fotos, **borra la copia local del inventario** (para que el dispositivo no muestre datos de esa cuenta sin sesión) y vacía la pila de historial de navegación (ver Fase 5 en [roadmap.md](roadmap.md)). Los datos siguen intactos en Google Drive.
