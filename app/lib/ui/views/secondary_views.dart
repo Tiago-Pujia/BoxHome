@@ -1900,6 +1900,9 @@ class SettingsAndShareView extends StatelessWidget {
                   const SizedBox(height: 18),
                   membersCard,
                 ],
+                // Debajo de Personas con acceso, para equilibrar las columnas.
+                const SizedBox(height: 18),
+                updatesCard,
               ],
             ),
           ),
@@ -1911,8 +1914,6 @@ class SettingsAndShareView extends StatelessWidget {
                 driveCard,
                 const SizedBox(height: 18),
                 appearanceCard,
-                const SizedBox(height: 18),
-                updatesCard,
               ],
             ),
           ),
