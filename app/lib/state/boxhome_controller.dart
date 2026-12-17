@@ -1311,6 +1311,7 @@ class BoxHomeController extends ChangeNotifier {
   Future<void> linkExistingDriveFolder(
     String rawFolderOrLink, {
     bool autoLaunchPicker = false,
+    List<String> authorizedFileIds = const [],
   }) async {
     final folderId = extractDriveFolderId(rawFolderOrLink);
     if (folderId.isEmpty) return;
@@ -1321,7 +1322,10 @@ class BoxHomeController extends ChangeNotifier {
     try {
       _readDb?.close();
       _readDb = null;
-      _driveBinding = await syncEngine.bindExistingInventoryFolder(folderId);
+      _driveBinding = await syncEngine.bindExistingInventoryFolder(
+        folderId,
+        authorizedFileIds: authorizedFileIds,
+      );
       _pendingPickerFolderId = null;
       _needsFirstInventoryChoice = false;
       _sharedMembers = const [];
@@ -1373,6 +1377,7 @@ class BoxHomeController extends ChangeNotifier {
       await linkExistingDriveFolder(
         selection.folderId,
         autoLaunchPicker: false,
+        authorizedFileIds: selection.authorizedFileIds,
       );
     } on OAuthFlowException catch (e) {
       showToast(e.message, isError: true);

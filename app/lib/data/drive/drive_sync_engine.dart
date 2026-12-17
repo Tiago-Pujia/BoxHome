@@ -437,20 +437,37 @@ class DriveSyncEngine {
     String folderId, {
     String? fallbackFolderName,
     bool readOnly = false,
+    List<String> authorizedFileIds = const [],
   }) async {
     await _assertOnline();
-    final DriveFileMetadata folderMeta;
-    final List<DriveFileMetadata> children;
+    DriveFileMetadata? folderMeta;
+    final children = <DriveFileMetadata>[];
     try {
       folderMeta = await remote.getMetadata(folderId);
-      children = await remote.listChildrenInFolder(folderId);
+      children.addAll(await remote.listChildrenInFolder(folderId));
     } on DriveResourceNotAccessibleException catch (e) {
+      final details = 'HTTP ${e.statusCode}: ${e.details ?? 'sin detalle'}';
       if (readOnly) {
-        final details = 'HTTP ${e.statusCode}: ${e.details ?? 'sin detalle'}';
         recordLog('LINK_FOLDER_READONLY_DENIED', details);
         throw AnonymousReadOnlyNotEnabledException(folderId, details: details);
       }
-      throw PickerAuthorizationRequiredException(folderId);
+      // Con drive.file la carpeta del dueño no queda autorizada al elegir
+      // sus archivos en Google Picker: se sigue con los archivos elegidos.
+      recordLog('LINK_FOLDER_LIST_DENIED', details);
+      if (authorizedFileIds.isEmpty) {
+        throw PickerAuthorizationRequiredException(folderId);
+      }
+    }
+    for (final id in authorizedFileIds) {
+      if (id.isEmpty || children.any((f) => f.id == id)) continue;
+      try {
+        children.add(await remote.getMetadata(id));
+      } on DriveResourceNotAccessibleException catch (e) {
+        recordLog(
+          'LINK_FOLDER_PICKED_DENIED',
+          '$id → HTTP ${e.statusCode}: ${e.details ?? 'sin detalle'}',
+        );
+      }
     }
 
     DriveFileMetadata? findByName(String name, {bool folder = false}) {
@@ -472,6 +489,11 @@ class DriveSyncEngine {
         throw AnonymousReadOnlyNotEnabledException(folderId, details: details);
       }
     } else if (dbFile == null || lockFile == null) {
+      recordLog(
+        'LINK_FOLDER_MISSING_FILES',
+        'Faltan: ${[if (dbFile == null) 'inventario.db', if (lockFile == null) 'inventario.db.lock'].join(', ')} '
+            '(visibles: ${children.map((f) => f.name).join(', ')})',
+      );
       throw PickerAuthorizationRequiredException(folderId);
     }
 
@@ -486,8 +508,8 @@ class DriveSyncEngine {
 
     final binding = DriveInventoryBinding(
       folderId: folderId,
-      folderName: folderMeta.name.isNotEmpty
-          ? folderMeta.name
+      folderName: (folderMeta?.name.isNotEmpty ?? false)
+          ? folderMeta!.name
           : (fallbackFolderName ?? 'Inventario Compartido'),
       dbFileId: dbFile.id,
       lockFileId: lockFile?.id ?? '',

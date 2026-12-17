@@ -61,6 +61,10 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
 
   String _nextEtag() => '"etag-rev-${++_rev}"';
 
+  /// Recursos que la cuenta no ve (como la carpeta del dueño bajo
+  /// `drive.file`): `getMetadata` responde 404.
+  final Set<String> inaccessibleIds = {};
+
   bool hasFile(String id) => _nodes.containsKey(id) && !_nodes[id]!.trashed;
 
   int countFilesInParent(String parentId) => _nodes.values
@@ -114,7 +118,7 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
   @override
   Future<DriveFileMetadata> getMetadata(String fileId) async {
     final node = _nodes[fileId];
-    if (node == null || node.trashed) {
+    if (node == null || node.trashed || inaccessibleIds.contains(fileId)) {
       throw DriveResourceNotAccessibleException(
         resourceId: fileId,
         statusCode: 404,
