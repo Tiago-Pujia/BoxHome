@@ -1,6 +1,6 @@
 # Flujo de Trabajo Git (Git Workflow)
 
-Este documento define las reglas de versionado y ramificación para mantener limpia la historia del repositorio `control-almacen` y proteger la rama de producción.
+Este documento define las reglas de versionado y ramificación para mantener limpia la historia del repositorio `BoxHome` y proteger la rama de producción.
 
 ---
 

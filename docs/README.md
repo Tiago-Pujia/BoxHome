@@ -1,6 +1,6 @@
 # Documentación Técnica de BoxHome
 
-Bienvenido a la documentación del proyecto **BoxHome** (`control-almacen`), una aplicación multiplataforma de código abierto (GPL-3.0) para organizar el inventario del hogar en **Almacenes → Cajas → Productos**, sin servidores propios ni cuentas internas, sincronizando un archivo SQLite y fotografías dentro de una carpeta compartida en Google Drive.
+Bienvenido a la documentación del proyecto **BoxHome** (`Tiago-Pujia/BoxHome`), una aplicación multiplataforma de código abierto (GPL-3.0) para organizar el inventario del hogar en **Almacenes → Cajas → Productos**, sin servidores propios ni cuentas internas, sincronizando un archivo SQLite y fotografías dentro de una carpeta compartida en Google Drive.
 
 ## Índice de Documentos
 
@@ -37,7 +37,7 @@ Bienvenido a la documentación del proyecto **BoxHome** (`control-almacen`), una
 * **Estructura proyectada del repositorio:**
 
 ```text
-control-almacen/
+BoxHome/
 ├── app/                # Código fuente principal de la aplicación en Flutter
 ├── branding/           # Identidad visual, logotipos, paleta e iconos de la app
 ├── docs/               # Documentación técnica, imgs/, status, roadmap, git_workflow, agents.md
