@@ -1466,6 +1466,14 @@ class BoxHomeController extends ChangeNotifier {
     _needsFirstInventoryChoice = false;
     _unsupportedRemoteVersion = null;
     _remoteLockBusy = false;
+    // La copia local es del inventario de esa cuenta: se borra para que el
+    // dispositivo quede vacío y no muestre almacenes ajenos sin sesión.
+    _readDb?.close();
+    _readDb = null;
+    await syncEngine.clearLocalWorkspace();
+    _searchQuery = '';
+    _pdfSelectedBoxIds.clear();
+    _pdfBoxCopies.clear();
     await _reopenLocalReadDb();
     resetHistoryToRoot(rootView: _view);
     showToast('Cuenta de Google Drive desvinculada de este dispositivo.');

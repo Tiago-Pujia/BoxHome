@@ -237,6 +237,30 @@ class DriveSyncEngine {
     await tmp.rename(target.path);
   }
 
+  /// Borra la copia local del inventario (base de trabajo, staging, respaldo
+  /// e instantánea remota). Se usa al cerrar sesión para que el dispositivo
+  /// no siga mostrando datos de la cuenta anterior. La conexión de lectura
+  /// tiene que estar cerrada antes de llamarlo.
+  Future<void> clearLocalWorkspace() async {
+    final paths = [
+      workingDbPath,
+      '$workingDbPath-wal',
+      '$workingDbPath-shm',
+      '$workingDbPath-journal',
+      _stagingDbPath,
+      _fallbackBakPath,
+      _remoteSnapshotPath,
+      '$_remoteSnapshotPath.tmp',
+      p.join(workspaceDirectoryPath, 'inventario.init.db'),
+    ];
+    for (final path in paths) {
+      final file = File(path);
+      if (file.existsSync()) await file.delete();
+    }
+    _snapshotReuseOnWriteDisabled = false;
+    recordLog('LOCAL_WORKSPACE_CLEARED', 'Copia local del inventario borrada');
+  }
+
   void _discardRemoteSnapshot() {
     final file = File(_remoteSnapshotPath);
     if (file.existsSync()) file.deleteSync();
