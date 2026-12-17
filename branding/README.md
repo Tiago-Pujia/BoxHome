@@ -1,6 +1,6 @@
 # Identidad Visual de BoxHome (`branding/`)
 
-Este directorio contiene la identidad visual oficial de **BoxHome**, creada en la **Fase 1** del [roadmap](../docs/roadmap.md) para unificar el diseño del prototipo (`prototipo/`), la futura aplicación Flutter (`app/`), las etiquetas PDF imprimibles y el sitio informativo.
+Este directorio contiene la identidad visual oficial de **BoxHome**, creada en la **Fase 1** del [roadmap](../docs/roadmap.md) para unificar el diseño de la aplicación Flutter (`app/`), las etiquetas PDF imprimibles y el sitio informativo.
 
 ---
 
@@ -33,7 +33,7 @@ Este directorio contiene la identidad visual oficial de **BoxHome**, creada en l
 | `app-icon.svg` | Vector maestro del ícono de aplicación (`1024×1024`). |
 | `android-adaptive-bg.svg` / `android-adaptive-fg.svg` | Capas separadas para *Adaptive Icons* de Android (`108dp`, zona segura de `66dp`). |
 | `app-icon-1024.png`, `app-icon-512.png`, `app-icon-192.png` | Exportaciones PNG de alta resolución para Android, Windows, Linux y PWA/web. |
-| `favicon-64.png` | Ícono compacto de navegador para prototipo y página informativa. |
+| `favicon-64.png` | Ícono compacto de navegador para la página informativa. |
 
 ### Tokens y Guía Visual
 

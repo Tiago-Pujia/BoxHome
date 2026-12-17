@@ -21,7 +21,7 @@ El proyecto **BoxHome** completó la **Fase 0** (documentación técnica, licenc
 | **Presentación (`README.md`)** | Completado | Documento base orientado a lectura de cliente / usuario final. |
 | **Documentación (`docs/`)** | Completado | Documentación técnica, requerimientos, base de datos, diagramas (`imgs/`), guía OAuth, roadmap, workflow y `agents.md`. |
 | **Identidad visual (`branding/`)** | Completado | Logotipos SVG/PNG, ícono de app + capas adaptativas Android, tokens (`tokens.json`) y hoja de identidad (`paleta-identidad.png`). |
-| **Prototipo UI (`prototipo/`)** | Completado | Prototipo web temporal interactivo y referencia oficial de diseño validada en Fase 1. |
+| **Prototipo UI (`prototipo/`)** | Desechado | Prototipo web temporal de la Fase 1. Ya no se mantiene ni es referencia de diseño: la referencia es la app Flutter (`app/`) y `branding/tokens.json`. |
 | **Aplicación Flutter (`app/`)** | En progreso *(Fases 2 a 5 completadas)* | SQLite + `FTS5`, sincronización Google Drive `.lock`, CRUD completo, movimiento atómico, fotos comprimidas bajo demanda, papelera con purga física, Deep Links `boxhome://`, escáner QR, etiquetas PDF vectoriales, navegación/atajos estilo navegador web (`RNF-06`, incluido deslizar para recargar en móvil), modo oscuro e introducción de primer uso. |
 | **Distribución y Releases** | Pendiente *(Siguiente — Fase 6)* | Pipelines para GitHub Releases, verificador in-app de actualizaciones y sitio informativo en GitHub Pages. |
 

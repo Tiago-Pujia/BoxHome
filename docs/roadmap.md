@@ -15,7 +15,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 ## Fase 1 — Identidad Visual y Prototipo de Interfaz *(Completada)*
 
 * Creación de identidad visual de **BoxHome** en `branding/` (logotipo, ícono de app y paleta).
-* Desarrollo del prototipo temporal en `prototipo/` para validar pantallas clave:
+* Desarrollo del prototipo temporal en `prototipo/` para validar pantallas clave *(hoy desechado: la referencia visual pasó a ser la app Flutter)*:
   * Navegación **Almacenes → Cajas → Productos**.
   * Buscador global, ficha de caja y pantalla de **Archivados / Papelera**.
   * Flujo de generación de etiquetas PDF y vinculación por QR.
@@ -24,7 +24,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ## Fase 2 — Núcleo Flutter, SQLite y Sincronización Google Drive *(Completada)*
 
-* Inicialización de la aplicación **Flutter** en `app/`, trasladando con fidelidad estricta los estilos, márgenes, botones, tokens (`branding/tokens.json`) y layouts escritorio/móvil validados en `prototipo/`.
+* Inicialización de la aplicación **Flutter** en `app/`, partiendo de los estilos, márgenes, botones, tokens (`branding/tokens.json`) y layouts escritorio/móvil validados en `prototipo/` durante la Fase 1.
 * Implementación de base de datos local SQLite (`sqlite3` con *Native Assets*) con:
   * Esquema de 4 tablas (`tbl_almacen`, `tbl_caja`, `tbl_catalogo`, `tbl_producto_x_caja`), `snake_case`, fechas **ISO-8601 UTC** y `PRAGMA foreign_keys = ON`.
   * Índice virtual `FTS5` (`fts_inventario`) con triggers automáticos.
@@ -57,7 +57,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
 
 ## Fase 5 — Navegación y Experiencia tipo Navegador Web *(Completada)*
 
-**Objetivo:** Dotar al cliente final en Flutter (`app/`) de la ergonomía, atajos y flujo de navegación propios de un navegador web moderno manteniendo arquitectura de **ventana única**, fidelidad visual estricta respecto a `prototipo/` y respeto total por la conectividad obligatoria (`RNF-04`) y el protocolo de bloqueo en Google Drive:
+**Objetivo:** Dotar al cliente final en Flutter (`app/`) de la ergonomía, atajos y flujo de navegación propios de un navegador web moderno manteniendo arquitectura de **ventana única**, la estética existente de la app (`branding/tokens.json`) y respeto total por la conectividad obligatoria (`RNF-04`) y el protocolo de bloqueo en Google Drive:
 
 * **Historial unificado Back / Forward y *bfcache* de sesión:**
   * Controlador lineal único de historial en memoria (`NavigationHistoryController`, deduplicación consecutiva y límite acotado de ~80 entradas) unificando la ubicación interna: vista activa (`almacenes`, `qr_scanner`, `pdf_labels`, `trash`, `settings`), pestaña en inicio (`almacenes` / `catalogo`), filtros/búsqueda activos, `id_almacen`, `id_caja` y desplazamiento vertical (`scrollOffset`).
@@ -75,7 +75,7 @@ Este documento resume la hoja de ruta técnica de **BoxHome** por etapas, manten
     * Desplazamiento y cierre: `Home`, `End`, `PageUp`, `PageDown` para recorrer listados extensos cuando no haya un campo enfocado; `Esc` para cerrar por prioridad lightbox fullscreen, diálogos modales y barra de búsqueda inline.
     * Menú contextual en tarjetas y enlaces (`Clic derecho` y `Middle Click`): en tarjetas de almacenes y cajas, opciones como *Abrir*, *Copiar enlace `boxhome://caja/<id>`* / *Copiar `#ID`*, *Ver foto* y *Generar etiqueta PDF*, manteniendo siempre ventana única.
 * **Ergonomía visual opcional y guardas de seguridad:**
-  * **Controles opcionales en barra superior (`.app-header`):** Para preservar por defecto la estética exacta de `prototipo/`, los botones discretos de navegador (`←`, `→`, `↻`) e indicador lineal de recarga permanecen ocultos por defecto y se habilitan mediante un interruptor en **Compartir y Ajustes**.
+  * **Controles opcionales en barra superior (`.app-header`):** Para mantener limpia por defecto la barra superior, los botones discretos de navegador (`←`, `→`, `↻`) e indicador lineal de recarga permanecen ocultos por defecto y se habilitan mediante un interruptor en **Compartir y Ajustes**.
   * **Protección de foco en inputs (`EditableText` / `TextField`):** Ningún atajo sin modificador (`Home`, `End`, `PageUp`, `PageDown`, `Backspace`, `Space`) intercepta texto mientras el usuario escribe en un campo o buscador.
   * **Protección de formularios/cambios sin guardar:** Interceptar navegación atrás/adelante, `F5` o `PopScope` con confirmación explícita si hay un formulario de alta/edición o movimiento con cambios pendientes sin guardar.
   * **Alcance de ventana única:** Evita múltiples ventanas/pestañas concurrentes para impedir estados divergentes o carreras sobre `inventario.db.lock`.
