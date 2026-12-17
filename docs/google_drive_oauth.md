@@ -46,7 +46,7 @@ Todas las rutas a continuación corresponden a la consola oficial (`https://cons
 ![Biblioteca de APIs en Google Cloud Console — Google Drive API](imgs/gcp_1_biblioteca_drive.png)
 
 4. Volvé a **`Biblioteca de APIs`**, buscá **`Google Picker API`** (`/apis/library/picker.googleapis.com`) y presioná **Habilitar**.
-   * *Por qué se habilita:* cuando un segundo integrante del hogar usa otra cuenta de Google sobre la carpeta compartida, necesita elegir la carpeta del inventario una vez en **Google Picker** para que el alcance `drive.file` le otorgue a la app acceso a su contenido.
+   * *Por qué se habilita:* cuando un segundo integrante del hogar usa otra cuenta de Google sobre la carpeta compartida, necesita elegir una vez en **Google Picker** los archivos del inventario (`inventario.db`, `.lock`, `fotos` y `.bak`) para que el alcance `drive.file` le otorgue a la app acceso a ellos.
 
 ---
 
@@ -190,7 +190,7 @@ El objetivo es que nadie tenga que entender Drive, carpetas ni IDs: **un botón 
 * **Invitado:**
   1. Instala BoxHome y escanea el QR (o abre el enlace) → modal **Vincular inventario compartido** → **Conectar dispositivo**.
   2. Login con su Google.
-  3. **Google Picker** se abre solo en la pestaña **Invitación**, que muestra únicamente la carpeta del QR: la toca y **Seleccionar**. Ocurre **una sola vez por cuenta**. Con `drive.file`, elegir la carpeta da acceso a su contenido (`inventario.db`, `.lock`, `.bak` y `/fotos/`), así que no hace falta elegir los archivos de a uno. Después vuelve solo a la app (`boxhome://oauth-return`).
+  3. **Google Picker** se abre en la carpeta de la invitación, una vez por archivo: el invitado toca `inventario.db`, después `inventario.db.lock` y, si aparecen, `fotos` e `inventario.db.bak` (los dos últimos evitan que la app cree duplicados). La página muestra **✓ Seleccionaste …** en cada vuelta y un resumen al terminar. Ocurre **una sola vez por cuenta**. Con `drive.file`, elegir **solo la carpeta no alcanza**: autoriza la carpeta pero no su contenido (verificado con dos cuentas). Después vuelve solo a la app (`boxhome://oauth-return`). La consola de sync registra `PICKER_SELECTED` (carpeta elegida vs. pedida) y, si faltan archivos, `LINK_FOLDER_MISSING_FILES`.
   4. Queda conectado con permiso de edición.
 * **Si el dueño no lo agregó como editor:** puede ver el inventario, pero al intentar un cambio Google rechaza la escritura (`403`) y la app avisa que el dueño todavía no le dio permiso para editar; el cambio se descarta y se vuelve a bajar la base.
 
@@ -201,7 +201,7 @@ El objetivo es que nadie tenga que entender Drive, carpetas ni IDs: **un botón 
 
 Detalles técnicos:
 * El permiso `type: anyone, role: reader` está **siempre habilitado**: se crea al vincular la carpeta y se verifica en cada arranque con sesión. No hay casilla para desactivarlo.
-* El QR lleva el `fileId` de `inventario.db`. Sin sesión, la app baja la base y las fotos por la URL pública de descarga de Drive (`drive.usercontent.google.com/download?id=<fileId>&export=download`), sin Clave de API ni configuración en Google Cloud. Si la carpeta no es pública, Google responde con una página HTML y la app muestra el aviso con **Iniciar sesión**.
+* El QR lleva el `fileId` de `inventario.db`. Sin sesión, si el build trae la Clave de API, la app baja la base y las fotos por la Drive API (`files/<fileId>?alt=media&key=…`), que siempre devuelve la última versión. Si no hay clave o falla, usa la URL pública de descarga de Drive (`drive.usercontent.google.com/download?id=<fileId>&export=download`, con un parámetro anti-caché), sin configuración en Google Cloud: esa URL puede servir una copia vieja cacheada por Google. Si la carpeta no es pública, Google responde con una página HTML y la app muestra el aviso con **Iniciar sesión**.
 * Limitaciones: sin metadatos, el lector anónimo ve la carpeta como *Inventario Compartido* y baja la base completa en cada actualización (`F5` o deslizar hacia abajo). Los QR viejos sin `db` usan la Clave de API como antes.
 
 #### 5. Qué muestra *Compartir y Ajustes*
@@ -218,4 +218,4 @@ Detalles técnicos:
 * **Nunca commitear** archivos `client_secret_*.json`, `oauth_defines.json`, `.jks` / `.keystore`, contraseñas ni tokens en el repositorio Git.
 * Pasar identificadores de compilación para los binarios de release mediante `--dart-define-from-file` o secretos de CI fuera del repositorio.
 * Almacenar tokens OAuth de sesión en el dispositivo **exclusivamente** en **`flutter_secure_storage`** (o en la **bóveda local cifrada** `0600` con SHA-256 CTR + HMAC-SHA256 cuando un escritorio Linux no dispone de KWallet ni `gnome-keyring`), nunca dentro de `inventario.db` ni en texto plano.
-* Al tocar **Cerrar sesión** en **Compartir y Ajustes**, la app revoca y borra los tokens locales, limpia la caché de fotos, **borra la copia local del inventario** (para que el dispositivo no muestre datos de esa cuenta sin sesión) y vacía la pila de historial de navegación (ver Fase 5 en [roadmap.md](roadmap.md)). Los datos siguen intactos en Google Drive.
+* Al tocar **Cerrar sesión** en **Compartir y Ajustes**, la app borra los tokens locales **sin revocarlos en Google** (revocar anula el permiso de la cuenta en **todos** sus dispositivos y sus sesiones caían sin aviso; para quitar el acceso por completo: cuenta de Google → Seguridad → Apps de terceros), limpia la caché de fotos, **borra la copia local del inventario** (para que el dispositivo no muestre datos de esa cuenta sin sesión) y vacía la pila de historial de navegación (ver Fase 5 en [roadmap.md](roadmap.md)). Los datos siguen intactos en Google Drive.
