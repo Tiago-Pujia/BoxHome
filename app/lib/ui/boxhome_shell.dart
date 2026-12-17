@@ -369,15 +369,24 @@ class _BoxHomeShellState extends State<BoxHomeShell> {
                                   ),
                                 ),
                               Expanded(
-                                child: SingleChildScrollView(
-                                  controller: _mainScrollController,
-                                  padding: EdgeInsets.all(isMobile ? 14 : 22),
-                                  child: Center(
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: BoxHomeTokens.mainMaxWidth,
+                                child: _PullToReload(
+                                  enabled: isMobile,
+                                  controller: controller,
+                                  child: SingleChildScrollView(
+                                    controller: _mainScrollController,
+                                    // Deja tirar hacia abajo aunque la vista
+                                    // sea más corta que la pantalla.
+                                    physics: isMobile
+                                        ? const AlwaysScrollableScrollPhysics()
+                                        : null,
+                                    padding: EdgeInsets.all(isMobile ? 14 : 22),
+                                    child: Center(
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: BoxHomeTokens.mainMaxWidth,
+                                        ),
+                                        child: _buildMainView(isMobile),
                                       ),
-                                      child: _buildMainView(isMobile),
                                     ),
                                   ),
                                 ),
@@ -1074,6 +1083,37 @@ class _MobileBottomNav extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// En móvil, deslizar hacia abajo desde el inicio de la vista recarga el
+/// inventario como en un navegador: hace lo mismo que `F5` y el botón ↻
+/// (`reloadCurrentView`, que conserva el `scrollOffset`).
+class _PullToReload extends StatelessWidget {
+  const _PullToReload({
+    required this.enabled,
+    required this.controller,
+    required this.child,
+  });
+
+  final bool enabled;
+  final BoxHomeController controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) return child;
+    return RefreshIndicator(
+      color: BoxHomeTokens.amber600,
+      backgroundColor: BoxHomeTokens.surface,
+      notificationPredicate: (notification) =>
+          notification.depth == 0 &&
+          controller.isOnline &&
+          !controller.isVersionBlocked &&
+          !controller.isSyncing,
+      onRefresh: controller.reloadCurrentView,
+      child: child,
     );
   }
 }

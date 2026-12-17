@@ -200,6 +200,48 @@ void main() {
   );
 
   testWidgets(
+    'en móvil deslizar hacia abajo recarga la vista; en escritorio no hay gesto',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final dir = Directory.systemTemp.createTempSync('boxhome_pull_test_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+
+      final connectivity = ControllableConnectivityService(initialOnline: true);
+      late final BoxHomeController controller;
+      await tester.runAsync(() async {
+        controller = await _createTestController(
+          dir: dir,
+          connectivity: connectivity,
+        );
+      });
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(BoxHomeRoot(controller: controller));
+      await tester.pumpAndSettle();
+      expect(find.byType(RefreshIndicator), findsOneWidget);
+
+      await tester.fling(
+        find.text('Galpón - Piso de arriba'),
+        const Offset(0, 400),
+        1000,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Vista recargada desde SQLite local.'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+
+      tester.view.physicalSize = const Size(1280, 840);
+      await tester.pumpAndSettle();
+      expect(find.byType(RefreshIndicator), findsNothing);
+    },
+  );
+
+  testWidgets(
     'hover de barra lateral usa colores exactos del prototipo sin grises intermedios ni resaltado múltiple',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1280, 840);
