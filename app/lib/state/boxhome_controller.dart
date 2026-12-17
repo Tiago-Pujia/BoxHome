@@ -979,6 +979,8 @@ class BoxHomeController extends ChangeNotifier {
           _driveBinding!.folderId,
           autoLaunchPicker: true,
         );
+      } else if (_driveBinding == null) {
+        await setUpInventoryAfterSignIn();
       }
     } on OAuthFlowException catch (e) {
       showToast(e.message, isError: true);
@@ -987,6 +989,36 @@ class BoxHomeController extends ChangeNotifier {
     } finally {
       _isSyncing = false;
       notifyListeners();
+    }
+  }
+
+  /// Deja el dispositivo listo en un solo paso tras iniciar sesión: si la
+  /// cuenta ya tiene un inventario de BoxHome lo vincula (el más reciente) y,
+  /// si no tiene ninguno, crea la carpeta en Drive automáticamente.
+  Future<void> setUpInventoryAfterSignIn() async {
+    if (!isOnline) {
+      showToast(
+        'Necesitás conexión a Internet para preparar el inventario.',
+        isError: true,
+      );
+      return;
+    }
+    List<DriveFileMetadata> found;
+    try {
+      found = await syncEngine.discoverExistingInventoryFolders();
+    } catch (e) {
+      _handleSyncException(e);
+      return;
+    }
+    if (found.isEmpty) {
+      await createNewDriveInventoryFolder();
+      return;
+    }
+    await linkExistingDriveFolder(found.first.id);
+    if (found.length > 1 && _driveBinding?.folderId == found.first.id) {
+      showToast(
+        'Se encontraron ${found.length} inventarios en tu Drive: se abrió el más reciente. Podés cambiarlo en Compartir y Ajustes → Cambiar carpeta.',
+      );
     }
   }
 
@@ -1098,6 +1130,12 @@ class BoxHomeController extends ChangeNotifier {
     }
   }
 
+  /// Mensaje que Google Drive adjunta al correo de invitación.
+  String get inviteEmailMessage =>
+      'Te invité a mi inventario de BoxHome. Instalá BoxHome, escaneá el QR '
+      'que te muestro o abrí este enlace desde el celular: $shareInviteUri '
+      '— después tocá "Conectar dispositivo" e iniciá sesión con esta cuenta de Google.';
+
   Future<bool> shareInventoryWithEmail(String rawEmail) async {
     final email = rawEmail.trim();
     final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
@@ -1124,10 +1162,11 @@ class BoxHomeController extends ChangeNotifier {
       await syncEngine.shareFolderWithEmail(
         folderId: folderId,
         emailAddress: email,
+        emailMessage: inviteEmailMessage,
       );
       await refreshSharedMembers(silent: true);
       showToast(
-        'Se compartió el inventario con $email. Ahora puede escanear el QR.',
+        'Listo: $email recibe un correo con la invitación. También puede escanear el QR.',
       );
       return true;
     } catch (e) {

@@ -44,6 +44,9 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
   int _permSeq = 1;
   int downloadMediaCalls = 0;
 
+  /// Último `emailMessage` recibido por `shareWithEmail`.
+  String? lastShareEmailMessage;
+
   /// Descargas completas de `inventario.db` (para medir la instantánea local).
   int downloadsNamed(String name) => _downloadsByName[name] ?? 0;
   final Map<String, int> _downloadsByName = {};
@@ -244,7 +247,9 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
     required String emailAddress,
     String role = 'writer',
     bool sendNotificationEmail = true,
+    String? emailMessage,
   }) async {
+    lastShareEmailMessage = emailMessage;
     final normalized = emailAddress.trim().toLowerCase();
     final list = _permissions.putIfAbsent(
       fileId,
@@ -839,6 +844,11 @@ void main() {
           containsAll(['propietario@example.com', 'familiar@gmail.com']),
         );
 
+        expect(
+          remote.lastShareEmailMessage,
+          contains('boxhome://conectar?folder='),
+        );
+
         final invited = controller.sharedMembers.firstWhere(
           (m) => m.emailAddress == 'familiar@gmail.com',
         );
@@ -850,6 +860,64 @@ void main() {
         expect(
           controller.sharedMembers.map((m) => m.emailAddress),
           isNot(contains('familiar@gmail.com')),
+        );
+      },
+    );
+
+    test(
+      'tras iniciar sesion crea el inventario solo si no hay y reutiliza el existente en otro dispositivo',
+      () async {
+        final dirA = Directory.systemTemp.createTempSync('boxhome_auto_a_');
+        final dirB = Directory.systemTemp.createTempSync('boxhome_auto_b_');
+        addTearDown(() {
+          dirA.deleteSync(recursive: true);
+          dirB.deleteSync(recursive: true);
+        });
+
+        final remote = FakeGoogleDriveRemote();
+
+        Future<BoxHomeController> buildController(Directory dir) async {
+          final store = DriveCredentialsStore(InMemorySecureKeyValueStore());
+          await store.saveSessionTokens(
+            OAuthSessionTokens(
+              accessToken: 'fake-token',
+              expiresAtUtc: DateTime.utc(2099, 1, 1),
+              accountEmail: 'propietario@example.com',
+              scope: kGoogleDriveFileScope,
+            ),
+          );
+          final controller = BoxHomeController(
+            connectivity: ControllableConnectivityService(initialOnline: true),
+            credentialsStore: store,
+            oauthService: GoogleOAuthService(credentialsStore: store),
+            syncEngine: DriveSyncEngine(
+              remote: remote,
+              credentialsStore: store,
+              workspaceDirectoryPath: dir.path,
+              isOnlineCheck: () async => true,
+            ),
+          );
+          addTearDown(controller.dispose);
+          await controller.initialize();
+          return controller;
+        }
+
+        // Primer dispositivo: no hay inventario en Drive -> se crea solo.
+        final first = await buildController(dirA);
+        expect(first.driveBinding, isNull);
+        await first.setUpInventoryAfterSignIn();
+        final created = first.driveBinding;
+        expect(created, isNotNull);
+        expect(created!.readOnly, isFalse);
+
+        // Segundo dispositivo, misma cuenta: se vincula al existente sin
+        // crear otro.
+        final second = await buildController(dirB);
+        await second.setUpInventoryAfterSignIn();
+        expect(second.driveBinding?.folderId, equals(created.folderId));
+        expect(
+          await second.syncEngine.discoverExistingInventoryFolders(),
+          hasLength(1),
         );
       },
     );

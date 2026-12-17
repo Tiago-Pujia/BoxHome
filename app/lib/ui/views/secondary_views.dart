@@ -2181,6 +2181,8 @@ class _DriveSettingsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final binding = controller.driveBinding;
     final session = controller.sessionTokens;
+    final oauth = controller.oauthConfig;
+    final credentialsReady = oauth.hasDesktopClient || oauth.hasAndroidClient;
 
     final statusPill = !controller.isOnline
         ? const BoxHomePill(text: 'Sin red', tone: BoxHomePillTone.danger)
@@ -2211,7 +2213,7 @@ class _DriveSettingsCard extends StatelessWidget {
         BoxHomeButton(
           label: controller.isReadOnlyGuest
               ? 'Iniciar sesión con Google para editar'
-              : 'Iniciar sesión con Google Drive',
+              : 'Conectar con Google Drive',
           variant: BoxHomeButtonVariant.primary,
           expandWidth: true,
           leadingIcon: Icons.login_rounded,
@@ -2250,14 +2252,21 @@ class _DriveSettingsCard extends StatelessWidget {
           ),
         );
       }
+      if (binding == null && controller.pendingPickerFolderId == null) {
+        addAction(
+          BoxHomeButton(
+            label: 'Crear inventario en Google Drive',
+            variant: BoxHomeButtonVariant.primary,
+            expandWidth: true,
+            leadingIcon: Icons.add_to_drive_outlined,
+            onPressed: controller.setUpInventoryAfterSignIn,
+          ),
+        );
+      }
       addAction(
         BoxHomeButton(
-          label: binding != null
-              ? 'Cambiar carpeta'
-              : 'Crear o vincular carpeta en Google Drive',
-          variant: (binding != null || controller.pendingPickerFolderId != null)
-              ? BoxHomeButtonVariant.outline
-              : BoxHomeButtonVariant.primary,
+          label: binding != null ? 'Cambiar carpeta' : 'Vincular otra carpeta',
+          variant: BoxHomeButtonVariant.outline,
           expandWidth: true,
           leadingIcon: Icons.drive_folder_upload_outlined,
           onPressed: () => showDriveFolderSetupModal(context, controller),
@@ -2315,20 +2324,26 @@ class _DriveSettingsCard extends StatelessWidget {
           const _SettingsGroupLabel('Carpeta'),
           ...mainActions,
           const SizedBox(height: 16),
-          const _SettingsGroupLabel('Credenciales de Google'),
+          // Las compilaciones oficiales ya traen las credenciales: el tutorial
+          // de Google Cloud solo hace falta si la app se compiló sin ellas.
+          _SettingsGroupLabel(
+            credentialsReady ? 'Avanzado' : 'Credenciales de Google',
+          ),
           BoxHomeButton(
             label: 'Configurar credenciales OAuth / Picker',
             expandWidth: true,
             leadingIcon: Icons.vpn_key_outlined,
             onPressed: () => showOAuthCredentialsModal(context, controller),
           ),
-          const SizedBox(height: 8),
-          BoxHomeButton(
-            label: 'Tutorial: Configurar OAuth Google Drive',
-            expandWidth: true,
-            leadingIcon: Icons.menu_book_outlined,
-            onPressed: () => showOAuthTutorialModal(context),
-          ),
+          if (!credentialsReady) ...[
+            const SizedBox(height: 8),
+            BoxHomeButton(
+              label: 'Tutorial: Configurar OAuth Google Drive',
+              expandWidth: true,
+              leadingIcon: Icons.menu_book_outlined,
+              onPressed: () => showOAuthTutorialModal(context),
+            ),
+          ],
           if (controller.isSignedIn || controller.isReadOnlyGuest) ...[
             const SizedBox(height: 16),
             Divider(height: 1, color: BoxHomeTokens.slate200),
@@ -2592,13 +2607,16 @@ class _SharedMembersSection extends StatelessWidget {
     final loading = controller.isLoadingSharedMembers;
     final binding = controller.driveBinding;
 
-    void onAddPerson() {
+    Future<void> onAddPerson() async {
       if (binding == null) {
         if (controller.isSignedIn) {
-          showDriveFolderSetupModal(context, controller);
+          await controller.setUpInventoryAfterSignIn();
+          if (controller.driveBinding != null && context.mounted) {
+            await showShareWithPersonModal(context, controller);
+          }
         } else {
           controller.showToast(
-            'Iniciá sesión y vinculá tu carpeta de Google Drive para agregar personas.',
+            'Tocá "Conectar con Google Drive" para poder agregar personas.',
             isError: true,
           );
         }

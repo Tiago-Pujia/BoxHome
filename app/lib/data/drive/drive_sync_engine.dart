@@ -357,12 +357,14 @@ class DriveSyncEngine {
     required String folderId,
     required String emailAddress,
     String role = 'writer',
+    String? emailMessage,
   }) async {
     await _assertOnline();
     final created = await remote.shareWithEmail(
       fileId: folderId,
       emailAddress: emailAddress,
       role: role,
+      emailMessage: emailMessage,
     );
     recordLog(
       'SHARE_FOLDER',

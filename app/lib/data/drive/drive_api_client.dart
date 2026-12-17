@@ -203,6 +203,7 @@ abstract interface class DriveRemoteDataSource {
     required String emailAddress,
     String role = 'writer',
     bool sendNotificationEmail = true,
+    String? emailMessage,
   });
 
   Future<DrivePermissionRecord> shareWithAnyoneReadOnly(String fileId);
@@ -670,11 +671,14 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     required String emailAddress,
     String role = 'writer',
     bool sendNotificationEmail = true,
+    String? emailMessage,
   }) async {
     final normalizedEmail = emailAddress.trim();
+    final message = emailMessage?.trim() ?? '';
     final res = await _http.post(
       Uri.https('www.googleapis.com', '/drive/v3/files/$fileId/permissions', {
         'sendNotificationEmail': sendNotificationEmail ? 'true' : 'false',
+        if (sendNotificationEmail && message.isNotEmpty) 'emailMessage': message,
         'fields': _kPermissionFields,
       }),
       headers: await _authHeaders({'Content-Type': 'application/json'}),
