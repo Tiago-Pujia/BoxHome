@@ -178,6 +178,11 @@ abstract interface class DriveRemoteDataSource {
   /// Para archivos inmutables como las fotos, donde no hace falta `ETag`.
   Future<Uint8List> downloadFileContent(String fileId);
 
+  /// Descarga un archivo compartido con `anyone: reader` sin sesión ni Clave
+  /// de API, por la URL pública de descarga de Drive. Sirve para la lectura
+  /// sin cuenta: el `fileId` llega en el QR de invitación.
+  Future<Uint8List> downloadPublicFileContent(String fileId);
+
   Future<DriveFileMetadata> createFileOnce({
     required String name,
     required String parentId,
@@ -638,8 +643,44 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
 
   @override
   Future<Uint8List> downloadFileContent(String fileId) async {
-    final mediaRes = await _getMedia(fileId);
-    return mediaRes.bodyBytes;
+    final hasSession = hasUserSessionProvider == null
+        ? true
+        : await hasUserSessionProvider!();
+    if (!hasSession) return downloadPublicFileContent(fileId);
+    try {
+      final mediaRes = await _getMedia(fileId);
+      return mediaRes.bodyBytes;
+    } on DriveResourceNotAccessibleException {
+      // Con `drive.file` un editor invitado no ve con su cuenta lo que subió
+      // el dueño (p. ej. sus fotos), pero la carpeta es de lectura pública.
+      return downloadPublicFileContent(fileId);
+    }
+  }
+
+  @override
+  Future<Uint8List> downloadPublicFileContent(String fileId) async {
+    final res = await _http.get(
+      Uri.https('drive.usercontent.google.com', '/download', {
+        'id': fileId,
+        'export': 'download',
+        'confirm': 't',
+      }),
+    );
+    final contentType = res.headers['content-type']?.toLowerCase() ?? '';
+    // Si el archivo no es público, Google responde con una página HTML (de
+    // inicio de sesión o de error) en lugar del contenido.
+    if (res.statusCode < 200 ||
+        res.statusCode >= 300 ||
+        contentType.startsWith('text/html')) {
+      throw DriveResourceNotAccessibleException(
+        resourceId: fileId,
+        statusCode: res.statusCode,
+        details: contentType.startsWith('text/html')
+            ? 'el archivo no es de lectura pública'
+            : 'descarga pública rechazada',
+      );
+    }
+    return res.bodyBytes;
   }
 
   @override

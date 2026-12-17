@@ -268,10 +268,29 @@ class DriveSyncEngine {
 
   /// Lee `inventario.db` remoto: primero sus metadatos y, si el `md5Checksum`
   /// coincide con la instantánea local, se ahorra la descarga del contenido.
+  ///
+  /// Con `publicRead` (lectura sin cuenta) no hay metadatos: se baja el
+  /// contenido por la URL pública de Drive, sin sesión ni Clave de API.
   Future<({DriveDownloadedFile file, bool fromSnapshot})> _fetchRemoteDb(
     String dbFileId, {
     required bool allowSnapshot,
+    bool publicRead = false,
   }) async {
+    if (publicRead) {
+      final bytes = await remote.downloadPublicFileContent(dbFileId);
+      return (
+        file: DriveDownloadedFile(
+          metadata: DriveFileMetadata(
+            id: dbFileId,
+            name: 'inventario.db',
+            mimeType: 'application/x-sqlite3',
+            md5Checksum: md5.convert(bytes).toString(),
+          ),
+          bytes: bytes,
+        ),
+        fromSnapshot: false,
+      );
+    }
     final meta = await remote.getMetadata(dbFileId);
     if (allowSnapshot) {
       final cached = await _snapshotBytesMatching(meta);
@@ -438,8 +457,17 @@ class DriveSyncEngine {
     String? fallbackFolderName,
     bool readOnly = false,
     List<String> authorizedFileIds = const [],
+    String? publicDbFileId,
   }) async {
     await _assertOnline();
+    final publicDbId = publicDbFileId?.trim() ?? '';
+    if (readOnly && publicDbId.isNotEmpty) {
+      return _bindPublicReadOnlyFolder(
+        folderId,
+        dbFileId: publicDbId,
+        folderName: fallbackFolderName,
+      );
+    }
     DriveFileMetadata? folderMeta;
     final children = <DriveFileMetadata>[];
     try {
@@ -528,6 +556,39 @@ class DriveSyncEngine {
       readOnly
           ? 'Carpeta vinculada en modo solo lectura (${updated.folderName})'
           : 'Carpeta vinculada (${updated.folderName}, lock=${updated.lockFileId})',
+    );
+    return updated;
+  }
+
+  /// Lectura sin cuenta con el `fileId` de `inventario.db` que trae el QR: no
+  /// lista la carpeta ni lee metadatos (eso exige sesión o Clave de API), solo
+  /// baja la base por la URL pública de Drive (`anyone: reader`).
+  Future<DriveInventoryBinding> _bindPublicReadOnlyFolder(
+    String folderId, {
+    required String dbFileId,
+    String? folderName,
+  }) async {
+    final binding = DriveInventoryBinding(
+      folderId: folderId,
+      folderName: (folderName?.trim().isNotEmpty ?? false)
+          ? folderName!.trim()
+          : 'Inventario Compartido',
+      dbFileId: dbFileId,
+      lockFileId: '',
+      fotosFolderId: '',
+      readOnly: true,
+    );
+    try {
+      await syncReadFromDrive(overrideBinding: binding);
+    } on DriveResourceNotAccessibleException catch (e) {
+      final details = 'HTTP ${e.statusCode}: ${e.details ?? 'sin detalle'}';
+      recordLog('LINK_FOLDER_READONLY_DENIED', details);
+      throw AnonymousReadOnlyNotEnabledException(folderId, details: details);
+    }
+    final updated = (await credentialsStore.readDriveBinding()) ?? binding;
+    recordLog(
+      'LINK_FOLDER_READONLY',
+      'Carpeta vinculada en modo solo lectura (${updated.folderName}, descarga pública)',
     );
     return updated;
   }
@@ -636,6 +697,7 @@ class DriveSyncEngine {
     final downloaded = (await _fetchRemoteDb(
       binding.dbFileId,
       allowSnapshot: true,
+      publicRead: binding.readOnly,
     )).file;
     final stagingFile = File(_stagingDbPath);
     await stagingFile.writeAsBytes(downloaded.bytes, flush: true);
@@ -681,7 +743,8 @@ class DriveSyncEngine {
       );
     }
 
-    if (inspection.requiresMigration(supportedDbVersion)) {
+    // En solo lectura no se toma el lock: la copia local se migra al abrirla.
+    if (inspection.requiresMigration(supportedDbVersion) && !binding.readOnly) {
       stagingFile.deleteSync();
       await _migrateRemoteDatabaseUnderLock(binding);
       return;

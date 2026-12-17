@@ -184,6 +184,34 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
     return Uint8List.fromList(_readableNode(fileId).bytes);
   }
 
+  /// Descargas hechas por la URL pública (sin sesión ni Clave de API).
+  int publicDownloadCalls = 0;
+
+  bool _isPublic(String fileId) {
+    String? id = fileId;
+    while (id != null) {
+      if (_permissions[id]?.any((p) => p.type == 'anyone') ?? false) {
+        return true;
+      }
+      id = _nodes[id]?.parentId;
+    }
+    return false;
+  }
+
+  @override
+  Future<Uint8List> downloadPublicFileContent(String fileId) async {
+    final node = _nodes[fileId];
+    if (node == null || node.trashed || !_isPublic(fileId)) {
+      throw DriveResourceNotAccessibleException(
+        resourceId: fileId,
+        statusCode: 200,
+        details: 'el archivo no es de lectura pública',
+      );
+    }
+    publicDownloadCalls++;
+    return Uint8List.fromList(_readableNode(fileId).bytes);
+  }
+
   @override
   Future<DriveFileMetadata> updateFileConditional({
     required String fileId,
@@ -1173,6 +1201,105 @@ void main() {
         expect(
           guestController.activeAlmacenes.map((a) => a.ubicacion),
           isNot(contains('Intento Bloqueado')),
+        );
+      },
+    );
+
+    test(
+      'invitado sin cuenta lee por la URL pública con el db del QR, sin Clave de API',
+      () async {
+        final ownerDir = Directory.systemTemp.createTempSync('boxhome_pub_own_');
+        final guestDir = Directory.systemTemp.createTempSync('boxhome_pub_gst_');
+        addTearDown(() {
+          ownerDir.deleteSync(recursive: true);
+          guestDir.deleteSync(recursive: true);
+        });
+
+        final remote = FakeGoogleDriveRemote();
+        final ownerStore = DriveCredentialsStore(InMemorySecureKeyValueStore());
+        await ownerStore.saveSessionTokens(
+          OAuthSessionTokens(
+            accessToken: 'owner-token',
+            expiresAtUtc: DateTime.utc(2099, 1, 1),
+            accountEmail: 'dueno@example.com',
+            scope: kGoogleDriveFileScope,
+          ),
+        );
+        final ownerEngine = DriveSyncEngine(
+          remote: remote,
+          credentialsStore: ownerStore,
+          workspaceDirectoryPath: ownerDir.path,
+          isOnlineCheck: () async => true,
+        );
+        final binding = await ownerEngine.initializeNewInventoryFolder(
+          folderName: 'Casa QR',
+        );
+        final ownerController = BoxHomeController(
+          connectivity: ControllableConnectivityService(initialOnline: true),
+          credentialsStore: ownerStore,
+          oauthService: GoogleOAuthService(credentialsStore: ownerStore),
+          syncEngine: ownerEngine,
+        );
+        addTearDown(ownerController.dispose);
+        await ownerController.initialize();
+        expect(
+          await ownerController.saveAlmacen(ubicacion: 'Altillo'),
+          isTrue,
+        );
+        final inviteUri = ownerController.shareInviteUri;
+        expect(
+          inviteUri,
+          'boxhome://conectar?folder=${binding.folderId}&db=${binding.dbFileId}',
+        );
+
+        final guestStore = DriveCredentialsStore(InMemorySecureKeyValueStore());
+        final guestController = BoxHomeController(
+          connectivity: ControllableConnectivityService(initialOnline: true),
+          credentialsStore: guestStore,
+          oauthService: GoogleOAuthService(credentialsStore: guestStore),
+          syncEngine: DriveSyncEngine(
+            remote: remote,
+            credentialsStore: guestStore,
+            workspaceDirectoryPath: guestDir.path,
+            isOnlineCheck: () async => true,
+          ),
+        );
+        addTearDown(guestController.dispose);
+        await guestController.initialize();
+
+        // Sin `anyone: reader` la URL pública no sirve.
+        for (final perm in await remote.listPermissions(binding.folderId)) {
+          if (perm.type == 'anyone') {
+            await remote.revokePermission(
+              fileId: binding.folderId,
+              permissionId: perm.id,
+            );
+          }
+        }
+        expect(
+          await guestController.connectAnonymousReadOnlyFolder(inviteUri),
+          isFalse,
+        );
+        expect(guestController.isReadOnlyGuest, isFalse);
+
+        await ownerController.refreshSharedMembers(silent: true);
+        expect(ownerController.isPublicReadOnlyEnabled, isTrue);
+
+        // La carpeta no se puede listar sin cuenta: igual entra con el db.
+        remote.inaccessibleIds.add(binding.folderId);
+        expect(
+          await guestController.connectAnonymousReadOnlyFolder(inviteUri),
+          isTrue,
+        );
+        expect(remote.publicDownloadCalls, greaterThan(0));
+        expect(guestController.isReadOnlyGuest, isTrue);
+        expect(
+          guestController.activeAlmacenes.map((a) => a.ubicacion),
+          contains('Altillo'),
+        );
+        expect(
+          await guestController.saveAlmacen(ubicacion: 'Bloqueado'),
+          isFalse,
         );
       },
     );

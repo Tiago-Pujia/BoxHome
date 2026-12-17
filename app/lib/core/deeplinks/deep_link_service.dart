@@ -48,7 +48,7 @@ class ControllableDeepLinkSource implements DeepLinkSource {
 
 /// Modelo estructurado de los dos esquemas oficiales de Deep Link de BoxHome:
 /// - `boxhome://caja/<id_caja>`
-/// - `boxhome://conectar?folder=<id_carpeta_drive>`
+/// - `boxhome://conectar?folder=<id_carpeta_drive>[&db=<id_inventario_db>]`
 sealed class BoxHomeDeepLinkTarget {
   const BoxHomeDeepLinkTarget();
 
@@ -75,9 +75,14 @@ sealed class BoxHomeDeepLinkTarget {
     }
 
     if (host == 'conectar') {
+      final idPattern = RegExp(r'^[a-zA-Z0-9_-]+$');
       final folder = uri.queryParameters['folder']?.trim() ?? '';
-      if (folder.isNotEmpty && RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(folder)) {
-        return ConnectFolderDeepLink(folder);
+      final db = uri.queryParameters['db']?.trim() ?? '';
+      if (folder.isNotEmpty && idPattern.hasMatch(folder)) {
+        return ConnectFolderDeepLink(
+          folder,
+          dbFileId: idPattern.hasMatch(db) ? db : null,
+        );
       }
       return null;
     }
@@ -97,9 +102,13 @@ final class OpenCajaDeepLink extends BoxHomeDeepLinkTarget {
 }
 
 final class ConnectFolderDeepLink extends BoxHomeDeepLinkTarget {
-  const ConnectFolderDeepLink(this.folderId);
+  const ConnectFolderDeepLink(this.folderId, {this.dbFileId});
 
   final String folderId;
+
+  /// `fileId` de `inventario.db`: permite la lectura sin cuenta por la URL
+  /// pública de Drive, sin sesión ni Clave de API. Falta en QR viejos.
+  final String? dbFileId;
 }
 
 /// Enlace auxiliar usado en Android tras finalizar OAuth / Google Picker en el

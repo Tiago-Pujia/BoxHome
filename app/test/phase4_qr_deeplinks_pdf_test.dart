@@ -38,6 +38,27 @@ void main() {
       expect(QrImageDecoder.decodeFromImageBytes(invitePng), equals(inviteUri));
     });
 
+    test('el enlace de invitación lleva el db para leer sin cuenta y sigue aceptando QR viejos', () {
+      const withDb = 'boxhome://conectar?folder=Carpeta_1-x&db=Base_2-y';
+      final parsed = BoxHomeDeepLinkTarget.tryParse(withDb);
+      expect(parsed, isA<ConnectFolderDeepLink>());
+      expect((parsed as ConnectFolderDeepLink).folderId, 'Carpeta_1-x');
+      expect(parsed.dbFileId, 'Base_2-y');
+      expect(ParsedBoxHomeDeepLink.tryParse(withDb)?.dbFileId, 'Base_2-y');
+      expect(BoxHomeController.extractDriveFolderId(withDb), 'Carpeta_1-x');
+
+      const legacy = 'boxhome://conectar?folder=Carpeta_1-x';
+      expect(
+        (BoxHomeDeepLinkTarget.tryParse(legacy) as ConnectFolderDeepLink)
+            .dbFileId,
+        isNull,
+      );
+      expect(ParsedBoxHomeDeepLink.tryParse(legacy)?.folderId, 'Carpeta_1-x');
+
+      final png = BoxHomeQr.renderPngBytes(withDb, targetSizePx: 560);
+      expect(QrImageDecoder.decodeFromImageBytes(png), equals(withDb));
+    });
+
     test('lanza QrDecodeException ante una imagen en blanco sin código QR', () {
       final blank = img.Image(width: 240, height: 240);
       img.fill(blank, color: img.ColorRgb8(255, 255, 255));
