@@ -1,7 +1,6 @@
 # CLAUDE.md — Instrucciones para Claude en BoxHome
 
-> Contexto que Claude carga al trabajar en este repo. Es el equivalente a `GEMINI.md`
-> (mantener ambos alineados). La guía completa de invariantes está en
+> Contexto que Claude carga al trabajar en este repo. La guía completa de invariantes está en
 > [docs/agents.md](docs/agents.md): **leela antes de cambios grandes**. Este archivo es el
 > resumen operativo.
 
@@ -97,7 +96,7 @@ python3 tool/seed_test_data.py --reset   # datos de prueba locales
 
 Si cambia esquema, bloqueo, OAuth, deep links, compartir o estado del proyecto, actualizar
 `docs/` (`base_de_datos.md`, `arquitectura.md`, `google_drive_oauth.md`, `status.md`) y el
-`README.md` raíz en una rama `docs/*`. Si cambian estas instrucciones, actualizar también `GEMINI.md`.
+`README.md` raíz en una rama `docs/*`.
 
 ## Forma de trabajo
 
