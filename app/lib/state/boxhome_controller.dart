@@ -42,15 +42,17 @@ class BoxHomeToastMessage {
 class ParsedBoxHomeDeepLink {
   const ParsedBoxHomeDeepLink.caja(this.idCaja)
     : type = 'caja',
-      folderId = null;
+      folderId = null,
+      dbFileId = null;
 
-  const ParsedBoxHomeDeepLink.conectar(this.folderId)
+  const ParsedBoxHomeDeepLink.conectar(this.folderId, {this.dbFileId})
     : type = 'conectar',
       idCaja = null;
 
   final String type;
   final int? idCaja;
   final String? folderId;
+  final String? dbFileId;
 
   static ParsedBoxHomeDeepLink? tryParse(String raw) {
     final trimmed = raw.trim();
@@ -64,11 +66,14 @@ class ParsedBoxHomeDeepLink {
     }
 
     final connectMatch = RegExp(
-      r'^boxhome://conectar\?folder=([a-zA-Z0-9_-]+)$',
+      r'^boxhome://conectar\?folder=([a-zA-Z0-9_-]+)(?:&db=([a-zA-Z0-9_-]+))?$',
       caseSensitive: false,
     ).firstMatch(trimmed);
     if (connectMatch != null) {
-      return ParsedBoxHomeDeepLink.conectar(connectMatch.group(1)!);
+      return ParsedBoxHomeDeepLink.conectar(
+        connectMatch.group(1)!,
+        dbFileId: connectMatch.group(2),
+      );
     }
     return null;
   }
@@ -139,6 +144,7 @@ class BoxHomeController extends ChangeNotifier {
   int? _unsupportedRemoteVersion;
   String? _pendingPickerFolderId;
   String? _pendingInviteModalFolderId;
+  String? _pendingInviteDbFileId;
   bool _needsFirstInventoryChoice = false;
 
   // Cola serializada de subidas optimistas en segundo plano con progreso %
@@ -858,7 +864,12 @@ class BoxHomeController extends ChangeNotifier {
 
   String get shareInviteUri {
     final folderId = _driveBinding?.folderId ?? 'pendiente-conectar-drive';
-    return 'boxhome://conectar?folder=$folderId';
+    // El `fileId` de inventario.db permite leer sin cuenta por la URL pública
+    // de Drive, sin depender de una Clave de API.
+    final dbFileId = _driveBinding?.dbFileId ?? '';
+    return dbFileId.isEmpty
+        ? 'boxhome://conectar?folder=$folderId'
+        : 'boxhome://conectar?folder=$folderId&db=$dbFileId';
   }
 
   Future<void> handleManualOrQrInput(String rawInput) async {
@@ -917,9 +928,10 @@ class BoxHomeController extends ChangeNotifier {
               : 'Caja #${box.idCaja} encontrada en Papelera.',
           isError: !box.isActive,
         );
-      case ConnectFolderDeepLink(:final folderId):
+      case ConnectFolderDeepLink(:final folderId, :final dbFileId):
         _pendingPickerFolderId = folderId;
         _pendingInviteModalFolderId = folderId;
+        _pendingInviteDbFileId = dbFileId;
         _needsFirstInventoryChoice = false;
         syncEngine.recordLog(
           'DEEPLINK_INVITE',
@@ -951,7 +963,9 @@ class BoxHomeController extends ChangeNotifier {
 
   Future<void> confirmPendingInviteReadOnly(String folderId) async {
     _pendingInviteModalFolderId = null;
-    await connectAnonymousReadOnlyFolder(folderId);
+    final dbFileId = _pendingInviteDbFileId;
+    _pendingInviteDbFileId = null;
+    await connectAnonymousReadOnlyFolder(folderId, dbFileId: dbFileId);
   }
 
   // ================= SINCRONIZACIÓN GOOGLE DRIVE =================
@@ -1258,9 +1272,16 @@ class BoxHomeController extends ChangeNotifier {
     }
   }
 
-  Future<bool> connectAnonymousReadOnlyFolder(String rawFolderOrLink) async {
+  /// Conecta en solo lectura sin cuenta. Con `dbFileId` (lo trae el QR) baja
+  /// `inventario.db` por la URL pública de Drive, sin Clave de API.
+  Future<bool> connectAnonymousReadOnlyFolder(
+    String rawFolderOrLink, {
+    String? dbFileId,
+  }) async {
     final folderId = extractDriveFolderId(rawFolderOrLink);
     if (folderId.isEmpty) return false;
+    final publicDbFileId =
+        dbFileId ?? ParsedBoxHomeDeepLink.tryParse(rawFolderOrLink)?.dbFileId;
     if (!isOnline) {
       showToast(
         'Necesitás conexión a Internet para abrir el inventario.',
@@ -1277,6 +1298,7 @@ class BoxHomeController extends ChangeNotifier {
       _driveBinding = await syncEngine.bindExistingInventoryFolder(
         folderId,
         readOnly: true,
+        publicDbFileId: publicDbFileId,
       );
       _pendingPickerFolderId = null;
       _needsFirstInventoryChoice = false;
@@ -1800,6 +1822,12 @@ class BoxHomeController extends ChangeNotifier {
       showToast(error.message, isError: true);
     } else if (error is OfflineOperationBlockedException) {
       showToast(error.message, isError: true);
+    } else if (error is DriveWritePermissionDeniedException) {
+      syncEngine.recordLog(
+        'WRITE_PERMISSION_DENIED',
+        '${error.resourceId}: ${error.details ?? 'sin detalle'}',
+      );
+      showToast(error.toString(), isError: true);
     } else if (error is DriveApiException) {
       final activationUrl = error.activationUrl;
       showToast(

@@ -36,6 +36,24 @@ class DriveResourceNotAccessibleException implements Exception {
       '$resourceId. Autorizá la carpeta compartida mediante Google Picker.';
 }
 
+/// Google rechazó una escritura (`403`) porque la cuenta puede ver la
+/// carpeta pero no es editora: el dueño no la agregó con *Agregar persona*.
+class DriveWritePermissionDeniedException implements Exception {
+  const DriveWritePermissionDeniedException({
+    required this.resourceId,
+    this.details,
+  });
+
+  final String resourceId;
+  final String? details;
+
+  @override
+  String toString() =>
+      'El dueño del inventario todavía no te dio permiso para editar. '
+      'Pedile que te agregue como editor en Compartir y Ajustes → Agregar '
+      'persona. Mientras tanto podés ver el inventario.';
+}
+
 class DriveApiException implements Exception {
   const DriveApiException({
     required this.statusCode,
@@ -178,6 +196,11 @@ abstract interface class DriveRemoteDataSource {
   /// Para archivos inmutables como las fotos, donde no hace falta `ETag`.
   Future<Uint8List> downloadFileContent(String fileId);
 
+  /// Descarga un archivo compartido con `anyone: reader` sin sesión ni Clave
+  /// de API, por la URL pública de descarga de Drive. Sirve para la lectura
+  /// sin cuenta: el `fileId` llega en el QR de invitación.
+  Future<Uint8List> downloadPublicFileContent(String fileId);
+
   Future<DriveFileMetadata> createFileOnce({
     required String name,
     required String parentId,
@@ -304,6 +327,19 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     'API_KEY_ANDROID_APP_BLOCKED',
     'API_KEY_IOS_APP_BLOCKED',
     'API_KEY_IP_ADDRESS_BLOCKED',
+  };
+  /// Motivos de `403` que no son falta de permiso de edición (cuotas,
+  /// límites de uso o API deshabilitada).
+  static const _kNotPermissionReasons = {
+    'SERVICE_DISABLED',
+    'API_KEY_SERVICE_BLOCKED',
+    'accessNotConfigured',
+    'rateLimitExceeded',
+    'userRateLimitExceeded',
+    'dailyLimitExceeded',
+    'sharingRateLimitExceeded',
+    'storageQuotaExceeded',
+    'quotaExceeded',
   };
   // Google Drive REST API v3 no expone `etag` como campo JSON en `fields`
   // (se recibe únicamente en la cabecera HTTP `ETag`).
@@ -448,6 +484,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     http.Response res, {
     String? resourceId,
     String? attemptedEtag,
+    bool write = false,
   }) {
     if (res.statusCode == 412 && resourceId != null) {
       throw DrivePreconditionFailedException(
@@ -466,6 +503,17 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
       );
     }
     final parsed = _parseGoogleErrorBody(res.statusCode, res.body);
+    // Una escritura rechazada con 403 (no 404) indica que la cuenta ve el
+    // archivo pero no es editora.
+    if (write &&
+        res.statusCode == 403 &&
+        !_kNotPermissionReasons.contains(parsed.reason) &&
+        !_kApiKeyRestrictionReasons.contains(parsed.reason)) {
+      throw DriveWritePermissionDeniedException(
+        resourceId: resourceId ?? '',
+        details: parsed.message,
+      );
+    }
     if ((res.statusCode == 403 || res.statusCode == 404) &&
         resourceId != null &&
         parsed.reason != 'SERVICE_DISABLED' &&
@@ -504,7 +552,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
       body: jsonEncode(payload),
     );
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      _throwHttpError(res);
+      _throwHttpError(res, write: true);
     }
     return DriveFileMetadata.fromJson(
       jsonDecode(res.body) as Map<String, dynamic>,
@@ -638,8 +686,44 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
 
   @override
   Future<Uint8List> downloadFileContent(String fileId) async {
-    final mediaRes = await _getMedia(fileId);
-    return mediaRes.bodyBytes;
+    final hasSession = hasUserSessionProvider == null
+        ? true
+        : await hasUserSessionProvider!();
+    if (!hasSession) return downloadPublicFileContent(fileId);
+    try {
+      final mediaRes = await _getMedia(fileId);
+      return mediaRes.bodyBytes;
+    } on DriveResourceNotAccessibleException {
+      // Con `drive.file` un editor invitado no ve con su cuenta lo que subió
+      // el dueño (p. ej. sus fotos), pero la carpeta es de lectura pública.
+      return downloadPublicFileContent(fileId);
+    }
+  }
+
+  @override
+  Future<Uint8List> downloadPublicFileContent(String fileId) async {
+    final res = await _http.get(
+      Uri.https('drive.usercontent.google.com', '/download', {
+        'id': fileId,
+        'export': 'download',
+        'confirm': 't',
+      }),
+    );
+    final contentType = res.headers['content-type']?.toLowerCase() ?? '';
+    // Si el archivo no es público, Google responde con una página HTML (de
+    // inicio de sesión o de error) en lugar del contenido.
+    if (res.statusCode < 200 ||
+        res.statusCode >= 300 ||
+        contentType.startsWith('text/html')) {
+      throw DriveResourceNotAccessibleException(
+        resourceId: fileId,
+        statusCode: res.statusCode,
+        details: contentType.startsWith('text/html')
+            ? 'el archivo no es de lectura pública'
+            : 'descarga pública rechazada',
+      );
+    }
+    return res.bodyBytes;
   }
 
   @override
@@ -705,7 +789,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
       body: body.takeBytes(),
     );
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      _throwHttpError(res);
+      _throwHttpError(res, write: true);
     }
     return DriveFileMetadata.fromJson(
       jsonDecode(res.body) as Map<String, dynamic>,
@@ -739,6 +823,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
         res,
         resourceId: fileId,
         attemptedEtag: ifMatchEtag,
+        write: true,
       );
     }
     return DriveFileMetadata.fromJson(
@@ -755,7 +840,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
     );
     if (res.statusCode == 404) return;
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      _throwHttpError(res, resourceId: fileId);
+      _throwHttpError(res, resourceId: fileId, write: true);
     }
   }
 
