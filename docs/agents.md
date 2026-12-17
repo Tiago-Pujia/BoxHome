@@ -63,4 +63,4 @@ control-almacen/
   * Respetar estrictamente el foco en `EditableText`/`TextField`, cerrar capas por prioridad en `Esc`/`PopScope` (visor fullscreen → modal → buscador inline → historial), pedir confirmación ante cambios sin guardar en formularios abiertos, limpiar la pila de historial al cambiar o desvincular la carpeta de Google Drive y mantener ocultos por defecto los botones `←`, `→`, `↻` en la barra superior (activables desde Ajustes) para no alterar la estética de la interfaz.
 * **Deep Links oficiales:**
   * `boxhome://caja/<id_caja>`
-  * `boxhome://conectar?folder=<id_carpeta_drive>`
+  * `boxhome://conectar?folder=<id_carpeta_drive>&db=<id_inventario_db>`

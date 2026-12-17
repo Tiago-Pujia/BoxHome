@@ -22,7 +22,7 @@
 * **Autenticación OAuth apta para público general:** Para evitar solicitar permisos invasivos sobre todo el Drive del usuario (y no depender de auditorías de seguridad pagas frente a Google), la app se apoya en el permiso no restringido `drive.file` (el procedimiento completo paso a paso en Google Cloud Console está documentado en [google_drive_oauth.md](google_drive_oauth.md)):
   * Si los dispositivos del hogar utilizan la misma cuenta de Google, acceden automáticamente a todos los archivos creados por BoxHome.
   * Si se vinculan cuentas de Google distintas sobre la carpeta compartida, el usuario autoriza el acceso inicial a los recursos compartidos mediante el selector oficial (*Google Picker*) y las fotos se referencian de forma directa por su `fileId`.
-* **Vinculación rápida por QR o enlace:** Para sumar a otra persona o dispositivo al inventario, se genera desde la app un **código QR** o **enlace compartible** (`boxhome://conectar?folder=<ID_CARPETA_DRIVE>`).
+* **Vinculación rápida por QR o enlace:** Para sumar a otra persona o dispositivo al inventario, se genera desde la app un **código QR** o **enlace compartible** (`boxhome://conectar?folder=<ID_CARPETA_DRIVE>&db=<ID_INVENTARIO_DB>`). El parámetro `db` (`fileId` de `inventario.db`) permite la **lectura sin cuenta**: quien escanea sin iniciar sesión baja la base y las fotos por la URL pública de descarga de Drive (`drive.usercontent.google.com/download?id=<fileId>`), gracias al permiso `anyone: reader` de la carpeta, sin sesión ni Clave de API. Los enlaces viejos sin `db` siguen aceptándose (caen al camino anterior con Clave de API).
 * **Permisos simétricos:** Cualquier persona con acceso de edición a la carpeta compartida cuenta con las mismas capacidades para **consultar, insertar, modificar, enviar a papelera o restaurar** almacenes, cajas y productos.
 
 ---
@@ -141,4 +141,4 @@ La integración con IA se planifica como la **última etapa del roadmap**, utili
 * **Aviso de actualizaciones in-app:** Al iniciar (con conexión activa), la aplicación consultará la última release publicada en GitHub y notificará al usuario si existe una versión más reciente disponible —mecanismo también utilizado cuando `PRAGMA user_version` detecta que el esquema del inventario fue actualizado por otro dispositivo del hogar.
 * **Esquemas de Deep Link:**
   * Apertura directa de caja: `boxhome://caja/<id_caja>` (ej. `boxhome://caja/14`)
-  * Vinculación de carpeta de inventario: `boxhome://conectar?folder=<id_carpeta_drive>`
+  * Vinculación de carpeta de inventario: `boxhome://conectar?folder=<id_carpeta_drive>&db=<id_inventario_db>` (`db` habilita la lectura sin cuenta por URL pública)

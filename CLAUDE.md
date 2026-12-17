@@ -98,10 +98,12 @@ sugerir `! sudo pacman -U ...` o que lo corra en su terminal.
 - **OAuth solo `drive.file` + Google Picker.** Nada de alcances amplios.
 - **Lectura sin cuenta siempre habilitada**: el permiso `anyone: reader` de la carpeta se crea
   automáticamente (`_ensurePublicReadOnlyAccess` en el controller). No hay toggle en la UI.
+  El lector anónimo baja `inventario.db` y fotos por la URL pública de Drive con el `db` del QR,
+  sin sesión ni Clave de API (`downloadPublicFileContent`).
 - **Fotos**: JPEG 80 %, máx. 1600 px, solo `fileId` en SQLite, descarga bajo demanda, purgar `.jpg` al vaciar papelera.
 - **Navegación tipo navegador**: Back/Forward restauran vista y `scrollOffset` desde estado local,
   sin descargas ni tomar el lock; solo `F5`/`Ctrl+R` o una acción explícita resincroniza.
-- **Deep links**: `boxhome://caja/<id_caja>` y `boxhome://conectar?folder=<id_carpeta_drive>`.
+- **Deep links**: `boxhome://caja/<id_caja>` y `boxhome://conectar?folder=<id_carpeta_drive>&db=<id_inventario_db>`.
 - **Cero secretos** en el repo (API keys, tokens, `client_secret*.json`, `.db` personales).
 - **IA BYOK**: la clave de Gemini solo en `flutter_secure_storage`; nunca en la BD, Drive ni el código.
 

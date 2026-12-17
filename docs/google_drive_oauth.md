@@ -122,7 +122,7 @@ Abrí **`Google Auth Platform → Clientes`** (`/auth/clients`) y tocá **`+ Cre
    * **Restricciones de aplicación:** **Ninguna** o **Sitios web** agregando `http://127.0.0.1/*` (el puente local de Picker se sirve en `127.0.0.1`).
    * **Restricciones de API:** elegí **Restringir clave** y marcá únicamente:
      * **`Google Picker API`** *(para autorizar carpetas compartidas entre distintas cuentas Google bajo `drive.file`)*.
-     * **`Google Drive API`** *(para permitir que usuarios anónimos en modo **Solo lectura sin cuenta** descarguen `inventario.db` y fotos mediante el enlace público lector que la app crea automáticamente)*.
+     * **`Google Drive API`** *(solo para QR viejos sin el parámetro `db`; la lectura sin cuenta con el QR actual **no usa la Clave de API**)*.
 3. Guardá los cambios y cargá esa clave en **Clave de API de Google Picker** (o en el archivo `--dart-define-from-file` de compilación).
 
 #### 5.3 Preconfiguración en compilaciones oficiales (`--dart-define-from-file`)
@@ -169,9 +169,11 @@ Hacelo recién cuando el inicio de sesión, la carpeta compartida, Google Picker
    * Si volvés a instalar BoxHome o iniciás sesión en otro dispositivo con tu misma cuenta, el asistente **Crear o vincular carpeta en Google Drive** descubre automáticamente tus carpetas existentes (`name = 'inventario.db' and trashed = false`) para reconectarlas en 1 clic, o acepta pegar un enlace `https://drive.google.com/drive/folders/...` o `boxhome://conectar?folder=...`.
 2. **Invitar a otro integrante como Editor (**Agregar persona**):**
    * En **Compartir y Ajustes**, tocá **Agregar persona** e ingresá el correo de Google del familiar. BoxHome otorga permiso de **Editor** (`role: writer`) sobre la carpeta mediante `POST /drive/v3/files/{folderId}/permissions`, muestra la lista de **Personas con acceso** y permite revocar permisos con `×`.
-   * El invitado escanea el QR (`boxhome://conectar?folder=<ID>`), toca **Conectar dispositivo** e inicia sesión con su Google. Si es la primera vez desde esa cuenta, BoxHome abre **Google Picker automáticamente** en la pestaña **Compartidos conmigo** para confirmar la carpeta bajo `drive.file` y vuelve solo a la app (`boxhome://oauth-return`).
+   * El invitado escanea el QR (`boxhome://conectar?folder=<ID>&db=<ID>`), toca **Conectar dispositivo** e inicia sesión con su Google. Si es la primera vez desde esa cuenta, BoxHome abre **Google Picker automáticamente** en la pestaña **Invitación**, que muestra solo la carpeta del QR: se toca la carpeta y **Seleccionar**, una sola vez. Con `drive.file`, elegir la carpeta da acceso a su contenido (`inventario.db`, `.lock`, `.bak` y `/fotos/`), así que no hace falta elegir los archivos de a uno. Después vuelve solo a la app (`boxhome://oauth-return`).
 3. **Acceso anónimo en modo Solo lectura sin cuenta:**
    * Está **siempre habilitado**: al vincular la carpeta (y en cada arranque con sesión) la app crea automáticamente el permiso `type: anyone, role: reader` si falta. No hay casilla para desactivarlo.
+   * El QR lleva el `fileId` de `inventario.db` (`boxhome://conectar?folder=<ID>&db=<ID>`). Sin sesión, la app baja la base y las fotos por la URL pública de descarga de Drive (`drive.usercontent.google.com/download?id=<fileId>&export=download`), sin Clave de API ni configuración en Google Cloud: alcanza con el permiso `anyone: reader`. Si la carpeta no es pública, Google responde con una página HTML y la app muestra el aviso con **Iniciar sesión**.
+   * Limitaciones: sin metadatos, el lector anónimo ve la carpeta como *Inventario Compartido* y baja la base completa en cada actualización (`F5`). Los QR viejos sin `db` usan la Clave de API como antes.
    * Quien escanee el QR desde una app recién instalada puede elegir **Ver sin cuenta (solo lectura)** para explorar almacenes, cajas, búsqueda FTS5 y fotos sin iniciar sesión. Todas las escrituras permanecen bloqueadas y se muestra una barra superior con el botón **Iniciar sesión para editar** para promover el acceso cuando quiera.
 4. **Sincronización optimista en segundo plano y protocolo `.lock`:**
    * Las escrituras actualizan SQLite local al instante y se encolan de forma serializada hacia Google Drive mostrando el avance porcentual (`Subiendo cambios · XX%`) en la barra superior.

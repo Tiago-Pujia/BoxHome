@@ -25,7 +25,7 @@ En un hogar es habitual guardar artículos, herramientas o cables en cajas cerra
 * **RF-05 Generación y exportación de etiquetas PDF/QR con plantillas:** Generar etiquetas listas para imprimir en hojas **A4 / Carta** (plancha en grilla o etiqueta grande individual) y en **rollo térmico portátil de 57 mm**, mostrando código QR (`ID_CAJA`), número `#ID` legible, nombre de la caja y ubicación opcional.
 * **RF-06 Escáner QR y acceso por ID/Nombre:** Escanear desde la cámara para abrir la caja o buscarla manualmente escribiendo su ID o nombre.
 * **RF-07 Buscador global instantáneo:** Buscar por texto en tiempo real usando el índice virtual `FTS5` entre productos activos, descripciones, cajas y almacenes.
-* **RF-08 Enlace y QR para compartir la carpeta del inventario:** Generar y leer un **código QR** o **enlace compartible** (`boxhome://conectar?folder=<ID_CARPETA_DRIVE>`) para vincular cualquier nuevo dispositivo a la carpeta compartida del inventario en Google Drive, pensado para cualquier usuario general sin cuentas internas.
+* **RF-08 Enlace y QR para compartir la carpeta del inventario:** Generar y leer un **código QR** o **enlace compartible** (`boxhome://conectar?folder=<ID_CARPETA_DRIVE>&db=<ID_INVENTARIO_DB>`) para vincular cualquier nuevo dispositivo a la carpeta compartida del inventario en Google Drive, pensado para cualquier usuario general sin cuentas internas.
 * **RF-09 Pantalla de Archivados / Papelera:** Listar almacenes, cajas y artículos dados de baja (`fecha_baja IS NOT NULL`) para restaurarlos o eliminarlos definitivamente junto con sus imágenes en Google Drive.
 * **RF-10 Búsqueda en lenguaje natural con IA (Fase final - BYOK):** Consultar el inventario mediante frases cotidianas utilizando una API Key propia de Gemini configurada en el dispositivo.
 
@@ -48,7 +48,7 @@ En **BoxHome** existen dos usos principales de códigos QR y enlaces: **vincular
 
 ### 4.1 Compartir la Carpeta del Inventario por QR o Enlace
 
-* Desde los ajustes de **BoxHome**, cualquier usuario puede tocar *"Compartir inventario"* para gestionar el permiso compartido en Google Drive y generar un **código QR** junto con un **enlace compartible** (ej. `boxhome://conectar?folder=<ID_CARPETA_DRIVE>`).
+* Desde los ajustes de **BoxHome**, cualquier usuario puede tocar *"Compartir inventario"* para gestionar el permiso compartido en Google Drive y generar un **código QR** junto con un **enlace compartible** (ej. `boxhome://conectar?folder=<ID_CARPETA_DRIVE>&db=<ID_INVENTARIO_DB>`).
 * Al compartir la **carpeta completa del inventario** (y no solo el archivo `.db` aislado), todos los integrantes del hogar obtienen acceso coordinado tanto a `inventario.db` como a `inventario.db.lock` y a la subcarpeta `/fotos/`.
 * Para sumar otro teléfono o PC, el nuevo usuario escanea ese QR o abre el enlace, autoriza el acceso a Google Drive en su dispositivo y queda conectado automáticamente al inventario compartido.
 
