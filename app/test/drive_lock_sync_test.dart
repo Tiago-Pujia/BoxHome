@@ -646,6 +646,46 @@ void main() {
     );
 
     test(
+      'descarga publica usa la Drive API con clave (sin cache) y si falla la URL publica',
+      () async {
+        final hosts = <String>[];
+        var apiOk = true;
+        final api = GoogleDriveRestApiClient(
+          accessTokenProvider: () async => 'no-usar',
+          hasUserSessionProvider: () async => false,
+          readOnlyApiKeyProvider: () async => 'AIza-test',
+          httpClient: MockClient((req) async {
+            hosts.add(req.url.host);
+            if (req.url.host == 'www.googleapis.com') {
+              expect(req.url.queryParameters['alt'], equals('media'));
+              expect(req.url.queryParameters['key'], equals('AIza-test'));
+              return apiOk
+                  ? http.Response.bytes([1, 2, 3], 200)
+                  : http.Response('{}', 403);
+            }
+            expect(req.url.queryParameters['nocache'], isNotNull);
+            return http.Response.bytes(
+              [9],
+              200,
+              headers: {'content-type': 'application/octet-stream'},
+            );
+          }),
+        );
+
+        expect(await api.downloadPublicFileContent('db1'), equals([1, 2, 3]));
+        expect(hosts, equals(['www.googleapis.com']));
+
+        apiOk = false;
+        hosts.clear();
+        expect(await api.downloadPublicFileContent('db1'), equals([9]));
+        expect(
+          hosts,
+          equals(['www.googleapis.com', 'drive.usercontent.google.com']),
+        );
+      },
+    );
+
+    test(
       'lectura sin cuenta envia Referer local con la clave y explica restricciones de la Clave de API',
       () async {
         final captured = <http.Request>[];
