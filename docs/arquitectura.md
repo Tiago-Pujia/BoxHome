@@ -91,6 +91,12 @@ La interfaz de producción en Flutter (`app/`) deberá **replicar con la mayor f
 * Conservar exactamente la paleta, tipografías (`Fira Sans` / `DejaVu Sans Mono`), radios, elevaciones, márgenes, paddings, grillas y disposición de botones tanto en escritorio como en móvil.
 * Mantener la ubicación fija de controles en filas/tarjetas, los marcos de miniatura (incluido el estado vacío *"No hay ninguna foto"*), los modales y el comportamiento responsivo definido en el prototipo.
 
+### Modo Oscuro y Paleta Dinámica
+
+* **Selector de apariencia:** En **Compartir y Ajustes → Navegación y Apariencia** el usuario elige *Sistema / Claro / Oscuro*. La preferencia (`appearance`) se guarda localmente junto a `uiScale` y `showBrowserToolbar` en `BrowserUxPreferences` (`flutter_secure_storage`); nunca se escribe en `inventario.db` ni en Drive y no toma el `.lock`. Por defecto sigue al sistema operativo.
+* **Paleta dinámica:** `BoxHomeTokens` expone los colores como *getters* sobre la paleta activa (`BoxHomePalette.light` / `BoxHomePalette.dark`). La paleta oscura parte de `colors.dark` de `branding/tokens.json`: la escala Slate se invierte (lienzo `#0B1120`, superficie `#111827`, bordes `#334155`, textos `#F8FAFC` / `#CBD5E1` / `#94A3B8`) y los acentos Kraft Ámbar y semánticos se aclaran para mantener contraste. `BoxHomeRoot` aplica la paleta y reconstruye el árbol completo conservando vista, historial, scroll y formularios abiertos.
+* **Contraste fijo:** `BoxHomeFixedColors` (paleta clara constante) se usa donde el color no debe cambiar: vista previa de etiquetas **PDF** y códigos **QR** (siempre oscuro sobre blanco para escáneres e impresoras), visor del escáner, consola de sincronización y toasts. El PDF exportado no depende del tema.
+
 ### Navegación y Experiencia tipo Navegador Web (Ventana Única)
 
 Complementando la fidelidad visual con `prototipo/`, el shell en Flutter incorporará navegación ergonómica de navegador web en **ventana única** (planificada en la **Fase 5** de [roadmap.md](roadmap.md)):
