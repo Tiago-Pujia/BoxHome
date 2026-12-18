@@ -110,8 +110,12 @@ sugerir `! sudo pacman -U ...` o que lo corra en su terminal.
 - **OAuth solo `drive.file` + Google Picker.** Nada de alcances amplios.
 - **Lectura sin cuenta siempre habilitada**: el permiso `anyone: reader` de la carpeta se crea
   automáticamente (`_ensurePublicReadOnlyAccess` en el controller). No hay toggle en la UI.
-  El lector anónimo baja `inventario.db` y fotos por la URL pública de Drive con el `db` del QR,
-  sin sesión ni Clave de API (`downloadPublicFileContent`).
+  El lector anónimo baja `inventario.db` y fotos con el `db` del QR, sin sesión
+  (`downloadPublicFileContent`): primero por la Drive API con la Clave de API, si el build la trae
+  (siempre da la última versión), y si no por la URL pública de Drive, que puede estar cacheada.
+- **Google Picker**: con `drive.file`, elegir la carpeta **no** da acceso a su contenido; el invitado
+  elige `inventario.db`, `.lock`, `fotos` y `.bak` de a uno.
+- **Cerrar sesión no revoca** el token en Google (revocar tira la sesión en todos los dispositivos).
 - **Fotos**: JPEG 80 %, máx. 1600 px, solo `fileId` en SQLite, descarga bajo demanda, purgar `.jpg` al vaciar papelera.
 - **Navegación tipo navegador**: Back/Forward restauran vista y `scrollOffset` desde estado local,
   sin descargas ni tomar el lock; solo `F5`/`Ctrl+R` o una acción explícita resincroniza.

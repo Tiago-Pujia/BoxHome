@@ -1,7 +1,7 @@
 name: boxhome
 description: "BoxHome — Inventario doméstico organizado por espacios, cajas y objetos sobre SQLite y Google Drive."
 publish_to: 'none'
-version: 0.2.0+1
+version: 0.2.1+2
 
 environment:
   sdk: ^3.14.0

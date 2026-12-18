@@ -453,6 +453,9 @@ class BoxHomeController extends ChangeNotifier {
     String? actionLabel,
     Future<void> Function()? onAction,
   }) {
+    if (Platform.environment['BOXHOME_LOG_STDOUT'] == '1') {
+      stdout.writeln('[TOAST${isError ? ' ERROR' : ''}] $message');
+    }
     _activeToast = BoxHomeToastMessage(
       id: ++_toastSeq,
       message: message,
@@ -1520,10 +1523,21 @@ class BoxHomeController extends ChangeNotifier {
     }
   }
 
+  /// Esperas entre reintentos al vincular una carpeta recién elegida en
+  /// Google Picker: Google tarda unos segundos en darle a BoxHome acceso a
+  /// lo que hay adentro (`inventario.db`, `.lock`).
+  @visibleForTesting
+  List<Duration> pickerGrantRetryDelays = const [
+    Duration(seconds: 2),
+    Duration(seconds: 3),
+    Duration(seconds: 5),
+  ];
+
   Future<void> linkExistingDriveFolder(
     String rawFolderOrLink, {
     bool autoLaunchPicker = false,
     List<String> authorizedFileIds = const [],
+    bool afterPicker = false,
   }) async {
     final folderId = extractDriveFolderId(rawFolderOrLink);
     if (folderId.isEmpty) return;
@@ -1534,10 +1548,24 @@ class BoxHomeController extends ChangeNotifier {
     try {
       _readDb?.close();
       _readDb = null;
-      _driveBinding = await syncEngine.bindExistingInventoryFolder(
-        folderId,
-        authorizedFileIds: authorizedFileIds,
-      );
+      for (var attempt = 0; ; attempt++) {
+        try {
+          _driveBinding = await syncEngine.bindExistingInventoryFolder(
+            folderId,
+            authorizedFileIds: authorizedFileIds,
+          );
+          break;
+        } on PickerAuthorizationRequiredException {
+          if (!afterPicker || attempt >= pickerGrantRetryDelays.length) {
+            rethrow;
+          }
+          syncEngine.recordLog(
+            'LINK_FOLDER_RETRY',
+            'Acceso de Google Picker todavía no visible; reintento ${attempt + 1}',
+          );
+          await Future<void>.delayed(pickerGrantRetryDelays[attempt]);
+        }
+      }
       _pendingPickerFolderId = null;
       _needsFirstInventoryChoice = false;
       _sharedMembers = const [];
@@ -1553,6 +1581,17 @@ class BoxHomeController extends ChangeNotifier {
         launchPickerAfterFinally = true;
         showToast(
           'Carpeta compartida detectada: confirmala una sola vez en Google Picker.',
+        );
+      } else if (afterPicker) {
+        showToast(
+          'Google todavía no le dio acceso a BoxHome a la carpeta elegida. Probá de nuevo en unos segundos y revisá que tu cuenta tenga acceso de Editor.',
+          isError: true,
+          actionLabel: _oauthConfig.hasPickerConfig
+              ? 'Abrir Google Picker'
+              : null,
+          onAction: _oauthConfig.hasPickerConfig
+              ? () => authorizeSharedFolderViaPicker(folderId: e.folderId)
+              : null,
         );
       } else {
         showToast(
@@ -1586,10 +1625,15 @@ class BoxHomeController extends ChangeNotifier {
       final selection = await oauthService.authorizeFolderWithGooglePicker(
         initialFolderId: folderId ?? _pendingPickerFolderId,
       );
+      syncEngine.recordLog(
+        'PICKER_SELECTED',
+        '${selection.folderId} (${selection.folderName}) pedida=${folderId ?? _pendingPickerFolderId}',
+      );
       await linkExistingDriveFolder(
         selection.folderId,
         autoLaunchPicker: false,
         authorizedFileIds: selection.authorizedFileIds,
+        afterPicker: true,
       );
     } on OAuthFlowException catch (e) {
       showToast(e.message, isError: true);
@@ -1672,7 +1716,7 @@ class BoxHomeController extends ChangeNotifier {
   Future<void> disconnectGoogleDrive() async {
     _pendingSyncOps.clear();
     await waitForPendingSync();
-    await oauthService.signOutAndRevoke();
+    await oauthService.signOut();
     await photoService.clearLocalCache();
     _sessionTokens = null;
     _driveBinding = null;
@@ -2019,6 +2063,16 @@ class BoxHomeController extends ChangeNotifier {
         '${error.resourceId}: ${error.details ?? 'sin detalle'}',
       );
       showToast(error.toString(), isError: true);
+    } else if (error is DriveApiException &&
+        error.statusCode == 401 &&
+        _sessionTokens != null) {
+      syncEngine.recordLog('SESSION_REJECTED', error.rawBody ?? error.message);
+      showToast(
+        error.message,
+        isError: true,
+        actionLabel: 'Iniciar sesión',
+        onAction: signInWithGoogleDrive,
+      );
     } else if (error is DriveApiException) {
       final activationUrl = error.activationUrl;
       showToast(
