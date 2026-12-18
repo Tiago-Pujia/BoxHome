@@ -135,7 +135,12 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
   Future<List<DriveFileMetadata>> listChildrenInFolder(String folderId) async {
     await getMetadata(folderId);
     return _nodes.values
-        .where((n) => n.parentId == folderId && !n.trashed)
+        .where(
+          (n) =>
+              n.parentId == folderId &&
+              !n.trashed &&
+              !inaccessibleIds.contains(n.id),
+        )
         .map(_toMeta)
         .toList(growable: false);
   }
@@ -390,8 +395,9 @@ void main() {
 
       final owner = buildEngine('owner');
       final binding = await owner.initializeNewInventoryFolder();
-      // El invitado no eligió el `.bak` en Google Picker: no lo ve.
+      // El invitado no eligió el `.bak` ni `fotos` en Google Picker: no los ve.
       await remote.deleteFile(binding.backupFileId!);
+      remote.inaccessibleIds.add(binding.fotosFolderId);
       remote.notOwnedByMeIds.add(binding.folderId);
 
       final guest = buildEngine('guest');
@@ -402,9 +408,12 @@ void main() {
         mutator: (db) => db.createAlmacen(ubicacion: 'Baulera'),
       );
       expect(remote.countFilesNamed('inventario.db.bak'), equals(0));
+      // Tampoco duplica `/fotos/` si no la ve.
+      expect(remote.countFilesNamed('fotos'), equals(1));
 
       // El dueño sí recrea el respaldo si falta.
       remote.notOwnedByMeIds.clear();
+      remote.inaccessibleIds.clear();
       final ownerAgain = buildEngine('owner2');
       await ownerAgain.bindExistingInventoryFolder(binding.folderId);
       await ownerAgain.executeWriteTransaction(
