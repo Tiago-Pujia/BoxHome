@@ -529,7 +529,11 @@ class DriveSyncEngine {
     }
 
     var fotosFolder = findByName('fotos', folder: true);
-    if (!readOnly) {
+    // Un invitado que no eligió `fotos` en Google Picker no la ve: crear una
+    // propia duplica la carpeta y deja un archivo ajeno que impide al dueño
+    // quitarle el acceso. Sus fotos van a la raíz del inventario.
+    final folderIsMine = folderMeta?.ownedByMe ?? true;
+    if (!readOnly && folderIsMine) {
       fotosFolder ??= await remote.createFolder(
         name: 'fotos',
         parentId: folderId,
