@@ -295,7 +295,11 @@ void main() {
         // 3. Enlace en caliente boxhome://conectar?folder=... -> modal de vinculación compartida
         await tester.runAsync(() async {
           deepLinkSource.emitLink('boxhome://conectar?folder=CarpetaHogarShared99');
-          await Future<void>.delayed(const Duration(milliseconds: 50));
+          for (var i = 0;
+              i < 100 && controller.pendingInviteModalFolderId == null;
+              i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
         });
         await tester.pumpAndSettle();
 
@@ -321,7 +325,9 @@ void main() {
             find.widgetWithText(BoxHomeButton, 'Abrir directamente →'),
           );
           openBtn.onPressed!();
-          await Future<void>.delayed(const Duration(milliseconds: 50));
+          for (var i = 0; i < 100 && controller.selectedCajaId != 15; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
         });
         await tester.pumpAndSettle();
         expect(controller.view, equals(BoxHomeView.cajaDetail));
