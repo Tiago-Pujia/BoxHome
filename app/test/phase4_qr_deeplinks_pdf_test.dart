@@ -212,7 +212,10 @@ void main() {
         // 2. Enlace en caliente hacia Caja #9 archivada en papelera -> banner de restauración
         await tester.runAsync(() async {
           deepLinkSource.emitLink('boxhome://caja/9');
-          await Future<void>.delayed(const Duration(milliseconds: 50));
+          // En CI el enlace puede tardar más de unos ms en procesarse.
+          for (var i = 0; i < 100 && controller.selectedCajaId != 9; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
         });
         await tester.pumpAndSettle();
 
