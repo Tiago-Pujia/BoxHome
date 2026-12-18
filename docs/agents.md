@@ -64,5 +64,5 @@ BoxHome/
   * Retroceder o avanzar en el historial (`Mouse 4`/`Mouse 5`, `Alt+←/→`, `Cmd+[/]`, Android `PopScope`) debe restaurar la vista y su `scrollOffset` desde el estado en sesión/SQLite local sin disparar descargas redundantes ni adquirir `inventario.db.lock`; únicamente `F5` / `Ctrl+R` / `Ctrl+Shift+R` o una acción explícita resincroniza contra Google Drive (siempre bajo `RNF-04`).
   * Respetar estrictamente el foco en `EditableText`/`TextField`, cerrar capas por prioridad en `Esc`/`PopScope` (visor fullscreen → modal → buscador inline → historial), pedir confirmación ante cambios sin guardar en formularios abiertos, limpiar la pila de historial al cambiar o desvincular la carpeta de Google Drive y mantener ocultos por defecto los botones `←`, `→`, `↻` en la barra superior (activables desde Ajustes) para no alterar la estética de la interfaz.
 * **Deep Links oficiales:**
-  * `boxhome://caja/<id_caja>`
+  * `boxhome://caja/<id_caja>[?folder=<id_carpeta_drive>&db=<id_inventario_db>]` (las etiquetas y la ficha de caja incluyen `folder` y `db`; sin ellos, abre la caja del inventario actual)
   * `boxhome://conectar?folder=<id_carpeta_drive>&db=<id_inventario_db>`

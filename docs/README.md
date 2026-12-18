@@ -32,7 +32,7 @@ Bienvenido a la documentación del proyecto **BoxHome** (`Tiago-Pujia/BoxHome`),
 
 * **Nombre oficial de la aplicación:** **BoxHome**
 * **Esquemas de Deep Link:**
-  * Apertura directa de caja: `boxhome://caja/<id_caja>` (por ejemplo, `boxhome://caja/14`)
+  * Apertura directa de caja: `boxhome://caja/<id_caja>[?folder=<id_carpeta_drive>&db=<id_inventario_db>]` (por ejemplo, `boxhome://caja/14`; las etiquetas incluyen `folder` y `db` para abrir la caja del inventario correcto, también sin cuenta)
   * Vinculación de carpeta de inventario: `boxhome://conectar?folder=<id_carpeta_drive>&db=<id_inventario_db>`
 * **Estructura proyectada del repositorio:**
 

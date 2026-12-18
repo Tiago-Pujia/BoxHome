@@ -119,7 +119,9 @@ sugerir `! sudo pacman -U ...` o que lo corra en su terminal.
 - **Fotos**: JPEG 80 %, máx. 1600 px, solo `fileId` en SQLite, descarga bajo demanda, purgar `.jpg` al vaciar papelera.
 - **Navegación tipo navegador**: Back/Forward restauran vista y `scrollOffset` desde estado local,
   sin descargas ni tomar el lock; solo `F5`/`Ctrl+R` o una acción explícita resincroniza.
-- **Deep links**: `boxhome://caja/<id_caja>` y `boxhome://conectar?folder=<id_carpeta_drive>&db=<id_inventario_db>`.
+- **Deep links**: `boxhome://caja/<id_caja>[?folder=<id_carpeta_drive>&db=<id_inventario_db>]` y
+  `boxhome://conectar?folder=<id_carpeta_drive>&db=<id_inventario_db>`. El QR de etiquetas y ficha de caja
+  lleva `folder`/`db` (`cajaDeepLinkUri`); el texto impreso es el enlace corto. Aceptar siempre el corto.
 - **Cero secretos** en el repo (API keys, tokens, `client_secret*.json`, `.db` personales).
 - **IA BYOK**: la clave de Gemini solo en `flutter_secure_storage`; nunca en la BD, Drive ni el código.
 
