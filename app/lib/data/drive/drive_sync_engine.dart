@@ -1004,6 +1004,30 @@ class DriveSyncEngine {
     }
   }
 
+  final Map<String, bool> _backupCreationAllowedByFolder = {};
+
+  Future<bool> _canCreateBackupIn(String folderId) async {
+    final cached = _backupCreationAllowedByFolder[folderId];
+    if (cached != null) return cached;
+    var allowed = true;
+    try {
+      final folder = await remote.getMetadata(folderId);
+      allowed = folder.ownedByMe ?? true;
+    } catch (_) {
+      // Sin metadatos no se arriesga a dejar un `.bak` ajeno: se reintenta
+      // en la próxima sincronización.
+      return false;
+    }
+    _backupCreationAllowedByFolder[folderId] = allowed;
+    if (!allowed) {
+      recordLog(
+        'BACKUP_SKIPPED_GUEST',
+        'La carpeta es de otra cuenta: no se crea inventario.db.bak propio.',
+      );
+    }
+    return allowed;
+  }
+
   Future<DriveInventoryBinding> _rotateBackupBytes(
     DriveInventoryBinding binding,
     List<int> verifiedPreviousBytes,
@@ -1017,6 +1041,11 @@ class DriveSyncEngine {
       );
       return binding;
     }
+    // Un invitado no ve el `.bak` del dueño si no lo eligió en Google Picker.
+    // Crear uno propio en la carpeta ajena deja un archivo que la app del
+    // dueño no puede tocar con `drive.file`, y Google le bloquea quitar el
+    // acceso a personas de la carpeta. El respaldo queda a cargo del dueño.
+    if (!await _canCreateBackupIn(binding.folderId)) return binding;
     final createdBak = await remote.createFileOnce(
       name: 'inventario.db.bak',
       parentId: binding.folderId,

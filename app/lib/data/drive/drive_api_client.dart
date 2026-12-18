@@ -54,6 +54,33 @@ class DriveWritePermissionDeniedException implements Exception {
       'persona. Mientras tanto podés ver el inventario.';
 }
 
+/// Google rechazó quitar un permiso de la carpeta porque adentro hay un
+/// archivo (p. ej. un `.bak` o una foto que subió un invitado) al que BoxHome
+/// no tiene acceso bajo `drive.file`. Se destraba eligiéndolo en Google Picker.
+class DriveChildFileNotAuthorizedException implements Exception {
+  const DriveChildFileNotAuthorizedException({
+    required this.childFileId,
+    this.details,
+  });
+
+  final String childFileId;
+  final String? details;
+
+  /// Extrae el `fileId` del hijo del mensaje de Drive: "...access to the
+  /// child file `<id>`, which would be affected by the operation on the parent."
+  static String? tryParseChildFileId(String? message) {
+    if (message == null) return null;
+    final match = RegExp(r'child file ([A-Za-z0-9_-]+)').firstMatch(message);
+    return match?.group(1);
+  }
+
+  @override
+  String toString() =>
+      'Google no deja quitar el acceso porque en la carpeta hay un archivo '
+      '($childFileId) que BoxHome todavía no puede modificar. Elegilo en '
+      'Google Picker para autorizarlo.';
+}
+
 class DriveApiException implements Exception {
   const DriveApiException({
     required this.statusCode,
@@ -81,6 +108,7 @@ class DriveFileMetadata {
     this.md5Checksum,
     this.modifiedTimeIso,
     this.trashed = false,
+    this.ownedByMe,
   });
 
   final String id;
@@ -91,6 +119,10 @@ class DriveFileMetadata {
   final String? md5Checksum;
   final String? modifiedTimeIso;
   final bool trashed;
+
+  /// `ownedByMe` de Drive: `false` si el archivo es de otra cuenta (carpeta
+  /// compartida por el dueño del inventario). `null` si Drive no lo informó.
+  final bool? ownedByMe;
 
   /// Token de versión prioritario para `If-Match` en Drive API v3 (`ETag` HTTP).
   String? get versionTag => etag ?? headRevisionId;
@@ -117,6 +149,7 @@ class DriveFileMetadata {
       md5Checksum: json['md5Checksum'] as String?,
       modifiedTimeIso: json['modifiedTime'] as String?,
       trashed: (json['trashed'] as bool?) ?? false,
+      ownedByMe: json['ownedByMe'] as bool?,
     );
   }
 }
@@ -344,7 +377,7 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
   // Google Drive REST API v3 no expone `etag` como campo JSON en `fields`
   // (se recibe únicamente en la cabecera HTTP `ETag`).
   static const _kMetaFields =
-      'id,name,mimeType,version,headRevisionId,md5Checksum,modifiedTime,trashed';
+      'id,name,mimeType,version,headRevisionId,md5Checksum,modifiedTime,trashed,ownedByMe';
 
   static bool isValidHttpEtag(String? value) {
     if (value == null) return false;
@@ -963,6 +996,19 @@ class GoogleDriveRestApiClient implements DriveRemoteDataSource {
       headers: await _authHeaders(),
     );
     if (res.statusCode == 404) return;
+    if (res.statusCode == 403) {
+      final parsed = _parseGoogleErrorBody(res.statusCode, res.body);
+      final childId =
+          DriveChildFileNotAuthorizedException.tryParseChildFileId(
+            parsed.message,
+          );
+      if (childId != null) {
+        throw DriveChildFileNotAuthorizedException(
+          childFileId: childId,
+          details: parsed.message,
+        );
+      }
+    }
     if (res.statusCode < 200 || res.statusCode >= 300) {
       _throwHttpError(res);
     }
