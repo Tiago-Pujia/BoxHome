@@ -472,6 +472,7 @@ class _PdfLabelsViewState extends State<PdfLabelsView> {
             nombre: b.nombre,
             ubicacion: controller.db?.getAlmacenById(b.idAlmacen)?.ubicacion,
             copies: controller.getPdfCopies(b.idCaja),
+            qrUri: controller.cajaDeepLinkUri(b.idCaja),
           ),
       ],
     );
@@ -1251,6 +1252,7 @@ class _PdfPaperStage extends StatelessWidget {
     Widget buildLabel(CajaRecord box) {
       final alm = controller.db?.getAlmacenById(box.idAlmacen);
       final uri = 'boxhome://caja/${box.idCaja}';
+      final qrData = controller.cajaDeepLinkUri(box.idCaja);
       final qrSize = isThermal
           ? 96.0
           : (isLarge
@@ -1272,7 +1274,7 @@ class _PdfPaperStage extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            BoxHomeQrView(data: uri, size: qrSize, marginModules: 1),
+            BoxHomeQrView(data: qrData, size: qrSize, marginModules: 1),
             const SizedBox(height: 6),
             buildIdBadge(box.idCaja),
             const SizedBox(height: 4),
@@ -1307,7 +1309,7 @@ class _PdfPaperStage extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            BoxHomeQrView(data: uri, size: qrSize, marginModules: 1),
+            BoxHomeQrView(data: qrData, size: qrSize, marginModules: 1),
             const SizedBox(height: 12),
             buildIdBadge(box.idCaja),
             const SizedBox(height: 6),
@@ -1341,7 +1343,7 @@ class _PdfPaperStage extends StatelessWidget {
         content = Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            BoxHomeQrView(data: uri, size: qrSize, marginModules: 1),
+            BoxHomeQrView(data: qrData, size: qrSize, marginModules: 1),
             SizedBox(width: isLarge ? 24 : (isCompact && !isMobile ? 7 : 10)),
             Expanded(
               child: Column(

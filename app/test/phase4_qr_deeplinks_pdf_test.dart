@@ -59,6 +59,74 @@ void main() {
       expect(QrImageDecoder.decodeFromImageBytes(png), equals(withDb));
     });
 
+    test('el enlace de caja de las etiquetas lleva el inventario y acepta etiquetas viejas', () {
+      const full = 'boxhome://caja/7?folder=Carpeta_1-x&db=Base_2-y';
+      final parsed = BoxHomeDeepLinkTarget.tryParse(full);
+      expect(parsed, isA<OpenCajaDeepLink>());
+      expect((parsed as OpenCajaDeepLink).idCaja, 7);
+      expect(parsed.folderId, 'Carpeta_1-x');
+      expect(parsed.dbFileId, 'Base_2-y');
+
+      final legacy =
+          BoxHomeDeepLinkTarget.tryParse('boxhome://caja/7') as OpenCajaDeepLink;
+      expect(legacy.idCaja, 7);
+      expect(legacy.folderId, isNull);
+      expect(legacy.dbFileId, isNull);
+
+      const entry = PdfLabelBoxEntry(idCaja: 7, nombre: 'Cables', qrUri: full);
+      expect(entry.qrData, full);
+      expect(entry.deepLinkUri, 'boxhome://caja/7');
+      expect(
+        PdfLabelsGenerator.expandEntries(const [
+          PdfLabelBoxEntry(idCaja: 7, nombre: 'Cables', qrUri: full, copies: 2),
+        ]).map((e) => e.qrData),
+        everyElement(full),
+      );
+
+      final png = BoxHomeQr.renderPngBytes(full, targetSizePx: 560);
+      expect(QrImageDecoder.decodeFromImageBytes(png), equals(full));
+    });
+
+    test('una etiqueta de otro inventario no abre la caja con el mismo número', () async {
+      final dir = Directory.systemTemp.createTempSync('boxhome_phase4_label_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final connectivity = ControllableConnectivityService(initialOnline: true);
+      final store = DriveCredentialsStore(InMemorySecureKeyValueStore());
+      final syncEngine = DriveSyncEngine(
+        remote: FakeGoogleDriveRemote(),
+        credentialsStore: store,
+        workspaceDirectoryPath: dir.path,
+        isOnlineCheck: connectivity.checkNow,
+      );
+      await syncEngine.initializeNewInventoryFolder();
+      await syncEngine.executeWriteTransaction<void>(
+        operationCode: 'SEED_TEST',
+        summary: 'Semilla etiquetas',
+        mutator: (wdb) => seedDemoInventory(wdb, includeSamplePhotos: false),
+      );
+      final controller = BoxHomeController(
+        connectivity: connectivity,
+        credentialsStore: store,
+        oauthService: GoogleOAuthService(credentialsStore: store),
+        syncEngine: syncEngine,
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+
+      final binding = controller.driveBinding!;
+      final own = controller.cajaDeepLinkUri(14);
+      expect(own, 'boxhome://caja/14?folder=${binding.folderId}&db=${binding.dbFileId}');
+
+      await controller.handleDeepLinkUri(own);
+      expect(controller.view, BoxHomeView.cajaDetail);
+      expect(controller.selectedCajaId, 14);
+
+      await controller.handleDeepLinkUri('boxhome://caja/9?folder=OtraCarpeta&db=OtraBase');
+      expect(controller.selectedCajaId, 14);
+      expect(controller.activeToast?.message, contains('otro inventario'));
+      expect(controller.activeToast?.actionLabel, 'Abrir ese inventario');
+    });
+
     test('lanza QrDecodeException ante una imagen en blanco sin código QR', () {
       final blank = img.Image(width: 240, height: 240);
       img.fill(blank, color: img.ColorRgb8(255, 255, 255));

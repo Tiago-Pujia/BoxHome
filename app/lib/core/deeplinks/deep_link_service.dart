@@ -47,10 +47,12 @@ class ControllableDeepLinkSource implements DeepLinkSource {
 }
 
 /// Modelo estructurado de los dos esquemas oficiales de Deep Link de BoxHome:
-/// - `boxhome://caja/<id_caja>`
+/// - `boxhome://caja/<id_caja>[?folder=<id_carpeta_drive>&db=<id_inventario_db>]`
 /// - `boxhome://conectar?folder=<id_carpeta_drive>[&db=<id_inventario_db>]`
 sealed class BoxHomeDeepLinkTarget {
   const BoxHomeDeepLinkTarget();
+
+  static final RegExp _idPattern = RegExp(r'^[a-zA-Z0-9_-]+$');
 
   static BoxHomeDeepLinkTarget? tryParse(String raw) {
     final trimmed = raw.trim();
@@ -69,13 +71,20 @@ sealed class BoxHomeDeepLinkTarget {
       final seg = uri.pathSegments.isNotEmpty ? uri.pathSegments.first : '';
       final id = int.tryParse(seg);
       if (id != null && id > 0) {
-        return OpenCajaDeepLink(id);
+        final folder = uri.queryParameters['folder']?.trim() ?? '';
+        final db = uri.queryParameters['db']?.trim() ?? '';
+        final hasFolder = folder.isNotEmpty && _idPattern.hasMatch(folder);
+        return OpenCajaDeepLink(
+          id,
+          folderId: hasFolder ? folder : null,
+          dbFileId: hasFolder && _idPattern.hasMatch(db) ? db : null,
+        );
       }
       return null;
     }
 
     if (host == 'conectar') {
-      final idPattern = RegExp(r'^[a-zA-Z0-9_-]+$');
+      final idPattern = _idPattern;
       final folder = uri.queryParameters['folder']?.trim() ?? '';
       final db = uri.queryParameters['db']?.trim() ?? '';
       if (folder.isNotEmpty && idPattern.hasMatch(folder)) {
@@ -96,9 +105,15 @@ sealed class BoxHomeDeepLinkTarget {
 }
 
 final class OpenCajaDeepLink extends BoxHomeDeepLinkTarget {
-  const OpenCajaDeepLink(this.idCaja);
+  const OpenCajaDeepLink(this.idCaja, {this.folderId, this.dbFileId});
 
   final int idCaja;
+
+  /// Inventario de la caja (lo traen las etiquetas nuevas): evita abrir la
+  /// caja con el mismo número de otro inventario y permite abrirla sin cuenta.
+  /// Falta en etiquetas viejas (`boxhome://caja/<id>`).
+  final String? folderId;
+  final String? dbFileId;
 }
 
 final class ConnectFolderDeepLink extends BoxHomeDeepLinkTarget {

@@ -60,7 +60,7 @@ class ParsedBoxHomeDeepLink {
   static ParsedBoxHomeDeepLink? tryParse(String raw) {
     final trimmed = raw.trim();
     final cajaMatch = RegExp(
-      r'^boxhome://caja/(\d+)$',
+      r'^boxhome://caja/(\d+)(?:\?.*)?$',
       caseSensitive: false,
     ).firstMatch(trimmed);
     if (cajaMatch != null) {
@@ -1051,6 +1051,17 @@ class BoxHomeController extends ChangeNotifier {
 
   // ================= DEEP LINKS & ACCESO MANUAL =================
 
+  /// Enlace del QR de una caja. Con inventario en Drive lleva `folder` y `db`
+  /// para que la etiqueta abra la caja correcta aunque el dispositivo esté en
+  /// otro inventario o sin conectar (lectura sin cuenta).
+  String cajaDeepLinkUri(int idCaja) {
+    final short = 'boxhome://caja/$idCaja';
+    final folderId = _driveBinding?.folderId ?? '';
+    final dbFileId = _driveBinding?.dbFileId ?? '';
+    if (folderId.isEmpty || dbFileId.isEmpty) return short;
+    return '$short?folder=$folderId&db=$dbFileId';
+  }
+
   String get shareInviteUri {
     final folderId = _driveBinding?.folderId ?? 'pendiente-conectar-drive';
     // El `fileId` de inventario.db permite leer sin cuenta por la URL pública
@@ -1101,22 +1112,26 @@ class BoxHomeController extends ChangeNotifier {
     }
 
     switch (target) {
-      case OpenCajaDeepLink(:final idCaja):
+      case OpenCajaDeepLink(:final idCaja, :final folderId, :final dbFileId):
+        final boundFolder = _driveBinding?.folderId;
+        if (folderId != null && boundFolder != folderId) {
+          if (boundFolder == null) {
+            await _openCajaFromOtherInventory(idCaja, folderId, dbFileId);
+          } else {
+            showToast(
+              'La etiqueta de la Caja #$idCaja es de otro inventario.',
+              isError: true,
+              actionLabel: 'Abrir ese inventario',
+              onAction: () =>
+                  _openCajaFromOtherInventory(idCaja, folderId, dbFileId),
+            );
+          }
+          return;
+        }
         if (_driveBinding != null) {
           await refreshFromDrive(silentToast: true);
         }
-        final box = db?.getCajaById(idCaja);
-        if (box == null) {
-          showToast('No existe la Caja #$idCaja.', isError: true);
-          return;
-        }
-        navigate(BoxHomeView.cajaDetail, idCaja: box.idCaja);
-        showToast(
-          box.isActive
-              ? 'Abierta Caja #${box.idCaja} · ${box.nombre}'
-              : 'Caja #${box.idCaja} encontrada en Papelera.',
-          isError: !box.isActive,
-        );
+        _openCajaById(idCaja);
       case ConnectFolderDeepLink(:final folderId, :final dbFileId):
         _pendingPickerFolderId = folderId;
         _pendingInviteModalFolderId = folderId;
@@ -1134,6 +1149,51 @@ class BoxHomeController extends ChangeNotifier {
       case OAuthReturnDeepLink():
         // Retorno silencioso desde Chrome al primer plano de BoxHome tras OAuth/Picker.
         break;
+    }
+  }
+
+  void _openCajaById(int idCaja) {
+    final box = db?.getCajaById(idCaja);
+    if (box == null) {
+      showToast('No existe la Caja #$idCaja.', isError: true);
+      return;
+    }
+    navigate(BoxHomeView.cajaDetail, idCaja: box.idCaja);
+    showToast(
+      box.isActive
+          ? 'Abierta Caja #${box.idCaja} · ${box.nombre}'
+          : 'Caja #${box.idCaja} encontrada en Papelera.',
+      isError: !box.isActive,
+    );
+  }
+
+  /// Abre una caja de una etiqueta de otro inventario (o sin inventario):
+  /// con sesión vincula esa carpeta (con Picker si hace falta); sin sesión la
+  /// abre en solo lectura con el `db` de la etiqueta.
+  Future<void> _openCajaFromOtherInventory(
+    int idCaja,
+    String folderId,
+    String? dbFileId,
+  ) async {
+    syncEngine.recordLog(
+      'DEEPLINK_CAJA_OTRO_INVENTARIO',
+      'Caja #$idCaja de folder=$folderId',
+    );
+    if (isSignedIn) {
+      await linkExistingDriveFolder(folderId, autoLaunchPicker: true);
+    } else if (dbFileId != null) {
+      await connectAnonymousReadOnlyFolder(folderId, dbFileId: dbFileId);
+    } else {
+      showToast(
+        'Iniciá sesión para abrir el inventario de esta etiqueta.',
+        isError: true,
+        actionLabel: 'Iniciar sesión',
+        onAction: signInWithGoogleDrive,
+      );
+      return;
+    }
+    if (_driveBinding?.folderId == folderId) {
+      _openCajaById(idCaja);
     }
   }
 
