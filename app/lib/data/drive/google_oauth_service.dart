@@ -699,6 +699,7 @@ class GoogleOAuthService {
       const view = new google.picker.DocsView(google.picker.ViewId.DOCS)
         .setFileIds(FILE_IDS.join(','))
         .setIncludeFolders(true)
+        .setSelectFolderEnabled(true)
         .setMode(google.picker.DocsViewMode.LIST)
         .setLabel('Archivo a autorizar');
       let builder = new google.picker.PickerBuilder()
