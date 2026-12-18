@@ -12,6 +12,7 @@ class PdfLabelBoxEntry {
     required this.nombre,
     this.ubicacion,
     this.copies = 1,
+    this.qrUri,
   });
 
   final int idCaja;
@@ -19,7 +20,14 @@ class PdfLabelBoxEntry {
   final String? ubicacion;
   final int copies;
 
+  /// Enlace completo para el QR (con `folder` y `db` del inventario). Si falta,
+  /// el QR lleva el enlace corto.
+  final String? qrUri;
+
+  /// Enlace corto, legible, que se imprime debajo del QR.
   String get deepLinkUri => 'boxhome://caja/$idCaja';
+
+  String get qrData => qrUri ?? deepLinkUri;
 }
 
 class PdfLabelsJob {
@@ -109,6 +117,7 @@ abstract final class PdfLabelsGenerator {
             nombre: e.nombre,
             ubicacion: e.ubicacion,
             copies: 1,
+            qrUri: e.qrUri,
           ),
         );
       }
@@ -330,7 +339,7 @@ abstract final class PdfLabelsGenerator {
       child: pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.center,
         children: [
-          _buildVectorQr(item.deepLinkUri, qrSize),
+          _buildVectorQr(item.qrData, qrSize),
           pw.SizedBox(
             width: isLarge
                 ? 7.5 * PdfPageFormat.mm
@@ -443,7 +452,7 @@ abstract final class PdfLabelsGenerator {
         crossAxisAlignment: pw.CrossAxisAlignment.center,
         children: [
           _buildVectorQr(
-            item.deepLinkUri,
+            item.qrData,
             29 * PdfPageFormat.mm,
             darkColor: PdfColors.black,
           ),

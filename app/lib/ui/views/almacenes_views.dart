@@ -1260,6 +1260,7 @@ class _CajaEntityCard extends StatelessWidget {
         Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
     if (overlay == null) return;
     final deepLink = 'boxhome://caja/${box.idCaja}';
+    final fullLink = controller.cajaDeepLinkUri(box.idCaja);
     final selected = await showMenu<String>(
       context: context,
       position: RelativeRect.fromRect(
@@ -1295,7 +1296,7 @@ class _CajaEntityCard extends StatelessWidget {
       case 'open':
         controller.navigate(BoxHomeView.cajaDetail, idCaja: box.idCaja);
       case 'copy_link':
-        await Clipboard.setData(ClipboardData(text: deepLink));
+        await Clipboard.setData(ClipboardData(text: fullLink));
         controller.showToast('Enlace $deepLink copiado.');
       case 'copy_id':
         await Clipboard.setData(ClipboardData(text: '#${box.idCaja}'));
@@ -1641,14 +1642,20 @@ class CajaDetailView extends StatelessWidget {
                         children: [
                           _BoxHeroInfo(box: box, alm: alm),
                           const SizedBox(height: 14),
-                          Center(child: _BoxHeroQrBadge(idCaja: box.idCaja)),
+                          Center(child: _BoxHeroQrBadge(
+                            idCaja: box.idCaja,
+                            qrData: controller.cajaDeepLinkUri(box.idCaja),
+                          )),
                         ],
                       )
                     : Row(
                         children: [
                           Expanded(child: _BoxHeroInfo(box: box, alm: alm)),
                           const SizedBox(width: 18),
-                          _BoxHeroQrBadge(idCaja: box.idCaja),
+                          _BoxHeroQrBadge(
+                            idCaja: box.idCaja,
+                            qrData: controller.cajaDeepLinkUri(box.idCaja),
+                          ),
                         ],
                       ),
               ),
@@ -1796,9 +1803,10 @@ class _BoxHeroInfo extends StatelessWidget {
 }
 
 class _BoxHeroQrBadge extends StatelessWidget {
-  const _BoxHeroQrBadge({required this.idCaja});
+  const _BoxHeroQrBadge({required this.idCaja, required this.qrData});
 
   final int idCaja;
+  final String qrData;
 
   @override
   Widget build(BuildContext context) {
@@ -1812,7 +1820,7 @@ class _BoxHeroQrBadge extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          BoxHomeQrView(data: 'boxhome://caja/$idCaja', size: 118),
+          BoxHomeQrView(data: qrData, size: 118),
           const SizedBox(height: 6),
           Text(
             'Caja #$idCaja',
