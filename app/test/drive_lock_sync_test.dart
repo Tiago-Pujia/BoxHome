@@ -65,6 +65,10 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
   /// `drive.file`): `getMetadata` responde 404.
   final Set<String> inaccessibleIds = {};
 
+  /// Recursos de otra cuenta (`ownedByMe: false`), como la carpeta del dueño
+  /// vista desde un invitado.
+  final Set<String> notOwnedByMeIds = {};
+
   bool hasFile(String id) => _nodes.containsKey(id) && !_nodes[id]!.trashed;
 
   int countFilesInParent(String parentId) => _nodes.values
@@ -345,6 +349,7 @@ class FakeGoogleDriveRemote implements DriveRemoteDataSource {
     etag: node.etag,
     md5Checksum: reportMd5Checksum ? md5.convert(node.bytes).toString() : null,
     modifiedTimeIso: node.modifiedAt.toIso8601String(),
+    ownedByMe: notOwnedByMeIds.contains(node.id) ? false : null,
   );
 }
 
@@ -367,6 +372,69 @@ void main() {
       expect(
         GoogleOAuthService.computePkceChallengeS256(verifier),
         equals('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'),
+      );
+    });
+
+    test('un invitado no crea su propio inventario.db.bak en la carpeta del dueño', () async {
+      final tmpDir = Directory.systemTemp.createTempSync('boxhome_guest_bak_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+
+      final remote = FakeGoogleDriveRemote();
+      DriveSyncEngine buildEngine(String sub) => DriveSyncEngine(
+        remote: remote,
+        credentialsStore: DriveCredentialsStore(InMemorySecureKeyValueStore()),
+        workspaceDirectoryPath:
+            (Directory('${tmpDir.path}/$sub')..createSync()).path,
+        isOnlineCheck: () async => true,
+      );
+
+      final owner = buildEngine('owner');
+      final binding = await owner.initializeNewInventoryFolder();
+      // El invitado no eligió el `.bak` en Google Picker: no lo ve.
+      await remote.deleteFile(binding.backupFileId!);
+      remote.notOwnedByMeIds.add(binding.folderId);
+
+      final guest = buildEngine('guest');
+      await guest.bindExistingInventoryFolder(binding.folderId);
+      await guest.executeWriteTransaction(
+        operationCode: 'TX_GUEST',
+        summary: 'Alta almacén invitado',
+        mutator: (db) => db.createAlmacen(ubicacion: 'Baulera'),
+      );
+      expect(remote.countFilesNamed('inventario.db.bak'), equals(0));
+
+      // El dueño sí recrea el respaldo si falta.
+      remote.notOwnedByMeIds.clear();
+      final ownerAgain = buildEngine('owner2');
+      await ownerAgain.bindExistingInventoryFolder(binding.folderId);
+      await ownerAgain.executeWriteTransaction(
+        operationCode: 'TX_OWNER',
+        summary: 'Alta almacén dueño',
+        mutator: (db) => db.createAlmacen(ubicacion: 'Galpón'),
+      );
+      expect(remote.countFilesNamed('inventario.db.bak'), equals(1));
+    });
+
+    test('revokePermission informa el archivo hijo que bloquea quitar el acceso', () async {
+      final api = GoogleDriveRestApiClient(
+        accessTokenProvider: () async => 'test-token',
+        httpClient: MockClient((req) async {
+          expect(req.method, equals('DELETE'));
+          return http.Response(
+            '{"error":{"code":403,"message":"The user has not granted the app 757875529688 write access to the child file 114iDzgUHu_a6y-HQMplG80uIRMBmrxt0, which would be affected by the operation on the parent.","errors":[{"reason":"appNotAuthorizedToChild","message":"x"}]}}',
+            403,
+          );
+        }),
+      );
+      await expectLater(
+        api.revokePermission(fileId: 'folder_1', permissionId: 'perm_1'),
+        throwsA(
+          isA<DriveChildFileNotAuthorizedException>().having(
+            (e) => e.childFileId,
+            'childFileId',
+            equals('114iDzgUHu_a6y-HQMplG80uIRMBmrxt0'),
+          ),
+        ),
       );
     });
 

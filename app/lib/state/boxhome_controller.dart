@@ -1486,7 +1486,7 @@ class BoxHomeController extends ChangeNotifier {
       return false;
     }
     try {
-      await syncEngine.revokeFolderPermission(
+      await _revokeFolderPermissionAuthorizingChildren(
         folderId: folderId,
         permissionId: member.id,
       );
@@ -1498,9 +1498,55 @@ class BoxHomeController extends ChangeNotifier {
         'Acceso revocado para ${member.emailAddress ?? member.displayLabel}.',
       );
       return true;
+    } on OAuthFlowException catch (e) {
+      showToast(e.message, isError: true);
+      return false;
     } catch (e) {
       _handleSyncException(e);
       return false;
+    }
+  }
+
+  /// Máximo de archivos ajenos que se autorizan en una sola revocación.
+  static const _kMaxChildAuthorizationsPerRevoke = 10;
+
+  /// Quita el permiso de la carpeta. Si Google lo rechaza porque adentro hay
+  /// un archivo que subió otra cuenta (y la app no tiene acceso `drive.file`
+  /// a él), abre Google Picker para autorizarlo y reintenta.
+  Future<void> _revokeFolderPermissionAuthorizingChildren({
+    required String folderId,
+    required String permissionId,
+  }) async {
+    final authorized = <String>{};
+    while (true) {
+      try {
+        await syncEngine.revokeFolderPermission(
+          folderId: folderId,
+          permissionId: permissionId,
+        );
+        return;
+      } on DriveChildFileNotAuthorizedException catch (e) {
+        syncEngine.recordLog(
+          'REVOKE_SHARE_CHILD_BLOCKED',
+          'Archivo hijo sin acceso drive.file: ${e.childFileId}',
+        );
+        if (authorized.contains(e.childFileId) ||
+            authorized.length >= _kMaxChildAuthorizationsPerRevoke) {
+          rethrow;
+        }
+        showToast(
+          'Hay un archivo en la carpeta que subió otra persona. Elegilo en Google Picker para poder quitar el acceso.',
+        );
+        final picked = await oauthService.authorizeFilesWithGooglePicker(
+          fileIds: [e.childFileId],
+        );
+        if (!picked.contains(e.childFileId)) {
+          throw const OAuthFlowException(
+            'No elegiste el archivo en Google Picker: el acceso sigue activo.',
+          );
+        }
+        authorized.add(e.childFileId);
+      }
     }
   }
 
