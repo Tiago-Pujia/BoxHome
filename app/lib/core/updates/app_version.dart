@@ -3,7 +3,7 @@
 /// Debe coincidir con `version:` de `pubspec.yaml` (sin el `+build`): lo
 /// verifican `test/update_checker_test.dart` y el workflow de GitHub Releases,
 /// que además exige que el tag `vX.Y.Z` sea igual.
-const String kBoxHomeVersion = '0.2.2';
+const String kBoxHomeVersion = '0.2.3';
 
 /// Versión semántica `MAJOR.MINOR.PATCH[-prerelease][+build]`.
 ///
