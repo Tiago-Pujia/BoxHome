@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/theme/boxhome_tokens.dart';
+import '../core/updates/update_checker.dart';
 import '../data/local/schema_sql.dart';
 import '../state/boxhome_controller.dart';
 import 'modals/inventory_modals.dart';
@@ -672,40 +674,66 @@ class _DesktopSidebarState extends State<_DesktopSidebar> {
             decoration: BoxDecoration(
               border: Border(top: BorderSide(color: BoxHomeTokens.slate200)),
             ),
-            child: Tooltip(
-              message: 'Sitio web de la app aún no habilitado',
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: BoxHomeTokens.slate50,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: BoxHomeTokens.slate300),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.language_rounded,
-                      size: 17,
-                      color: BoxHomeTokens.slate400,
-                    ),
-                    SizedBox(width: 8),
-                    Text(
-                      'Sitio web',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: BoxHomeTokens.slate400,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            child: const _SidebarSiteLink(),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Pie de la sidebar: abre el sitio informativo y de descarga (GitHub Pages).
+class _SidebarSiteLink extends StatefulWidget {
+  const _SidebarSiteLink();
+
+  @override
+  State<_SidebarSiteLink> createState() => _SidebarSiteLinkState();
+}
+
+class _SidebarSiteLinkState extends State<_SidebarSiteLink> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final fgColor = _hovered ? BoxHomeTokens.slate900 : BoxHomeTokens.slate700;
+    return Tooltip(
+      message: kBoxHomeSiteUrl.toString(),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => launchUrl(
+            kBoxHomeSiteUrl,
+            mode: LaunchMode.externalApplication,
+          ),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+            decoration: BoxDecoration(
+              color: _hovered ? BoxHomeTokens.slate100 : BoxHomeTokens.slate50,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: BoxHomeTokens.slate300),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.language_rounded, size: 17, color: fgColor),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Sitio web',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: fgColor,
+                    ),
+                  ),
+                ),
+                Icon(Icons.open_in_new_rounded, size: 14, color: fgColor),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

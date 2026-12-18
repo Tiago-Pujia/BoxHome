@@ -8,6 +8,9 @@ import 'app_version.dart';
 /// Repositorio público donde se publican las versiones de BoxHome.
 const String kBoxHomeRepository = 'Tiago-Pujia/BoxHome';
 
+/// Sitio informativo y de descarga (GitHub Pages, `site/`).
+final Uri kBoxHomeSiteUrl = Uri.parse('https://tiago-pujia.github.io/BoxHome/');
+
 /// Página de descargas (también es el destino si no hay un archivo para
 /// la plataforma actual).
 final Uri kBoxHomeReleasesPage = Uri.parse(
