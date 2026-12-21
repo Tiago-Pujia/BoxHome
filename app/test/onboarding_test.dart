@@ -82,6 +82,10 @@ void main() {
 
       await tester.tap(find.text('Explorar primero'));
       await tester.pumpAndSettle();
+      // Sin sesión, avisa que los datos quedan solo en el dispositivo.
+      expect(find.text('Todavía no iniciaste sesión'), findsOneWidget);
+      await tester.tap(find.text('Explorar sin sesión'));
+      await tester.pumpAndSettle();
       expect(find.text('¿Arrancamos?'), findsNothing);
       expect(controller.shouldShowOnboarding, isFalse);
 
@@ -95,7 +99,7 @@ void main() {
     },
   );
 
-  testWidgets('Omitir cierra la introducción desde cualquier pantalla', (
+  testWidgets('no hay botón Omitir y cerrar el aviso de Explorar no sale', (
     tester,
   ) async {
     useMobileView(tester);
@@ -108,12 +112,21 @@ void main() {
 
     await tester.pumpWidget(BoxHomeRoot(controller: controller));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Siguiente'));
+    expect(find.text('Omitir'), findsNothing);
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.text('Siguiente'));
+      await tester.pumpAndSettle();
+      expect(find.text('Omitir'), findsNothing);
+    }
+    await tester.tap(find.text('Explorar primero'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Omitir'));
+    expect(find.text('Todavía no iniciaste sesión'), findsOneWidget);
+    // Tocar afuera cierra el aviso y deja la introducción abierta.
+    await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
-    expect(find.text('Lugares, cajas y cosas'), findsNothing);
-    expect(controller.shouldShowOnboarding, isFalse);
+    expect(find.text('Todavía no iniciaste sesión'), findsNothing);
+    expect(find.text('¿Arrancamos?'), findsOneWidget);
+    expect(controller.shouldShowOnboarding, isTrue);
   });
 
   testWidgets(
@@ -140,9 +153,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Tu casa, ordenada'), findsOneWidget);
 
-      await tester.tap(find.text('Omitir'));
+      for (var i = 0; i < 5; i++) {
+        await tester.tap(find.text('Siguiente'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Explorar primero'));
       await tester.pumpAndSettle();
-      expect(find.text('Tu casa, ordenada'), findsNothing);
+      await tester.tap(find.text('Explorar sin sesión'));
+      await tester.pumpAndSettle();
+      expect(find.text('¿Arrancamos?'), findsNothing);
     },
   );
 
