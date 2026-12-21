@@ -1287,7 +1287,15 @@ class BoxHomeController extends ChangeNotifier {
       return;
     }
     if (found.isEmpty) {
-      if (askBeforeCreating) {
+      // Si ya cargó cosas sin sesión, se crea el inventario directo y se
+      // suben esos datos a Drive, sin preguntar.
+      var hasLocalData = false;
+      try {
+        hasLocalData = await syncEngine.hasLocalDataWithoutBinding();
+      } catch (e) {
+        syncEngine.recordLog('LOCAL_DATA_CHECK_ERROR', '$e');
+      }
+      if (askBeforeCreating && !hasLocalData) {
         _needsFirstInventoryChoice = true;
         notifyListeners();
       } else {
@@ -1330,14 +1338,24 @@ class BoxHomeController extends ChangeNotifier {
     try {
       _readDb?.close();
       _readDb = null;
+      final hadLocalData = await syncEngine.hasLocalDataWithoutBinding();
       _driveBinding = await syncEngine.initializeNewInventoryFolder(
         folderName: folderName,
+        readLocalPhoto: (id) async =>
+            photoService.getCachedFileIfPresentSync(id)?.readAsBytes(),
+        onLocalPhotoUploaded: (newId, bytes) async {
+          await photoService.writeToLocalCache(newId, bytes);
+        },
       );
       _sharedMembers = const [];
       _sharedMembersLoadedForFolderId = null;
       await _reopenLocalReadDb();
       resetHistoryToRoot(rootView: _view);
-      showToast('Carpeta "$folderName" creada y sincronizada en Google Drive.');
+      showToast(
+        hadLocalData
+            ? 'Carpeta "$folderName" creada: lo que cargaste sin sesión ya está en Google Drive.'
+            : 'Carpeta "$folderName" creada y sincronizada en Google Drive.',
+      );
       unawaited(refreshSharedMembers(silent: true));
     } catch (e) {
       await _reopenLocalReadDb();
@@ -1518,6 +1536,9 @@ class BoxHomeController extends ChangeNotifier {
     required String permissionId,
   }) async {
     final authorized = <String>{};
+    // Reintentos con el mismo archivo ya elegido: Google tarda unos segundos
+    // en darle a BoxHome el acceso que otorgó Picker.
+    var grantRetries = 0;
     while (true) {
       try {
         await syncEngine.revokeFolderPermission(
@@ -1530,10 +1551,20 @@ class BoxHomeController extends ChangeNotifier {
           'REVOKE_SHARE_CHILD_BLOCKED',
           'Archivo hijo sin acceso drive.file: ${e.childFileId}',
         );
-        if (authorized.contains(e.childFileId) ||
-            authorized.length >= _kMaxChildAuthorizationsPerRevoke) {
+        if (authorized.contains(e.childFileId)) {
+          if (grantRetries >= pickerGrantRetryDelays.length) rethrow;
+          syncEngine.recordLog(
+            'REVOKE_SHARE_RETRY',
+            'Acceso de Google Picker todavía no visible; reintento ${grantRetries + 1}',
+          );
+          await Future<void>.delayed(pickerGrantRetryDelays[grantRetries]);
+          grantRetries++;
+          continue;
+        }
+        if (authorized.length >= _kMaxChildAuthorizationsPerRevoke) {
           rethrow;
         }
+        grantRetries = 0;
         showToast(
           'Hay un archivo en la carpeta que subió otra persona. Elegilo en Google Picker para poder quitar el acceso.',
         );
