@@ -438,6 +438,52 @@ class GoogleOAuthService {
     Duration timeout = const Duration(minutes: 3),
   }) async {
     final accessToken = await ensureValidAccessToken();
+    final cfg = await _readPickerConfig();
+    final data = await _runPickerBridge(
+      html: _buildGooglePickerBridgeHtml(
+        accessToken: accessToken,
+        developerKey: cfg.pickerApiKey.trim(),
+        appId: cfg.pickerAppId.trim(),
+        initialFolderId: initialFolderId,
+      ),
+      timeout: timeout,
+    );
+    final folderId = (data['folderId'] as String?)?.trim() ?? '';
+    if (folderId.isEmpty) {
+      throw const OAuthFlowException(
+        'No se seleccionó una carpeta válida en Google Picker.',
+      );
+    }
+    return PickerAuthorizedSelection(
+      folderId: folderId,
+      folderName: data['folderName'] as String?,
+      authorizedFileIds: _readFileIds(data),
+    );
+  }
+
+  /// Abre Google Picker mostrando solo [fileIds] para que la cuenta los elija
+  /// y BoxHome gane acceso `drive.file` a ellos (p. ej. un `.bak` o una foto
+  /// que subió un invitado y que bloquea quitarle el acceso a la carpeta).
+  /// Devuelve los `fileId` elegidos.
+  Future<List<String>> authorizeFilesWithGooglePicker({
+    required List<String> fileIds,
+    Duration timeout = const Duration(minutes: 3),
+  }) async {
+    final accessToken = await ensureValidAccessToken();
+    final cfg = await _readPickerConfig();
+    final data = await _runPickerBridge(
+      html: _buildAuthorizeFilesPickerHtml(
+        accessToken: accessToken,
+        developerKey: cfg.pickerApiKey.trim(),
+        appId: cfg.pickerAppId.trim(),
+        fileIds: fileIds,
+      ),
+      timeout: timeout,
+    );
+    return _readFileIds(data);
+  }
+
+  Future<OAuthClientConfig> _readPickerConfig() async {
     final cfg = await credentialsStore.readOAuthClientConfig();
     if (cfg.pickerApiKey.trim().isEmpty) {
       throw const OAuthFlowException(
@@ -445,22 +491,30 @@ class GoogleOAuthService {
         'Google Picker, configurá la Clave de API de Google Picker en Ajustes.',
       );
     }
+    return cfg;
+  }
 
+  static List<String> _readFileIds(Map<String, dynamic> data) {
+    return (data['fileIds'] as List?)
+            ?.map((e) => e.toString())
+            .toList(growable: false) ??
+        const <String>[];
+  }
+
+  /// Sirve [html] en `127.0.0.1` y espera el `POST /picker-result` con la
+  /// selección. Una cancelación se informa como [OAuthFlowException].
+  Future<Map<String, dynamic>> _runPickerBridge({
+    required String html,
+    required Duration timeout,
+  }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final completer = Completer<PickerAuthorizedSelection>();
+    final completer = Completer<Map<String, dynamic>>();
     late final StreamSubscription<HttpRequest> sub;
 
     sub = server.listen((req) async {
       if (req.uri.path == '/picker') {
         req.response.headers.contentType = ContentType.html;
-        req.response.write(
-          _buildGooglePickerBridgeHtml(
-            accessToken: accessToken,
-            developerKey: cfg.pickerApiKey.trim(),
-            appId: cfg.pickerAppId.trim(),
-            initialFolderId: initialFolderId,
-          ),
-        );
+        req.response.write(html);
         await req.response.close();
         return;
       }
@@ -474,38 +528,13 @@ class GoogleOAuthService {
           ..write('{"ok":true}');
         await req.response.close();
 
+        if (completer.isCompleted) return;
         if (data['cancelled'] == true) {
-          if (!completer.isCompleted) {
-            completer.completeError(
-              const OAuthFlowException('Selección en Google Picker cancelada.'),
-            );
-          }
-          return;
-        }
-
-        final folderId = (data['folderId'] as String?)?.trim() ?? '';
-        if (folderId.isEmpty) {
-          if (!completer.isCompleted) {
-            completer.completeError(
-              const OAuthFlowException(
-                'No se seleccionó una carpeta válida en Google Picker.',
-              ),
-            );
-          }
-          return;
-        }
-        final files = (data['fileIds'] as List?)
-                ?.map((e) => e.toString())
-                .toList(growable: false) ??
-            const <String>[];
-        if (!completer.isCompleted) {
-          completer.complete(
-            PickerAuthorizedSelection(
-              folderId: folderId,
-              folderName: data['folderName'] as String?,
-              authorizedFileIds: files,
-            ),
+          completer.completeError(
+            const OAuthFlowException('Selección en Google Picker cancelada.'),
           );
+        } else {
+          completer.complete(data);
         }
         return;
       }
@@ -524,7 +553,7 @@ class GoogleOAuthService {
           'No se pudo abrir el navegador para mostrar Google Picker.',
         );
       }
-      final selection = await completer.future.timeout(
+      final data = await completer.future.timeout(
         timeout,
         onTimeout: () => throw const OAuthFlowException(
           'Tiempo agotado esperando la selección en Google Picker.',
@@ -533,7 +562,7 @@ class GoogleOAuthService {
       if (waitForForeground != null) {
         await waitForForeground!();
       }
-      return selection;
+      return data;
     } finally {
       await sub.cancel();
       await server.close(force: true);
@@ -585,6 +614,129 @@ class GoogleOAuthService {
       document.getElementById('back-btn').style.display = 'inline-block';
       setTimeout(() => { window.location.href = 'boxhome://oauth-return'; }, 250);
     }
+  </script>
+</body>
+</html>
+''';
+  }
+
+  /// Página del Picker que muestra solo [fileIds] (`DocsView.setFileIds`):
+  /// la cuenta los elige y BoxHome gana acceso `drive.file` a esos archivos.
+  static String _buildAuthorizeFilesPickerHtml({
+    required String accessToken,
+    required String developerKey,
+    required String appId,
+    required List<String> fileIds,
+  }) {
+    final escapedToken = jsonEncode(accessToken);
+    final escapedKey = jsonEncode(developerKey);
+    final escapedAppId = jsonEncode(appId);
+    final escapedIds = jsonEncode(fileIds);
+    return '''
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BoxHome — Autorizá un archivo de la carpeta</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#F8FAFC; --card:#FFFFFF; --border:#E2E8F0; --ink:#0F172A; --muted:#475569; --note:#FEF3C7; --note-ink:#92400E; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#121212; --card:#1E1E1E; --border:#2E2E2E; --ink:#F1F5F9; --muted:#A3A3A3; --note:#3A2A0A; --note-ink:#FCD34D; } }
+    body { margin:0; padding:20px; font-family: system-ui, sans-serif; background:var(--bg); color:var(--ink); display:flex; align-items:center; justify-content:center; min-height:100vh; box-sizing:border-box; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:22px; padding:24px; max-width:460px; width:100%; box-shadow:0 12px 28px -6px rgba(15,23,42,0.14); }
+    .pill { display:inline-block; padding:4px 12px; border-radius:999px; font-size:12px; font-weight:700; color:#B45309; background:#FEF3C7; margin-bottom:12px; }
+    h2 { margin:0 0 8px; font-size:20px; }
+    p { color:var(--muted); font-size:15px; line-height:1.5; margin:0 0 12px; }
+    .note { background:var(--note); color:var(--note-ink); border-radius:12px; padding:10px 12px; font-size:14px; line-height:1.45; margin-bottom:16px; }
+    button { width:100%; background:#D97706; color:#FFF; border:none; border-radius:12px; padding:14px 16px; font-size:16px; font-weight:700; cursor:pointer; }
+    button:disabled { opacity:0.55; cursor:default; }
+    button.secondary { background:transparent; color:var(--muted); border:1px solid var(--border); margin-top:10px; font-weight:600; }
+    #status { margin:14px 0 0; text-align:center; font-weight:600; }
+  </style>
+  <script src="https://apis.google.com/js/api.js"></script>
+</head>
+<body>
+  <div class="card">
+    <span class="pill">BoxHome · Quitar acceso</span>
+    <h2>Autorizá un archivo de la carpeta</h2>
+    <p>En la carpeta del inventario hay un archivo que subió otra persona. Google no deja quitarle el acceso hasta que BoxHome pueda modificarlo con tu cuenta.</p>
+    <div class="note">Tocá el archivo que aparece en el selector y después <b>Seleccionar</b>. Usá la misma cuenta con la que entraste a BoxHome.</div>
+    <button id="open" type="button" disabled>Cargando…</button>
+    <button id="cancel" type="button" class="secondary">Cancelar</button>
+    <p id="status"></p>
+  </div>
+  <script>
+    const TOKEN = $escapedToken;
+    const DEV_KEY = $escapedKey;
+    const APP_ID = $escapedAppId;
+    const FILE_IDS = $escapedIds;
+    let finished = false;
+    const openBtn = document.getElementById('open');
+    const cancelBtn = document.getElementById('cancel');
+    const statusEl = document.getElementById('status');
+
+    async function postResult(body) {
+      await fetch('/picker-result', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)
+      });
+    }
+
+    function done(text) {
+      openBtn.style.display = 'none';
+      cancelBtn.style.display = 'none';
+      if (/Android|iPhone|iPad/i.test(navigator.userAgent || '')) {
+        statusEl.textContent = text + ' Volviendo a BoxHome…';
+        setTimeout(() => { window.location.href = 'boxhome://oauth-return'; }, 250);
+      } else {
+        statusEl.textContent = text + ' Ya podés cerrar esta pestaña y volver a BoxHome.';
+      }
+    }
+
+    function launchPicker() {
+      statusEl.textContent = '';
+      const view = new google.picker.DocsView(google.picker.ViewId.DOCS)
+        .setFileIds(FILE_IDS.join(','))
+        .setIncludeFolders(true)
+        .setSelectFolderEnabled(true)
+        .setMode(google.picker.DocsViewMode.LIST)
+        .setLabel('Archivo a autorizar');
+      let builder = new google.picker.PickerBuilder()
+        .setOAuthToken(TOKEN)
+        .setDeveloperKey(DEV_KEY)
+        .setLocale('es-419')
+        .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
+        .setTitle('Tocá el archivo y después Seleccionar')
+        .addView(view)
+        .setCallback(async (data) => {
+          if (data.action === google.picker.Action.PICKED) {
+            if (finished) return;
+            finished = true;
+            const ids = (data.docs || []).map(d => d.id);
+            await postResult({ fileIds: ids });
+            done('Listo: archivo autorizado.');
+          } else if (data.action === google.picker.Action.CANCEL) {
+            statusEl.textContent = 'Tocá el botón para elegir el archivo, o Cancelar.';
+          }
+        });
+      if (APP_ID) builder = builder.setAppId(APP_ID);
+      builder.build().setVisible(true);
+    }
+
+    openBtn.addEventListener('click', launchPicker);
+    cancelBtn.addEventListener('click', async () => {
+      if (finished) return;
+      finished = true;
+      await postResult({ cancelled: true });
+      openBtn.style.display = 'none';
+      cancelBtn.style.display = 'none';
+      statusEl.textContent = 'Cancelado. Volvé a BoxHome.';
+    });
+    gapi.load('picker', { callback: () => {
+      openBtn.disabled = false;
+      openBtn.textContent = 'Elegir el archivo';
+    }});
   </script>
 </body>
 </html>

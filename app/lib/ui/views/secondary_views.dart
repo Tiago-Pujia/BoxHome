@@ -169,6 +169,11 @@ class _QrScannerViewState extends State<QrScannerView> {
 
   @override
   Widget build(BuildContext context) {
+    final binding = widget.controller.driveBinding;
+    final showInvite =
+        !_cameraActive &&
+        binding != null &&
+        binding.folderId.isNotEmpty;
     final viewfinder = Container(
       constraints: const BoxConstraints(minHeight: 310),
       padding: const EdgeInsets.all(22),
@@ -226,6 +231,27 @@ class _QrScannerViewState extends State<QrScannerView> {
                 ),
               ),
             )
+          else if (showInvite)
+            // Por defecto se muestra la invitación real para unirse a este
+            // inventario: otro celular la escanea directo desde la pantalla.
+            Container(
+              width: 170,
+              height: 170,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: BoxHomeFixedColors.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: const Color(0xB3FBBF24),
+                  width: 2,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: BoxHomeQrView(
+                data: widget.controller.shareInviteUri,
+                size: 146,
+              ),
+            )
           else
             Container(
               width: 170,
@@ -248,7 +274,11 @@ class _QrScannerViewState extends State<QrScannerView> {
             ),
           const SizedBox(height: 14),
           Text(
-            _cameraActive ? 'Cámara activa · Apuntá al QR' : 'Lector de Código QR',
+            _cameraActive
+                ? 'Cámara activa · Apuntá al QR'
+                : showInvite
+                ? 'Invitación para unirse'
+                : 'Lector de Código QR',
             style: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.w700,
@@ -257,7 +287,9 @@ class _QrScannerViewState extends State<QrScannerView> {
           ),
           const SizedBox(height: 4),
           Text(
-            _supportsLiveCamera
+            showInvite
+                ? 'Mostrá este QR para que otra persona abra este inventario. Para leer una etiqueta o una invitación, usá los botones de abajo.'
+                : _supportsLiveCamera
                 ? 'Escaneá la etiqueta de una caja o un QR de invitación familiar con la cámara o desde una imagen.'
                 : 'Cargá una foto/captura de una etiqueta QR o de una invitación familiar, o abrí la caja por #ID.',
             textAlign: TextAlign.center,

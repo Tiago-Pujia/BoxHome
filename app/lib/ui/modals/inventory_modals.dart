@@ -2675,6 +2675,55 @@ Future<void> showSharedFolderInviteModal(
 
 /// Se muestra cuando la cuenta recién conectada no tiene ningún inventario:
 /// evita que una persona invitada cree por error un inventario vacío propio.
+/// Aviso al tocar "Explorar primero" en la introducción sin haber iniciado
+/// sesión. Devuelve `true` si elige iniciar sesión, `false` si sigue
+/// explorando y `null` si cierra el aviso.
+Future<bool?> showExploreWithoutSignInModal(BuildContext context) {
+  return showDialog<bool>(
+    context: context,
+    builder: (ctx) => _BoxHomeModalShell(
+      title: 'Todavía no iniciaste sesión',
+      maxWidth: 460,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: BoxHomeTokens.amber50,
+              borderRadius: BorderRadius.circular(BoxHomeTokens.radiusMd),
+              border: Border.all(color: BoxHomeTokens.amber100),
+            ),
+            child: Text(
+              'Sin sesión, lo que cargues queda solo en este dispositivo: no se '
+              'guarda en tu Google Drive ni lo ven los de tu casa. Cuando inicies '
+              'sesión se sube automáticamente.',
+              style: TextStyle(
+                fontSize: 13,
+                color: BoxHomeTokens.amber700,
+                height: 1.45,
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          BoxHomeButton(
+            label: 'Iniciar sesión con Google',
+            variant: BoxHomeButtonVariant.primary,
+            expandWidth: true,
+            onPressed: () => Navigator.of(ctx).pop(true),
+          ),
+          const SizedBox(height: 8),
+          BoxHomeButton(
+            label: 'Explorar sin sesión',
+            expandWidth: true,
+            onPressed: () => Navigator.of(ctx).pop(false),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 Future<void> showFirstInventoryChoiceModal(
   BuildContext context,
   BoxHomeController controller,

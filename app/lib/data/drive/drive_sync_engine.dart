@@ -315,11 +315,44 @@ class DriveSyncEngine {
   /// Inicializa por primera vez una carpeta raíz en Google Drive creando una
   /// única instancia de `inventario.db`, `inventario.db.lock` (`"free"`),
   /// `inventario.db.bak` y la subcarpeta `/fotos/`.
+  /// `true` si hay datos cargados en el SQLite local sin carpeta de Drive
+  /// vinculada (se usó la app sin iniciar sesión).
+  Future<bool> hasLocalDataWithoutBinding() async {
+    if (await credentialsStore.readDriveBinding() != null) return false;
+    if (!File(workingDbPath).existsSync()) return false;
+    final db = BoxHomeDatabase.open(
+      workingDbPath,
+      supportedVersion: supportedDbVersion,
+      migrations: migrations,
+      clock: _clock,
+    );
+    try {
+      final row = db.rawDb.select(
+        'SELECT (SELECT COUNT(*) FROM tbl_almacen) + '
+        '(SELECT COUNT(*) FROM tbl_caja) + '
+        '(SELECT COUNT(*) FROM tbl_producto_x_caja) + '
+        '(SELECT COUNT(*) FROM tbl_catalogo) AS total;',
+      ).first;
+      return ((row['total'] as int?) ?? 0) > 0;
+    } finally {
+      db.close();
+    }
+  }
+
+  /// Crea la carpeta del inventario en Drive. Si había datos cargados sin
+  /// sesión ([hasLocalDataWithoutBinding]), se suben en lugar de arrancar de
+  /// cero: las fotos locales se suben a `/fotos/` con [readLocalPhoto] y sus
+  /// `fileId` se reescriben en SQLite ([onLocalPhotoUploaded] permite
+  /// conservarlas en caché con el id nuevo).
   Future<DriveInventoryBinding> initializeNewInventoryFolder({
     String folderName = 'BoxHome — Inventario Familiar',
+    Future<List<int>?> Function(String photoId)? readLocalPhoto,
+    Future<void> Function(String newFileId, List<int> bytes)?
+    onLocalPhotoUploaded,
   }) async {
     await _assertOnline();
     Directory(workspaceDirectoryPath).createSync(recursive: true);
+    final migrateLocal = await hasLocalDataWithoutBinding();
 
     final folder = await remote.createFolder(name: folderName);
     final fotosFolder = await remote.createFolder(
@@ -327,10 +360,14 @@ class DriveSyncEngine {
       parentId: folder.id,
     );
 
-    // Preparar un SQLite inicial limpio con user_version = supportedDbVersion
+    // Preparar el SQLite inicial con user_version = supportedDbVersion: una
+    // copia de los datos locales o uno limpio.
     final initPath = p.join(workspaceDirectoryPath, 'inventario.init.db');
     final initFile = File(initPath);
     if (initFile.existsSync()) initFile.deleteSync();
+    if (migrateLocal) {
+      await File(workingDbPath).copy(initPath);
+    }
 
     final tempDb = BoxHomeDatabase.open(
       initPath,
@@ -338,8 +375,23 @@ class DriveSyncEngine {
       migrations: migrations,
       clock: _clock,
     );
-    tempDb.verifyIntegrity();
-    tempDb.close();
+    try {
+      if (migrateLocal) {
+        final uploaded = await _uploadLocalPhotos(
+          db: tempDb,
+          fotosFolderId: fotosFolder.id,
+          readLocalPhoto: readLocalPhoto,
+          onLocalPhotoUploaded: onLocalPhotoUploaded,
+        );
+        recordLog(
+          'INIT_FOLDER_LOCAL_DATA',
+          'Datos cargados sin sesión subidos a Drive ($uploaded foto(s))',
+        );
+      }
+      tempDb.verifyIntegrity();
+    } finally {
+      tempDb.close();
+    }
 
     final initialDbBytes = await initFile.readAsBytes();
     final dbMeta = await remote.createFileOnce(
@@ -388,6 +440,53 @@ class DriveSyncEngine {
       'Carpeta "${folder.name}" inicializada (db=${dbMeta.id}, lock=${lockMeta.id})',
     );
     return binding;
+  }
+
+  /// Sube a `/fotos/` las fotos referenciadas en [db] que están solo en la
+  /// caché local y reemplaza sus ids por los `fileId` de Drive.
+  Future<int> _uploadLocalPhotos({
+    required BoxHomeDatabase db,
+    required String fotosFolderId,
+    Future<List<int>?> Function(String photoId)? readLocalPhoto,
+    Future<void> Function(String newFileId, List<int> bytes)?
+    onLocalPhotoUploaded,
+  }) async {
+    if (readLocalPhoto == null) return 0;
+    final mapping = <String, String>{};
+    for (final oldId in db.allReferencedPhotoIds()) {
+      final bytes = await readLocalPhoto(oldId);
+      if (bytes == null || bytes.isEmpty) continue;
+      final meta = await remote.createFileOnce(
+        name: 'bh_${_clock().millisecondsSinceEpoch}_$oldId.jpg',
+        parentId: fotosFolderId,
+        mimeType: 'image/jpeg',
+        bytes: bytes,
+      );
+      mapping[oldId] = meta.id;
+      await onLocalPhotoUploaded?.call(meta.id, bytes);
+    }
+    if (mapping.isEmpty) return 0;
+    db.runInTransaction(() {
+      for (final table in const [
+        'tbl_almacen',
+        'tbl_caja',
+        'tbl_producto_x_caja',
+      ]) {
+        final rows = db.rawDb.select(
+          'SELECT rowid AS rid, fotos FROM $table WHERE fotos IS NOT NULL;',
+        );
+        for (final r in rows) {
+          final ids = decodeFotosJson(r['fotos']);
+          if (!ids.any(mapping.containsKey)) continue;
+          final next = [for (final id in ids) mapping[id] ?? id];
+          db.rawDb.execute('UPDATE $table SET fotos = ? WHERE rowid = ?;', [
+            jsonEncode(next),
+            r['rid'],
+          ]);
+        }
+      }
+    });
+    return mapping.length;
   }
 
   /// Lista las carpetas de inventario BoxHome ya existentes y accesibles en
@@ -529,7 +628,11 @@ class DriveSyncEngine {
     }
 
     var fotosFolder = findByName('fotos', folder: true);
-    if (!readOnly) {
+    // Un invitado que no eligió `fotos` en Google Picker no la ve: crear una
+    // propia duplica la carpeta y deja un archivo ajeno que impide al dueño
+    // quitarle el acceso. Sus fotos van a la raíz del inventario.
+    final folderIsMine = folderMeta?.ownedByMe ?? true;
+    if (!readOnly && folderIsMine) {
       fotosFolder ??= await remote.createFolder(
         name: 'fotos',
         parentId: folderId,
@@ -1004,6 +1107,30 @@ class DriveSyncEngine {
     }
   }
 
+  final Map<String, bool> _backupCreationAllowedByFolder = {};
+
+  Future<bool> _canCreateBackupIn(String folderId) async {
+    final cached = _backupCreationAllowedByFolder[folderId];
+    if (cached != null) return cached;
+    var allowed = true;
+    try {
+      final folder = await remote.getMetadata(folderId);
+      allowed = folder.ownedByMe ?? true;
+    } catch (_) {
+      // Sin metadatos no se arriesga a dejar un `.bak` ajeno: se reintenta
+      // en la próxima sincronización.
+      return false;
+    }
+    _backupCreationAllowedByFolder[folderId] = allowed;
+    if (!allowed) {
+      recordLog(
+        'BACKUP_SKIPPED_GUEST',
+        'La carpeta es de otra cuenta: no se crea inventario.db.bak propio.',
+      );
+    }
+    return allowed;
+  }
+
   Future<DriveInventoryBinding> _rotateBackupBytes(
     DriveInventoryBinding binding,
     List<int> verifiedPreviousBytes,
@@ -1017,6 +1144,11 @@ class DriveSyncEngine {
       );
       return binding;
     }
+    // Un invitado no ve el `.bak` del dueño si no lo eligió en Google Picker.
+    // Crear uno propio en la carpeta ajena deja un archivo que la app del
+    // dueño no puede tocar con `drive.file`, y Google le bloquea quitar el
+    // acceso a personas de la carpeta. El respaldo queda a cargo del dueño.
+    if (!await _canCreateBackupIn(binding.folderId)) return binding;
     final createdBak = await remote.createFileOnce(
       name: 'inventario.db.bak',
       parentId: binding.folderId,

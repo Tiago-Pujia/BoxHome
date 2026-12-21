@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/boxhome_tokens.dart';
 import '../../state/boxhome_controller.dart';
+import '../modals/inventory_modals.dart';
 import '../widgets/boxhome_primitives.dart';
 
 /// Una pantalla de la introducción: ícono grande, título y explicación.
@@ -75,7 +76,7 @@ const _kPages = <_OnboardingPage>[
 ];
 
 /// Introducción de 6 pantallas para quien abre BoxHome por primera vez.
-/// Se puede omitir en cualquier momento y volver a ver desde Ajustes.
+/// Se recorre hasta el final y se puede volver a ver desde Ajustes.
 class OnboardingOverlay extends StatefulWidget {
   const OnboardingOverlay({super.key, required this.controller});
 
@@ -112,6 +113,19 @@ class _OnboardingOverlayState extends State<OnboardingOverlay> {
     await controller.signInWithGoogleDrive();
   }
 
+  /// Sin sesión, avisa que lo que se cargue queda solo en el dispositivo.
+  Future<void> _explore() async {
+    if (!controller.isSignedIn) {
+      final signIn = await showExploreWithoutSignInModal(context);
+      if (!mounted || signIn == null) return;
+      if (signIn) {
+        await _signIn();
+        return;
+      }
+    }
+    await controller.completeOnboarding();
+  }
+
   Future<void> _scanInvite() async {
     await controller.completeOnboarding();
     controller.navigate(BoxHomeView.qrScanner);
@@ -128,7 +142,7 @@ class _OnboardingOverlayState extends State<OnboardingOverlay> {
           child: Center(
             // En pantallas grandes el bloque no ocupa todo el alto: tarjeta,
             // puntos y botones quedan juntos y centrados. En el celular usa
-            // toda la pantalla (Omitir arriba, botones abajo).
+            // toda la pantalla (botones abajo).
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth: 520,
@@ -139,17 +153,7 @@ class _OnboardingOverlayState extends State<OnboardingOverlay> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: _isLast
-                          ? const SizedBox(height: 36)
-                          : BoxHomeButton(
-                              label: 'Omitir',
-                              small: true,
-                              onPressed: controller.completeOnboarding,
-                            ),
-                    ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 44),
                     Expanded(
                       child: PageView.builder(
                         controller: _pageController,
@@ -181,7 +185,7 @@ class _OnboardingOverlayState extends State<OnboardingOverlay> {
                       BoxHomeButton(
                         label: 'Explorar primero',
                         expandWidth: true,
-                        onPressed: controller.completeOnboarding,
+                        onPressed: _explore,
                       ),
                     ] else
                       Row(

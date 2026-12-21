@@ -145,7 +145,11 @@ class PhotoStorageService {
         'bh_${DateTime.now().toUtc().millisecondsSinceEpoch}_${photo.originalFilename}';
     final uploaded = await remote.createFileOnce(
       name: uniqueName,
-      parentId: binding.fotosFolderId,
+      // Sin `/fotos/` (invitado que no la eligió en Google Picker) se sube a
+      // la carpeta del inventario.
+      parentId: binding.fotosFolderId.trim().isNotEmpty
+          ? binding.fotosFolderId
+          : binding.folderId,
       mimeType: 'image/jpeg',
       bytes: photo.jpegBytes,
     );
