@@ -447,6 +447,55 @@ void main() {
       );
     });
 
+    test('revokePermission reconoce el id del archivo hijo entre comillas', () {
+      expect(
+        DriveChildFileNotAuthorizedException.tryParseChildFileId(
+          "No write access to the child file '114iDzgUHu_a6y-HQMplG80uIRMBmrxt0'.",
+        ),
+        equals('114iDzgUHu_a6y-HQMplG80uIRMBmrxt0'),
+      );
+    });
+
+    test('al crear el inventario sube lo cargado sin sesión, con sus fotos', () async {
+      final tmpDir = Directory.systemTemp.createTempSync('boxhome_local_up_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      final remote = FakeGoogleDriveRemote();
+      final engine = DriveSyncEngine(
+        remote: remote,
+        credentialsStore: DriveCredentialsStore(InMemorySecureKeyValueStore()),
+        workspaceDirectoryPath: tmpDir.path,
+        isOnlineCheck: () async => true,
+      );
+      expect(await engine.hasLocalDataWithoutBinding(), isFalse);
+
+      await engine.executeWriteTransaction<void>(
+        operationCode: 'CREATE_ALMACEN',
+        summary: 'sin sesión',
+        mutator: (db) {
+          db.createAlmacen(ubicacion: 'Altillo', fotos: const ['local_abc']);
+        },
+      );
+      expect(await engine.hasLocalDataWithoutBinding(), isTrue);
+
+      final cached = <String, List<int>>{};
+      final binding = await engine.initializeNewInventoryFolder(
+        readLocalPhoto: (id) async => id == 'local_abc' ? [1, 2, 3] : null,
+        onLocalPhotoUploaded: (newId, bytes) async => cached[newId] = bytes,
+      );
+      expect(await engine.hasLocalDataWithoutBinding(), isFalse);
+      expect(cached, hasLength(1));
+      final newPhotoId = cached.keys.single;
+      expect(remote.nodeById(newPhotoId).parentId, binding.fotosFolderId);
+
+      final dbCopy = File('${tmpDir.path}/remote_copy.db')
+        ..writeAsBytesSync(remote.nodeById(binding.dbFileId).bytes);
+      final db = BoxHomeDatabase.open(dbCopy.path);
+      addTearDown(db.close);
+      final rows = db.rawDb.select('SELECT ubicacion, fotos FROM tbl_almacen;');
+      expect(rows.single['ubicacion'], 'Altillo');
+      expect(rows.single['fotos'], '["$newPhotoId"]');
+    });
+
     test('opera sobre un único lock_file_id sin recrearlo y libera a "free"', () async {
       final tmpDir = Directory.systemTemp.createTempSync('boxhome_drive_sync_');
       addTearDown(() => tmpDir.deleteSync(recursive: true));

@@ -70,7 +70,7 @@ class DriveChildFileNotAuthorizedException implements Exception {
   /// child file `<id>`, which would be affected by the operation on the parent."
   static String? tryParseChildFileId(String? message) {
     if (message == null) return null;
-    final match = RegExp(r'child file ([A-Za-z0-9_-]+)').firstMatch(message);
+    final match = RegExp(r'''child (?:file|item)\W*([A-Za-z0-9_-]{10,})''').firstMatch(message);
     return match?.group(1);
   }
 
